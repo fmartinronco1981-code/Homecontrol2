@@ -1629,21 +1629,6 @@
         return entered === fallbackMaster || hashPass(entered) === hashPass(fallbackMaster);
       }
 
-      // Validación estricta de contraseña de administrador para acciones sensibles (borrar empleada)
-      function isStrictAdminPasswordValid(rawPass) {
-        const entered = String(rawPass || "").trim();
-        if (!entered) return false;
-        const currentOwnerName = String((sess && sess.ownerName) || "").trim().toLowerCase();
-        const ownerProfile = (userProfiles || []).find(
-          (u) => u && u.role === "owner" && String(u.name || "").trim().toLowerCase() === currentOwnerName
-        );
-        if (ownerProfile && ownerProfile.passHash) {
-          return hashPass(entered) === ownerProfile.passHash;
-        }
-        const masterPass = String((db && db.masterPass) || "1234").trim();
-        return entered === masterPass || hashPass(entered) === hashPass(masterPass);
-      }
-
       // Identificador único de pestaña/dispositivo para evitar eco sonoro en el emisor
       const CLIENT_INSTANCE_ID = "cli_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
       const seenAlertMessageIds = new Set();
@@ -2338,98 +2323,6 @@
         root.child("employees/" + empObj.id).set(JSON.parse(JSON.stringify(empObj))).catch((err) => {
           console.warn("Atomic employee write error:", err);
         });
-        fbWriteMeta(now);
-      }
-
-      function fbRemoveEmployeeAtomic(empId) {
-        if (!empId) return;
-        const now = Date.now();
-        const targetId = String(empId);
-        const targetEmp = db.employees && db.employees[targetId] ? db.employees[targetId] : null;
-        const targetNameNorm = targetEmp && targetEmp.name
-          ? String(targetEmp.name).trim().toLowerCase()
-          : "";
-
-        const idsToRemove = new Set([targetId]);
-        if (db.employees) {
-          Object.keys(db.employees).forEach((k) => {
-            const e = db.employees[k];
-            const kStr = String(k);
-            const eIdStr = e && e.id !== undefined && e.id !== null ? String(e.id) : "";
-            const eNameNorm = e && e.name ? String(e.name).trim().toLowerCase() : "";
-            if (
-              kStr === targetId ||
-              eIdStr === targetId ||
-              (targetNameNorm && eNameNorm === targetNameNorm)
-            ) {
-              idsToRemove.add(kStr);
-              if (eIdStr) idsToRemove.add(eIdStr);
-            }
-          });
-          idsToRemove.forEach((idVal) => {
-            if (Object.prototype.hasOwnProperty.call(db.employees, idVal)) {
-              delete db.employees[idVal];
-            }
-          });
-        }
-
-        if (db.chats) {
-          idsToRemove.forEach((idVal) => {
-            if (Object.prototype.hasOwnProperty.call(db.chats, idVal)) {
-              delete db.chats[idVal];
-            }
-          });
-        }
-
-        if (db.shifts && typeof db.shifts === "object") {
-          Object.keys(db.shifts).forEach((sid) => {
-            const s = db.shifts[sid];
-            if (s && idsToRemove.has(String(s.employeeId))) {
-              delete db.shifts[sid];
-            }
-          });
-        }
-
-        if (db.tasks && typeof db.tasks === "object") {
-          Object.keys(db.tasks).forEach((tid) => {
-            const t = db.tasks[tid];
-            if (t && idsToRemove.has(String(t.employeeId))) {
-              delete db.tasks[tid];
-            }
-          });
-        }
-
-        if (db.closures && typeof db.closures === "object") {
-          Object.keys(db.closures).forEach((ck) => {
-            const ckStr = String(ck);
-            for (const idVal of idsToRemove) {
-              if (ckStr.startsWith(idVal + "_")) {
-                delete db.closures[ck];
-                break;
-              }
-            }
-          });
-        }
-
-        db.updatedAt = now;
-        persistHomeLocalOnly(db);
-
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-
-        idsToRemove.forEach((idVal) => {
-          root.child("employees/" + idVal).set(null).catch(() => {});
-          root.child("chats/" + idVal).set(null).catch(() => {});
-        });
-
-        // Actualizar shifts, tasks y closures en Firebase de forma limpia
-        const cleanShifts = db.shifts && Object.keys(db.shifts).length ? JSON.parse(JSON.stringify(db.shifts)) : {};
-        const cleanTasks = db.tasks && Object.keys(db.tasks).length ? JSON.parse(JSON.stringify(db.tasks)) : {};
-        const cleanClosures = db.closures && Object.keys(db.closures).length ? JSON.parse(JSON.stringify(db.closures)) : {};
-
-        root.child("shifts").set(cleanShifts).catch(() => {});
-        root.child("tasks").set(cleanTasks).catch(() => {});
-        root.child("closures").set(cleanClosures).catch(() => {});
         fbWriteMeta(now);
       }
 
@@ -3183,76 +3076,104 @@
         }
       }
 
-      // Modal de confirmación con validación estricta de contraseña de administrador antes de eliminar empleada
+      // Modal de confirmación simple para dar de baja una empleada conservando su histórico
       function openDeleteEmployeeStrictModal(empId) {
         const emp = empId && db.employees && db.employees[empId];
         if (!emp) return;
 
         const bg = document.getElementById("modalBg");
         const box = document.getElementById("modalBox");
+        if (!bg || !box) return;
+
         box.innerHTML = `
-          <h3 style="margin:0 0 8px;">Confirmar eliminación de empleada</h3>
-          <p style="margin:0 0 8px; font-size:14px;">Se eliminará a <strong>${escapeHtml(emp.name)}</strong> y todos sus registros asociados.</p>
-          <div class="stack" style="margin-top:10px;">
-            <label class="field-lbl">
-              Contraseña de administrador (${escapeHtml(sess.ownerName || "Propietario")})
-              <input type="password" id="mStrictAdminPassInput" placeholder="Introduce tu contraseña de administrador" autocomplete="off" />
-            </label>
-            <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:6px;">
-              <button type="button" class="btn-soft btn-sm" id="mDelEmpCancel">Cancelar</button>
-              <button type="button" class="btn-red btn-sm" id="mDelEmpConfirm">Validar y eliminar</button>
-            </div>
+          <h3 style="margin:0 0 8px;">Confirmar eliminación</h3>
+          <p style="margin:0 0 8px; font-size:14px;">¿Estás seguro de que quieres eliminar a <strong>${escapeHtml(emp.name)}</strong>?</p>
+          <p class="muted" style="margin:0 0 12px; font-size:12px;">Se dará de baja como empleada, pero se conservará su histórico.</p>
+          <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:6px;">
+            <button type="button" class="btn-soft btn-sm" id="mDelEmpNo">No</button>
+            <button type="button" class="btn-red btn-sm" id="mDelEmpYes">Sí</button>
           </div>
         `;
         bg.classList.remove("hidden");
 
-        const passInput = document.getElementById("mStrictAdminPassInput");
-        if (passInput) passInput.focus();
-
-        const closeModal = () => bg.classList.add("hidden");
-        document.getElementById("mDelEmpCancel").onclick = closeModal;
-
-        const attemptDelete = () => {
-          const enteredPass = passInput ? passInput.value : "";
-          if (!String(enteredPass || "").trim()) {
-            toast("Debes introducir la contraseña de administrador");
-            if (passInput) passInput.focus();
-            return;
-          }
-          if (!isStrictAdminPasswordValid(enteredPass)) {
-            toast("Contraseña de administrador incorrecta. No se ha eliminado nada.");
-            if (passInput) {
-              passInput.value = "";
-              passInput.focus();
-            }
-            return;
-          }
-
-          const deletedName = emp.name;
-          closeModal();
-          if (editingEmpId === empId || (db.employees && !db.employees[editingEmpId])) {
-            clearAndHideEditEmpCard();
-          }
-          fbRemoveEmployeeAtomic(empId);
-          if (!db.employees || !db.employees[sess.selectedEmpId]) {
-            const remaining = Object.keys(db.employees || {});
-            sess.selectedEmpId = remaining.length ? remaining[0] : null;
-          }
-          saveSession();
-          renderOwnerScreen();
-          if (typeof renderOwnerEmployeesManager === "function") {
-            renderOwnerEmployeesManager();
-          }
-          toast(`${deletedName} eliminada.`);
+        const closeModal = () => {
+          bg.classList.add("hidden");
         };
 
-        document.getElementById("mDelEmpConfirm").onclick = attemptDelete;
-        if (passInput) {
-          passInput.onkeydown = (ev) => {
-            if (ev.key === "Enter") {
-              ev.preventDefault();
-              attemptDelete();
+        const btnNo = document.getElementById("mDelEmpNo");
+        const btnYes = document.getElementById("mDelEmpYes");
+
+        if (btnNo) {
+          btnNo.onclick = (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            closeModal();
+          };
+        }
+
+        if (btnYes) {
+          btnYes.onclick = (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+
+            const deletedName = emp.name;
+            const now = Date.now();
+            const targetId = String(empId);
+            const targetNameNorm = emp.name ? String(emp.name).trim().toLowerCase() : "";
+
+            closeModal();
+
+            if (editingEmpId === targetId || (db.employees && !db.employees[editingEmpId])) {
+              clearAndHideEditEmpCard();
             }
+
+            const idsToRemove = new Set([targetId]);
+            if (db.employees && typeof db.employees === "object") {
+              Object.keys(db.employees).forEach((k) => {
+                const e = db.employees[k];
+                const kStr = String(k);
+                const eIdStr = e && e.id !== undefined && e.id !== null ? String(e.id) : "";
+                const eNameNorm = e && e.name ? String(e.name).trim().toLowerCase() : "";
+                if (
+                  kStr === targetId ||
+                  eIdStr === targetId ||
+                  (targetNameNorm && eNameNorm === targetNameNorm)
+                ) {
+                  idsToRemove.add(kStr);
+                  if (eIdStr) idsToRemove.add(eIdStr);
+                }
+              });
+
+              idsToRemove.forEach((idVal) => {
+                if (Object.prototype.hasOwnProperty.call(db.employees, idVal)) {
+                  delete db.employees[idVal];
+                }
+              });
+            }
+
+            // Conservamos db.shifts, db.tasks, db.closures y db.chats intactos para mantener el histórico
+            db.updatedAt = now;
+            persistHomeLocalOnly(db);
+
+            const root = fbHomeRef();
+            if (root && !isApplyingRemote) {
+              idsToRemove.forEach((idVal) => {
+                root.child("employees/" + idVal).set(null).catch(() => {});
+              });
+              fbWriteMeta(now);
+            }
+
+            if (!db.employees || !db.employees[sess.selectedEmpId]) {
+              const remaining = Object.keys(db.employees || {});
+              sess.selectedEmpId = remaining.length ? remaining[0] : null;
+            }
+
+            saveSession();
+            renderOwnerScreen();
+            if (typeof renderOwnerEmployeesManager === "function") {
+              renderOwnerEmployeesManager();
+            }
+            toast(`${deletedName} eliminada.`);
           };
         }
       }

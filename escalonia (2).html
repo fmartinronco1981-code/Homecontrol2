@@ -1,0 +1,3852 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reserva Sala Común Escalonia 15 — v1.9.7</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              dark: '#0f2922',
+              primary: '#14532d',
+              accent: '#15803d',
+              soft: '#f0fdf4'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --bg-app: #f3f6f4;
+      --card-bg: #ffffff;
+      --border-soft: #dce5df;
+      --text-main: #10241c;
+      --text-muted: #52665d;
+    }
+    body {
+      background: var(--bg-app);
+      color: var(--text-main);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .day-tile {
+      position: relative;
+      height: 76px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      user-select: none;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    @media (min-width: 640px) {
+      .day-tile {
+        height: 84px;
+        border-radius: 12px;
+      }
+    }
+    .day-tile:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 14px rgba(15, 41, 34, 0.08);
+    }
+    .comm-compact-grid .day-tile,
+    .comm-compact-grid > div {
+      height: 62px;
+    }
+    @media (min-width: 1024px) {
+      .comm-compact-grid .day-tile,
+      .comm-compact-grid > div {
+        height: 68px;
+      }
+    }
+    .diag-top-left {
+      position: absolute;
+      inset: 0;
+      clip-path: polygon(0 0, 100% 0, 0 100%);
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-start;
+      padding: 4px 5px;
+      cursor: pointer;
+    }
+    .diag-bottom-right {
+      position: absolute;
+      inset: 0;
+      clip-path: polygon(100% 0, 100% 100%, 0 100%);
+      display: flex;
+      align-items: flex-end;
+      justify-content: flex-end;
+      padding: 4px 5px;
+      cursor: pointer;
+    }
+    .diag-divider {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(to bottom right, transparent calc(50% - 0.75px), rgba(15, 23, 42, 0.28) 50%, transparent calc(50% + 0.75px));
+    }
+    .st-libre {
+      background-color: #dcfce7;
+      color: #14532d;
+    }
+    .st-libre:hover {
+      background-color: #bbf7d0;
+    }
+    .st-pendiente {
+      background-color: #fef9c3;
+      color: #854d0e;
+    }
+    .st-pendiente:hover {
+      background-color: #fef08a;
+    }
+    .st-reservado {
+      background-color: #fee2e2;
+      color: #991b1b;
+    }
+    .st-reservado:hover {
+      background-color: #fecaca;
+    }
+    .st-no-autorizado {
+      background-color: #fecaca;
+      color: #7f1d1d;
+    }
+    .day-num-badge {
+      position: relative;
+      z-index: 4;
+      pointer-events: none;
+      font-weight: 800;
+      font-size: 0.74rem;
+      line-height: 1;
+      padding: 2px 5px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.92);
+      color: #0f172a;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+    .slot-label {
+      font-size: 0.58rem;
+      font-weight: 700;
+      line-height: 1.05;
+      letter-spacing: -0.01em;
+    }
+    @keyframes softPendingBlink {
+      0%, 100% {
+        opacity: 1;
+      }
+      50% {
+        opacity: 0.48;
+      }
+    }
+    .pending-payment-blink {
+      animation: softPendingBlink 1.3s infinite ease-in-out;
+    }
+    .swipe-row-wrapper {
+      position: relative;
+      overflow: hidden;
+      border-radius: 0.75rem;
+      touch-action: pan-y;
+    }
+    .swipe-delete-tray {
+      position: absolute;
+      inset-y: 0;
+      right: 0;
+      width: 96px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #dc2626;
+      color: #ffffff;
+    }
+    .swipe-card-foreground {
+      position: relative;
+      z-index: 2;
+      transition: transform 0.18s ease;
+    }
+    .swipe-card-foreground.dragging {
+      transition: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOAST NOTIFICATION (SIEMPRE POR ENCIMA DE CUALQUIER MODAL) -->
+  <div id="toastBox" class="fixed bottom-4 right-4 z-[70] max-w-sm pointer-events-none hidden">
+    <div id="toastInner" class="pointer-events-auto rounded-xl px-4 py-3 text-xs sm:text-sm font-bold shadow-2xl border bg-slate-900 text-white border-slate-700"></div>
+  </div>
+
+  <!-- MODAL DE CONFIRMACIÓN DE ANULACIÓN / FIANZA / ELIMINACIÓN -->
+  <div id="cancelConfirmModal" class="fixed inset-0 z-[60] bg-slate-950/75 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div id="cancelConfirmHeader" class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 id="cancelConfirmTitle" class="text-sm sm:text-base font-bold">Confirmar acción</h3>
+        <button id="closeCancelConfirmModal" type="button" class="text-slate-300 hover:text-white text-lg font-bold leading-none px-1 cursor-pointer">
+          &times;
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-xs sm:text-sm">
+        <p id="cancelConfirmSlot" class="font-bold text-slate-900"></p>
+        <div id="cancelConfirmWarning" class="p-3.5 rounded-xl font-bold leading-relaxed"></div>
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <button id="cancelConfirmNoBtn" type="button" class="px-4 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-bold cursor-pointer">
+            No, cancelar
+          </button>
+          <button id="cancelConfirmYesBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm cursor-pointer">
+            Confirmar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL MODIFICAR MARGEN (ADMINISTRADOR) -->
+  <div id="editMarginModal" class="fixed inset-0 z-[60] bg-slate-950/75 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="text-sm sm:text-base font-bold">Modificar margen de días</h3>
+        <button id="closeEditMarginModal" type="button" class="text-slate-300 hover:text-white text-lg font-bold leading-none px-1 cursor-pointer">
+          &times;
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-xs sm:text-sm">
+        <p class="text-xs text-slate-600">
+          Ajusta el margen de días previo a la fecha del evento (por defecto <strong>14 días</strong>).
+        </p>
+
+        <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+          <label for="quickMarginDaysInput" class="block text-xs font-bold text-emerald-950">
+            Margen activo (días)
+          </label>
+          <div class="flex items-center gap-2">
+            <button id="quickMarginDecBtn" type="button" class="w-9 h-9 rounded-lg border border-emerald-300 bg-white hover:bg-emerald-100 text-emerald-950 font-extrabold text-base cursor-pointer">
+              -
+            </button>
+            <input id="quickMarginDaysInput" type="number" min="0" max="90" step="1" class="w-24 text-center rounded-xl border border-emerald-300 bg-white px-2 py-1.5 text-sm font-extrabold text-slate-900" />
+            <button id="quickMarginIncBtn" type="button" class="w-9 h-9 rounded-lg border border-emerald-300 bg-white hover:bg-emerald-100 text-emerald-950 font-extrabold text-base cursor-pointer">
+              +
+            </button>
+          </div>
+        </div>
+
+        <div id="editMarginError" class="hidden p-3 rounded-xl bg-red-50 text-red-900 border border-red-300 text-xs font-bold"></div>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <button id="cancelEditMarginBtn" type="button" class="px-4 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-bold cursor-pointer">
+            Cancelar
+          </button>
+          <button id="saveQuickMarginBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm cursor-pointer">
+            Guardar margen
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL MODIFICAR VECINO (ADMINISTRADOR) -->
+  <div id="editNeighborModal" class="fixed inset-0 z-[60] bg-slate-950/75 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="text-sm sm:text-base font-bold">Modificar vecino</h3>
+        <button id="closeEditNeighborModal" type="button" class="text-slate-300 hover:text-white text-lg font-bold leading-none px-1 cursor-pointer">
+          &times;
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-xs sm:text-sm">
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <p class="text-[11px] text-slate-500 font-semibold">Correo del vecino</p>
+          <p id="editNeighborEmailLabel" class="font-bold text-slate-900 break-all"></p>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="editNeighborPortal" class="block text-xs font-semibold text-slate-700 mb-1">Portal</label>
+            <select id="editNeighborPortal" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs bg-white font-medium"></select>
+          </div>
+          <div>
+            <label for="editNeighborFloor" class="block text-xs font-semibold text-slate-700 mb-1">Planta</label>
+            <select id="editNeighborFloor" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs bg-white font-medium">
+              <option value="Bajo">Bajo</option>
+              <option value="1">Primero</option>
+              <option value="2">Segundo</option>
+            </select>
+          </div>
+          <div>
+            <label for="editNeighborLetter" class="block text-xs font-semibold text-slate-700 mb-1">Letra</label>
+            <select id="editNeighborLetter" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs bg-white font-medium">
+              <option value="A">A</option>
+              <option value="B">B</option>
+              <option value="C">C</option>
+              <option value="D">D</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+          <label for="editNeighborTotalCountInput" class="block text-xs font-bold text-emerald-950">
+            Número de reservas en el año
+          </label>
+          <div class="flex items-center gap-2">
+            <button id="editNeighborDecBtn" type="button" class="w-9 h-9 rounded-lg border border-emerald-300 bg-white hover:bg-emerald-100 text-emerald-950 font-extrabold text-base cursor-pointer">
+              -
+            </button>
+            <input id="editNeighborTotalCountInput" type="number" min="0" max="20" step="1" class="w-24 text-center rounded-xl border border-emerald-300 bg-white px-2 py-1.5 text-sm font-extrabold text-slate-900" />
+            <button id="editNeighborIncBtn" type="button" class="w-9 h-9 rounded-lg border border-emerald-300 bg-white hover:bg-emerald-100 text-emerald-950 font-extrabold text-base cursor-pointer">
+              +
+            </button>
+          </div>
+          <p id="editNeighborAutoInfo" class="text-[11px] text-emerald-900"></p>
+        </div>
+
+        <div id="editNeighborError" class="hidden p-3 rounded-xl bg-red-50 text-red-900 border border-red-300 text-xs font-bold"></div>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <button id="cancelEditNeighborBtn" type="button" class="px-4 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-bold cursor-pointer">
+            Cancelar
+          </button>
+          <button id="saveEditNeighborBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm cursor-pointer">
+            Guardar cambios
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANTALLA 0: ENTRADA PRINCIPAL -->
+  <section id="landingScreen" class="min-h-screen flex items-center justify-center px-4 py-10 bg-gradient-to-br from-brand-dark via-brand-primary to-emerald-900 text-white">
+    <div class="max-w-xl w-full bg-white/10 backdrop-blur-md border border-white/20 rounded-3xl p-7 sm:p-10 text-center shadow-2xl space-y-7">
+      <div class="space-y-1">
+        <span class="inline-block text-[11px] font-bold uppercase tracking-widest text-emerald-200 px-3 py-1 rounded-full bg-white/10">
+          Versión 1.9.7 · Tiempo Real
+        </span>
+        <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight pt-2">
+          Bienvenido a reserva sala común Escalonia 15
+        </h1>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+        <button
+          id="btnEnterOwner"
+          type="button"
+          class="py-4 px-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm sm:text-base shadow-lg transition cursor-pointer"
+        >
+          Entrar como propietario
+        </button>
+
+        <button
+          id="btnEnterAdmin"
+          type="button"
+          class="py-4 px-5 rounded-2xl bg-slate-950/80 hover:bg-slate-950 text-white border border-white/25 font-extrabold text-sm sm:text-base shadow-lg transition cursor-pointer"
+        >
+          Entrar como administrador
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- VISTA COMPLETA DE PROPIETARIO -->
+  <div id="ownerApp" class="hidden min-h-screen flex-col">
+    <header class="bg-brand-dark text-white sticky top-0 z-30 shadow-md">
+      <div class="max-w-6xl mx-auto px-3 sm:px-4 py-2 flex items-start justify-between gap-2">
+        <div class="flex items-start gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-lg bg-emerald-600/30 border border-emerald-400/40 flex items-center justify-center font-bold text-xs text-emerald-200 shrink-0 mt-0.5">
+            E15
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                Escalonia 15
+              </p>
+              <button
+                id="btnTopNormasLink"
+                type="button"
+                class="text-[11px] font-bold text-emerald-100 hover:text-white underline underline-offset-2 cursor-pointer"
+              >
+                Normas de la sala
+              </button>
+            </div>
+            <h2 id="ownerWelcomeTitle" class="text-sm sm:text-lg font-extrabold tracking-tight leading-snug truncate">
+              Bienvenido
+            </h2>
+            <p id="activeUserBanner" class="hidden"></p>
+          </div>
+        </div>
+
+        <div class="flex flex-col items-end gap-1 shrink-0">
+          <button
+            id="btnOwnerLogout"
+            type="button"
+            class="hidden px-2.5 py-1 rounded-md text-[11px] font-bold bg-rose-600 hover:bg-rose-700 text-white transition cursor-pointer"
+          >
+            Cerrar sesión
+          </button>
+          <button
+            id="btnOpenSettings"
+            type="button"
+            class="hidden px-2.5 py-1 rounded-md text-[11px] font-semibold bg-emerald-600/30 hover:bg-emerald-600/50 border border-emerald-400/40 text-emerald-100 transition cursor-pointer"
+          >
+            Ajustes
+          </button>
+        </div>
+      </div>
+
+      <!-- PESTAÑAS PRINCIPALES: RESERVAR SALA Y MIS RESERVAS -->
+      <nav class="bg-emerald-950/90 border-t border-white/10">
+        <div class="max-w-6xl mx-auto px-3 sm:px-4 py-1.5 flex items-center gap-2">
+          <button
+            type="button"
+            data-tab="calendario"
+            class="nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-emerald-700 text-white transition cursor-pointer"
+          >
+            Reservar sala
+          </button>
+          <button
+            type="button"
+            data-tab="mis-reservas"
+            class="nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-white/10 text-emerald-100 hover:bg-white/20 transition cursor-pointer"
+          >
+            Mis reservas
+          </button>
+        </div>
+      </nav>
+    </header>
+
+    <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-4 py-3.5 sm:py-5 space-y-4">
+      <!-- TAB 1: RESERVAR SALA -->
+      <section id="tab-calendario" class="tab-panel space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
+          <div class="flex flex-wrap items-center gap-2 text-[11px] sm:text-xs font-semibold">
+            <span class="font-bold text-slate-700">Mañana / Tarde:</span>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-100 text-green-900 border border-green-300">
+              <span class="w-2 h-2 rounded-full bg-green-600"></span> Libre
+            </span>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-900 border border-yellow-300">
+              <span class="w-2 h-2 rounded-full bg-yellow-500"></span> Pendiente
+            </span>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 text-red-900 border border-red-300">
+              <span class="w-2 h-2 rounded-full bg-red-600"></span> Reservado / No autorizado
+            </span>
+          </div>
+
+          <div class="flex items-center justify-between md:justify-end gap-2">
+            <button id="prevMonthBtn" type="button" class="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-bold cursor-pointer">
+              &larr; Anterior
+            </button>
+            <div id="currentMonthLabel" class="px-3 py-1 rounded-lg bg-slate-100 text-slate-900 text-xs sm:text-sm font-bold min-w-[140px] text-center"></div>
+            <button id="nextMonthBtn" type="button" class="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-bold cursor-pointer">
+              Siguiente &rarr;
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <!-- Calendar Grid -->
+          <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-sm">
+            <div class="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-slate-500 uppercase mb-1.5">
+              <div>Lun</div>
+              <div>Mar</div>
+              <div>Mié</div>
+              <div>Jue</div>
+              <div>Vie</div>
+              <div>Sáb</div>
+              <div>Dom</div>
+            </div>
+            <div id="calendarGrid" class="grid grid-cols-7 gap-1 sm:gap-2"></div>
+
+            <div class="mt-2.5 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+              <span>Arriba izquierda: <strong>Mañana (10:00–16:30)</strong></span>
+              <span>Abajo derecha: <strong>Tarde (17:30–22:00 / V-S-Víspera 24:00)</strong></span>
+            </div>
+          </div>
+
+          <!-- Booking Panel -->
+          <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-5 shadow-sm space-y-3 h-fit">
+            <div class="border-b border-slate-100 pb-2.5">
+              <h3 class="text-sm sm:text-base font-bold text-slate-900">Solicitar Reserva en Exclusiva</h3>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Cuota: <strong>50,00 €</strong> + Fianza: <strong>100,00 €</strong> (Total: <strong>150,00 €</strong>). Pago en 48 h.
+              </p>
+            </div>
+
+            <div class="space-y-2.5 text-xs">
+              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                <div class="flex justify-between">
+                  <span class="text-slate-500">Propietario / Correo:</span>
+                  <span id="formUserEmail" class="font-bold text-slate-800 truncate max-w-[185px]">Sin sesión</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-slate-500">Vivienda:</span>
+                  <span id="formUserUnit" class="font-bold text-slate-800">-</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-slate-500">Reservas en el año:</span>
+                  <span id="formUserCount" class="font-bold text-emerald-700">0 / 2</span>
+                </div>
+              </div>
+
+              <div class="space-y-1.5">
+                <label class="block font-semibold text-slate-700">Fecha y turno seleccionado</label>
+                <div id="selectedSlotSummary" class="p-2.5 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 text-slate-600 font-medium">
+                  Pulsa un día en el calendario para elegir entre Turno mañana y Turno tarde.
+                </div>
+
+                <div id="shiftQuickSelector" class="hidden rounded-xl bg-emerald-50/70 border border-emerald-200 p-2 space-y-1.5">
+                  <div class="flex items-center justify-between text-[11px] font-semibold text-emerald-950 px-0.5">
+                    <span>Elegir turno de la fecha:</span>
+                    <span id="selectedShiftBadge" class="px-2 py-0.5 rounded-md bg-white border border-emerald-200 text-emerald-800 font-bold"></span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-white border border-emerald-200/80">
+                    <button
+                      id="pickShiftMananaBtn"
+                      type="button"
+                      class="py-1.5 px-2 rounded-lg text-xs font-bold transition text-center"
+                    >
+                      Turno mañana
+                    </button>
+                    <button
+                      id="pickShiftTardeBtn"
+                      type="button"
+                      class="py-1.5 px-2 rounded-lg text-xs font-bold transition text-center"
+                    >
+                      Turno tarde
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label for="eventTypeInput" class="block font-semibold text-slate-700 mb-1">Motivo / Tipo de acto</label>
+                <select id="eventTypeInput" class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white text-slate-800 font-medium">
+                  <option value="Reunión / Celebración familiar">Reunión / Celebración familiar</option>
+                  <option value="Acto con fecha fija (Bautizo / Comunión / Evento señalado)">Acto con fecha fija (Bautizo / Comunión / Evento señalado)</option>
+                </select>
+              </div>
+
+              <label class="flex items-start gap-2 pt-0.5 cursor-pointer select-none">
+                <input id="acceptNormsCheck" type="checkbox" class="mt-0.5 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600" />
+                <span class="text-[11px] text-slate-700 leading-snug">
+                  Acepto las <button id="inlineNormsTrigger" type="button" class="underline font-bold text-emerald-900 cursor-pointer">Normas de la sala</button>.
+                </span>
+              </label>
+
+              <div id="annualLimitNotice" class="hidden p-2.5 rounded-xl text-[11px] font-semibold bg-amber-50 text-amber-900 border border-amber-300"></div>
+
+              <div id="ruleValidationMsg" class="hidden p-3 rounded-xl text-xs font-bold shadow-sm"></div>
+
+              <button
+                id="btnSubmitBooking"
+                type="button"
+                class="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm shadow-sm transition"
+              >
+                Solicitar reserva
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: MIS RESERVAS -->
+      <section id="tab-mis-reservas" class="tab-panel hidden space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-5 shadow-sm space-y-5">
+          <div class="border-b border-slate-100 pb-2.5">
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">Mis reservas</h2>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="rounded-xl border border-yellow-300 bg-yellow-50/50 p-3.5 space-y-2.5">
+              <h3 class="text-sm font-bold text-yellow-950">Reservas pendientes</h3>
+              <div id="pendingReservationsList" class="space-y-2"></div>
+            </div>
+
+            <div class="rounded-xl border border-red-200 bg-red-50/40 p-3.5 space-y-2.5">
+              <h3 class="text-sm font-bold text-red-950">Reserva confirmada</h3>
+              <div id="confirmedReservationsList" class="space-y-2"></div>
+            </div>
+          </div>
+
+          <div id="ownerCancelledReservationsBox" class="hidden rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-slate-800">Anuladas por propietario</h3>
+              <span class="text-[11px] text-slate-500">Desliza hacia un lado para eliminar</span>
+            </div>
+            <div id="ownerCancelledReservationsList" class="space-y-2"></div>
+          </div>
+
+          <div id="ownerHistoryByYearContainer" class="space-y-4 pt-2 border-t border-slate-200">
+            <div>
+              <h3 class="text-sm sm:text-base font-extrabold text-slate-900">Historial de reservas</h3>
+              <p class="text-[11px] text-slate-500">Reservas ya disfrutadas organizadas por año.</p>
+            </div>
+            <div id="ownerHistoryYearsList" class="space-y-4"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA NORMAS DE LA SALA (ACCESIBLE DESDE EL ENLACE SUBRAYADO SUPERIOR) -->
+      <section id="tab-normas" class="tab-panel hidden space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4 text-xs sm:text-sm text-slate-800 leading-relaxed">
+          <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <h2 class="text-base sm:text-xl font-extrabold text-slate-900">
+              12. Sobre el uso de la sala comunitaria o gastrobar
+            </h2>
+            <button id="backFromNormsBtn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer">
+              Volver a Reservar sala
+            </button>
+          </div>
+
+          <div class="space-y-2.5">
+            <p>12.1. La reserva se hará con los mismos plazos (un mes) por correo electrónico a la administración, con una excepción, cuando se trate de una reserva para celebrar un acto con fecha fija (bautizo, comunión, etc.) en que podrá reservarse sin sujetarse al plazo general de un mes.</p>
+            <p>12.2. El solicitante deberá ser titular o inquilino de la vivienda. Cada solicitante solo podrá reservar la sala dos veces al año.</p>
+            <p>12.3. El propietario o inquilino que acceda a la sala, se registrará previamente en conserjería. (sustituido por el 12.1)</p>
+            <p>12.4. Hasta las 17:00 horas, solo se podrán realizar actividades que no generen ruido, compatibles con actividades laborales.</p>
+            <p>12.5. El solicitante deberá pagar:</p>
+            <div class="pl-5 space-y-1.5">
+              <p>12.5.1. Una cuota de 100 € de fianza, que se devolverá, tras verificar que el salón se deja en perfecto estado.</p>
+              <p>12.5.2. Una cuota de 50 € por el uso en exclusiva del local por parte del propietario que lo reserva, más la cuota de limpieza del local.</p>
+              <p>12.5.3. El pago de la fianza y de la cuota de exclusividad, se realizará mediante transferencia a la cuenta bancaria de la comunidad; la devolución de la parte reembolsable, se realizará igualmente mediante transferencia a la cuenta bancaria del propietario.</p>
+            </div>
+            <p>12.6. El solicitante de la sala debe garantizar que esta quede recogida y limpia tras su uso, que debe finalizar antes de la hora límite.</p>
+            <p>12.7. Queda prohibido sacar el mobiliario del local.</p>
+            <p>12.8. La puerta del salón deberá permanecer cerrada durante su utilización.</p>
+            <p>12.9. La sala solo podrá ser reservada en un turno al día (o de mañana o de tarde):</p>
+            <div class="pl-5 space-y-1.5">
+              <p>12.9.1. Horario de mañana: de 10:00 a 16:30 horas.</p>
+              <p>12.9.2. Horario de tarde: De domingo a jueves: De 17:30 a 22:00 horas, los viernes, sábados y vísperas de festivos: De 17:30 a 24:00 horas.</p>
+            </div>
+            <p>12.10. En caso de dejar la sala sucia, se contratará un servicio externo de limpieza. El coste correrá a cargo del usuario, descontándose de la fianza. En caso de que los costes excedan el monto de la fianza, se cobrará el faltante al vecino.</p>
+            <p>12.11. No se podrá acceder a la sala en traje de baño o estando mojado.</p>
+            <p>12.12. Está prohibido pegar o anclar cualquier material en las paredes.</p>
+            <p>12.13. El solicitante se hará responsable de todas las acciones que pudieran realizar sus invitados.</p>
+            <p>12.14. En caso de producirse algún desperfecto, será sufragado por el solicitante.</p>
+            <p>12.15. Los niños deberán estar acompañados por adultos.</p>
+            <p>12.16. En todo momento, los invitados harán caso de las instrucciones que pudieran recibir de la Junta de Gobierno.</p>
+            <p>12.17. Los actos comunitarios tendrán preferencia, a la hora de la reserva sobre actos particulares.</p>
+            <p>12.18. La celebración de los actos estarán limitados al recinto del local.</p>
+            <p>12.19. Las reservas solicitadas deberán abonarse como máximo en las 48 h. siguientes a su solicitud. Pasado ese plazo, si no se ha procedido a su abono, se anulará la misma.</p>
+            <p>12.20. En caso de querer anular la reserva, deberán informarlo con una antelación mínima de 7 días a la fecha solicitada. Pasado ese plazo, en caso de anulación, se procederá a la devolución de la fianza pero no de la parte que corresponde al alquiler.</p>
+            <p>12.21. Se preparará un sistema que permita equilibrar el número de usos por los diferentes solicitantes, dando prioridad a los nuevos usuarios sobre los que ya hayan utilizado la sala con anterioridad.</p>
+            <p>12.22. La sala polivalente (cine, tv, etc.) se podrá reservar, sin coste, durante periodos de 1 hora, especificando si es para una actividad privada o está abierta a toda la comunidad. La reserva para una actividad comunitaria tendrá siempre prioridad. La sala debe quedar en perfecto estado tras su uso. Se seguirán por analogía las mismas normas que para la sala comunitaria. La reserva siempre deberá hacerse por el vecino.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL 1: SOLICITUD DE PAGO (48H) -->
+  <div id="paymentModal" class="fixed inset-0 z-[60] bg-slate-950/70 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="text-sm sm:text-base font-bold flex items-center gap-2">
+          <span>Solicitud de Pago (48h) — Editable antes de enviar</span>
+        </h3>
+        <button id="closePaymentModal" type="button" class="text-slate-300 hover:text-white text-lg font-bold leading-none px-1">
+          &times;
+        </button>
+      </div>
+
+      <div class="p-5 space-y-3.5 text-xs sm:text-sm">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Para (Propietario):</label>
+            <input id="mailToInput" type="email" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">De / CC (Administración):</label>
+            <input id="mailFromInput" type="email" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Asunto (puedes modificarlo antes de enviar)</label>
+          <input id="mailSubjectInput" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-medium text-slate-900" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Mensaje (editable al momento)</label>
+          <textarea id="mailBodyInput" rows="9" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm text-slate-800 leading-relaxed"></textarea>
+        </div>
+
+        <div class="pt-2 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100">
+          <button id="copyMailBtn" type="button" class="px-4 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-bold transition">
+            Copiar texto
+          </button>
+          <button id="sendMailBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm transition">
+            Abrir en correo (Outlook / mailto)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: INICIAR SESIÓN DE PROPIETARIO -->
+  <div id="authModal" class="fixed inset-0 z-[60] bg-slate-950/80 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-brand-dark text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="text-sm sm:text-base font-bold">Acceso de Propietarios — Escalonia 15</h3>
+        <button id="closeAuthModal" type="button" class="text-emerald-200 hover:text-white text-lg font-bold leading-none px-1 cursor-pointer">
+          &times;
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 text-xs sm:text-sm">
+        <p class="text-xs text-slate-600">
+          Entra con tu correo autorizado y la contraseña inicial <strong>123456</strong> (o la que hayas configurado). Si entras por primera vez, se te pedirá cambiarla al momento.
+        </p>
+
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Correo electrónico</label>
+            <input id="loginEmailInput" type="email" autocomplete="email" placeholder="vecino@correo.com" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Contraseña</label>
+            <input id="loginPasswordInput" type="password" autocomplete="current-password" placeholder="123456 o tu contraseña" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" />
+          </div>
+
+          <div class="flex items-center justify-between text-xs">
+            <button id="forgotPasswordBtn" type="button" class="text-emerald-700 hover:underline font-semibold">
+              ¿Olvidaste tu contraseña?
+            </button>
+          </div>
+
+          <div id="authModalError" class="hidden p-3 rounded-xl bg-red-50 text-red-950 border-2 border-red-300 text-xs font-bold"></div>
+
+          <button id="doLoginBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm transition cursor-pointer">
+            Entrar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2B: PRIMER ACCESO (VIVIENDA UNA SOLA VEZ + CAMBIO DE CONTRASEÑA) -->
+  <div id="forcePasswordModal" class="fixed inset-0 z-[60] bg-slate-950/85 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-emerald-900 text-white px-5 py-3.5">
+        <h3 class="text-sm sm:text-base font-bold">Primer acceso: vivienda y nueva contraseña</h3>
+        <p class="text-[11px] text-emerald-200">Confirma tu vivienda (solo se solicita una vez) y cambia tu contraseña</p>
+      </div>
+
+      <div class="p-5 space-y-3.5 text-xs sm:text-sm">
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="firstPortalSelect" class="block text-xs font-semibold text-slate-700 mb-1">Portal</label>
+            <select id="firstPortalSelect" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs bg-white font-medium"></select>
+          </div>
+          <div>
+            <label for="firstFloorSelect" class="block text-xs font-semibold text-slate-700 mb-1">Planta</label>
+            <select id="firstFloorSelect" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs bg-white font-medium">
+              <option value="Bajo">Bajo</option>
+              <option value="1">Primero</option>
+              <option value="2">Segundo</option>
+            </select>
+          </div>
+          <div>
+            <label for="firstLetterSelect" class="block text-xs font-semibold text-slate-700 mb-1">Letra</label>
+            <select id="firstLetterSelect" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs bg-white font-medium">
+              <option value="A">A</option>
+              <option value="B">B</option>
+              <option value="C">C</option>
+              <option value="D">D</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="newOwnerPasswordInput" class="block text-xs font-semibold text-slate-700 mb-1">Nueva contraseña (mínimo 6 caracteres)</label>
+          <input id="newOwnerPasswordInput" type="password" minlength="6" autocomplete="new-password" placeholder="Elige una contraseña distinta a 123456" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" />
+        </div>
+
+        <div>
+          <label for="confirmOwnerPasswordInput" class="block text-xs font-semibold text-slate-700 mb-1">Repite la nueva contraseña</label>
+          <input id="confirmOwnerPasswordInput" type="password" minlength="6" autocomplete="new-password" placeholder="Repite la contraseña" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" />
+        </div>
+
+        <div id="forcePasswordError" class="hidden p-3 rounded-xl bg-red-50 text-red-950 border-2 border-red-300 text-xs font-bold"></div>
+
+        <button id="saveNewPasswordBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm transition cursor-pointer">
+          Confirmar que está correcto
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2C: AJUSTES DE PROPIETARIO (SOLO CAMBIAR CONTRASEÑA) -->
+  <div id="ownerSettingsModal" class="fixed inset-0 z-[60] bg-slate-950/75 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-brand-dark text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="text-sm sm:text-base font-bold">Ajustes · Cambiar contraseña</h3>
+        <button id="closeSettingsModal" type="button" class="text-emerald-200 hover:text-white text-lg font-bold leading-none px-1 cursor-pointer">
+          &times;
+        </button>
+      </div>
+
+      <div class="p-5 space-y-3.5 text-xs sm:text-sm">
+        <p class="text-xs text-slate-600">
+          Vivienda asignada: <strong id="settingsFixedUnitLabel">-</strong>
+        </p>
+
+        <div>
+          <label for="settingsNewPassInput" class="block text-xs font-semibold text-slate-700 mb-1">Nueva contraseña (mínimo 6 caracteres)</label>
+          <input id="settingsNewPassInput" type="password" minlength="6" autocomplete="new-password" placeholder="Mínimo 6 caracteres" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" />
+        </div>
+
+        <div>
+          <label for="settingsConfirmPassInput" class="block text-xs font-semibold text-slate-700 mb-1">Confirmar nueva contraseña</label>
+          <input id="settingsConfirmPassInput" type="password" minlength="6" autocomplete="new-password" placeholder="Repite la nueva contraseña" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" />
+        </div>
+
+        <div id="ownerSettingsError" class="hidden p-3 rounded-xl bg-red-50 text-red-950 border-2 border-red-300 text-xs font-bold"></div>
+
+        <button id="saveSettingsBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm transition cursor-pointer">
+          Confirmar contraseña
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3A: INICIO DE SESIÓN DE ADMINISTRADOR -->
+  <div id="adminLoginModal" class="fixed inset-0 z-[60] bg-slate-950/80 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm sm:text-base font-bold">Acceso Administrador — Escalonia 15</h3>
+          <p class="text-[11px] text-slate-300">Inicia sesión con tu cuenta de administrador</p>
+        </div>
+        <button id="closeAdminLoginModal" type="button" class="text-slate-300 hover:text-white text-lg font-bold leading-none px-1 cursor-pointer">
+          &times;
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 text-xs sm:text-sm">
+        <div>
+          <label for="adminEmailInput" class="block text-xs font-semibold text-slate-700 mb-1">Correo de administrador</label>
+          <input id="adminEmailInput" type="email" autocomplete="email" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" />
+        </div>
+        <div>
+          <label for="adminPasswordInput" class="block text-xs font-semibold text-slate-700 mb-1">Contraseña</label>
+          <input id="adminPasswordInput" type="password" autocomplete="current-password" placeholder="Tu contraseña" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm" />
+        </div>
+
+        <div id="adminLoginError" class="hidden p-3 rounded-xl bg-red-50 text-red-950 border-2 border-red-300 text-xs font-bold"></div>
+
+        <button id="unlockAdminBtn" type="button" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm transition cursor-pointer">
+          Entrar como administrador
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VISTA COMPLETA DEDICADA DE ADMINISTRADOR + CALENDARIO -->
+  <section id="adminFullInterface" class="fixed inset-0 z-40 bg-slate-100 hidden flex-col overflow-y-auto">
+    <header class="bg-slate-900 text-white sticky top-0 z-20 shadow-md">
+      <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2 flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <span class="inline-block px-2 py-0.5 rounded bg-emerald-600/30 border border-emerald-400/40 text-[10px] font-bold uppercase tracking-wider text-emerald-200">
+            Admin · v1.9.7
+          </span>
+          <h2 id="adminHeaderTitle" class="text-sm sm:text-lg font-bold leading-snug truncate">
+            Administrador — Escalonia 15
+          </h2>
+        </div>
+
+        <button id="adminLogoutBtn" type="button" class="px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition cursor-pointer shrink-0">
+          Cerrar sesión
+        </button>
+      </div>
+
+      <nav class="bg-slate-950 border-t border-white/10">
+        <div class="max-w-7xl mx-auto px-3 sm:px-4 py-1.5 flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            data-admin-tab="reservas-fianzas"
+            class="admin-tab px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-emerald-600 text-white transition cursor-pointer"
+          >
+            Reservas y fianzas
+          </button>
+          <button
+            type="button"
+            data-admin-tab="acto-comunitario"
+            class="admin-tab px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-white/10 text-slate-200 hover:bg-white/20 transition cursor-pointer"
+          >
+            Acto comunitario
+          </button>
+          <button
+            type="button"
+            data-admin-tab="alta-propietarios"
+            class="admin-tab px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-white/10 text-slate-200 hover:bg-white/20 transition cursor-pointer"
+          >
+            Alta propietarios
+          </button>
+          <button
+            type="button"
+            data-admin-tab="plantilla-iban"
+            class="admin-tab px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-white/10 text-slate-200 hover:bg-white/20 transition cursor-pointer"
+          >
+            Correo, IBAN y margen
+          </button>
+          <button
+            type="button"
+            data-admin-tab="nuevo-admin"
+            class="admin-tab px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-white/10 text-slate-200 hover:bg-white/20 transition cursor-pointer"
+          >
+            Nuevo administrador
+          </button>
+        </div>
+      </nav>
+    </header>
+
+    <main id="adminMainContainer" class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 py-3 sm:py-4 space-y-3 sm:space-y-4 text-xs sm:text-sm">
+      <!-- CONTENEDOR DIVIDIDO PARA RESERVAS/FIANZAS (IZQUIERDA) Y CALENDARIO (DERECHA) -->
+      <div id="adminSplitLayout" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div id="adminLeftColumn" class="lg:col-span-7 space-y-3">
+          <!-- PESTAÑA 1: RESERVAS POR CONFIRMAR Y CONTROL DE FIANZAS -->
+          <div id="admin-tab-reservas-fianzas" class="admin-panel bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-5 shadow-sm space-y-3">
+            <div class="border-b border-slate-100 pb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm sm:text-lg font-bold text-slate-900">Reservas por confirmar y control de fianzas</h3>
+                <p class="text-[11px] sm:text-xs text-slate-500">
+                  Visto bueno 48h, confirmar, no autorizar, modificar vecino o confirmar devolución de fianza.
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span id="adminPriorityMarginBadge" class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-950 text-[11px] font-bold">
+                  Margen activo: 14 días
+                </span>
+                <button id="btnModifyMarginInline" type="button" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer">
+                  Modificar margen
+                </button>
+              </div>
+            </div>
+            <div id="adminReservationsList" class="space-y-2.5"></div>
+          </div>
+
+          <!-- PESTAÑA 2: PROGRAMAR ACTO COMUNITARIO (VISTA COMPACTA PARA VER CALENDARIO SIN SCROLL) -->
+          <div id="admin-tab-acto-comunitario" class="admin-panel hidden bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm space-y-2.5">
+            <div class="border-b border-slate-100 pb-2 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm sm:text-base font-bold text-slate-900">Programar acto comunitario</h3>
+                <p class="text-[11px] text-slate-500">
+                  Elige fecha y turno en los campos o pulsa en el calendario.
+                </p>
+              </div>
+              <span id="adminCommCounterBadge" class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-900 text-[11px] font-bold">
+                Actos: 0
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-700 mb-1">Fecha</label>
+                <input id="commDateInput" type="date" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs bg-white" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-700 mb-1">Turno</label>
+                <select id="commShiftInput" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs bg-white">
+                  <option value="manana">Mañana (10:00–16:30)</option>
+                  <option value="tarde">Tarde (17:30–22:00 / 24:00)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-700 mb-1">Título del acto</label>
+                <input id="commTitleInput" type="text" placeholder="Junta / Evento comunitario" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs bg-white" />
+              </div>
+            </div>
+
+            <div id="commSelectedSlotPreview" class="p-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700"></div>
+
+            <div class="flex justify-end">
+              <button id="createCommEventBtn" type="button" class="px-4 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer">
+                Registrar acto comunitario
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- COLUMNA DERECHA: CALENDARIO -->
+        <div id="adminRightColumn" class="lg:col-span-5 lg:sticky lg:top-20">
+          <div id="adminCalendarSection" class="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-sm space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900">Calendario de reservas</h3>
+                <p id="adminCalendarHint" class="text-[11px] text-slate-500">Estado en tiempo real de Mañana y Tarde.</p>
+              </div>
+              <div class="flex items-center gap-1">
+                <button id="adminPrevMonthBtn" type="button" class="px-2 py-1 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-bold cursor-pointer">
+                  &larr;
+                </button>
+                <div id="adminCurrentMonthLabel" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-900 text-xs font-bold min-w-[120px] text-center"></div>
+                <button id="adminNextMonthBtn" type="button" class="px-2 py-1 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-bold cursor-pointer">
+                  &rarr;
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-500 uppercase">
+              <div>Lun</div>
+              <div>Mar</div>
+              <div>Mié</div>
+              <div>Jue</div>
+              <div>Vie</div>
+              <div>Sáb</div>
+              <div>Dom</div>
+            </div>
+            <div id="adminCalendarGrid" class="grid grid-cols-7 gap-1"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PESTAÑA 3: ALTA DE PROPIETARIOS -->
+      <div id="admin-tab-alta-propietarios" class="admin-panel hidden bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900">Alta de propietarios</h3>
+            <p class="text-xs text-slate-500">
+              Escribe uno o varios correos separados por punto y coma (<code>;</code>). Se asignará la contraseña inicial <strong>123456</strong> y se abrirá tu correo con los datos de acceso.
+            </p>
+          </div>
+          <span id="authorizedCountLabel" class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold"></span>
+        </div>
+
+        <textarea id="bulkEmailsInput" rows="4" placeholder="vecino1@correo.com; vecino2@correo.com" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"></textarea>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div id="authorizedEmailsPreview" class="flex flex-wrap gap-1.5 text-xs"></div>
+          <div class="flex items-center gap-2">
+            <a id="manualMailtoLink" href="#" class="hidden px-3 py-2 rounded-xl border border-emerald-700 text-emerald-800 hover:bg-emerald-50 text-xs font-bold">
+              Abrir correo manualmente
+            </a>
+            <button id="saveBulkEmailsBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer">
+              Autorizar y abrir correo (123456)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PESTAÑA 4: PLANTILLA DE CORREO, IBAN Y MARGEN DE DÍAS -->
+      <div id="admin-tab-plantilla-iban" class="admin-panel hidden bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
+        <div class="border-b border-slate-100 pb-3">
+          <h3 class="text-base sm:text-lg font-bold text-slate-900">Plantilla de correo, IBAN y margen de confirmación</h3>
+          <p class="text-xs text-slate-500">
+            Configura el correo de administración, el IBAN, el concepto, el margen de días (por defecto 14) y el texto base enviado al propietario al dar el visto bueno.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Correo de Administración</label>
+            <input id="cfgAdminEmail" type="email" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">IBAN de cobro / fianza</label>
+            <input id="cfgAdminIban" type="text" placeholder="ES00 0000 0000 0000 0000 0000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label for="cfgPriorityMarginDays" class="block text-xs font-semibold text-slate-700 mb-1">Margen de días (por defecto 14)</label>
+            <input id="cfgPriorityMarginDays" type="number" min="0" max="90" step="1" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Concepto por defecto</label>
+          <input id="cfgPaymentConcept" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Texto base del correo de Solicitud de Pago (48h)</label>
+          <textarea id="cfgMailTemplate" rows="6" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"></textarea>
+        </div>
+
+        <div class="flex justify-end">
+          <button id="saveTemplateBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer">
+            Guardar plantilla, IBAN y margen
+          </button>
+        </div>
+      </div>
+
+      <!-- PESTAÑA 5: DAR DE ALTA OTRO ADMINISTRADOR -->
+      <div id="admin-tab-nuevo-admin" class="admin-panel hidden bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
+        <div class="border-b border-slate-100 pb-3">
+          <h3 class="text-base sm:text-lg font-bold text-slate-900">Dar de alta otro administrador</h3>
+          <p class="text-xs text-slate-500">
+            Registra el correo de otro administrador en la comunidad.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Correo del nuevo administrador</label>
+            <input id="newAdminEmailInput" type="email" placeholder="otro.admin@correo.com" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">UID en Firebase Auth (opcional)</label>
+            <input id="newAdminUidInput" type="text" placeholder="UID de Firebase Authentication" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <div id="adminsListSummary" class="text-xs text-slate-600"></div>
+          <button id="addAdminBtn" type="button" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
+            Guardar administrador
+          </button>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <script>
+    (function () {
+      const ADMIN_UID = "frJdxFWkPgOs7neTSQZEoOpN2Ot2";
+      const ADMIN_EMAIL = "fmartinronco1981@gmail.com";
+      const INITIAL_OWNER_PASS = "123456";
+      const PAYMENT_WINDOW_MS = 48 * 60 * 60 * 1000;
+      const DEFAULT_PRIORITY_MARGIN_DAYS = 14;
+
+      const firebaseConfig = {
+        apiKey: "AIzaSyCB15Exkb3uDkYrSzapnXNGbpHJsb32EHs",
+        authDomain: "sala-comun-escalonia.firebaseapp.com",
+        databaseURL: "https://sala-comun-escalonia-default-rtdb.europe-west1.firebasedatabase.app",
+        projectId: "sala-comun-escalonia",
+        storageBucket: "sala-comun-escalonia.firebasestorage.app",
+        messagingSenderId: "471494051738",
+        appId: "1:471494051738:web:824604e9c2cd93fe0c5c23",
+        measurementId: "G-KB9PC646M7"
+      };
+
+      const app = window.firebase.apps.length
+        ? window.firebase.app()
+        : window.firebase.initializeApp(firebaseConfig);
+      const auth = app.auth();
+      const db = app.database();
+
+      const secondaryApp = window.firebase.apps.find(a => a.name === "SecondaryAuthApp")
+        || window.firebase.initializeApp(firebaseConfig, "SecondaryAuthApp");
+      const secondaryAuth = secondaryApp.auth();
+      const secondaryDb = secondaryApp.database();
+
+      let activeScreen = "landing";
+      let activeAdminTab = "reservas-fianzas";
+      let selectedSlot = null;
+      let activePaymentModalReservationId = null;
+      let pendingConfirmAction = null;
+      let editingNeighborContext = null;
+      let authUser = null;
+      let isCurrentUserAdmin = false;
+      let currentUserProfile = null;
+      let userProfileRef = null;
+      let userProfileListener = null;
+      let pendingScreenAfterLogin = null;
+      let lastEnteredPassword = "";
+      let isSigningOut = false;
+      let reservationsInitialSyncDone = false;
+      let marginEvaluationInFlight = false;
+      const dismissedDepositIds = new Set();
+      const hiddenCancelledIds = new Set();
+
+      let state = {
+        currentYearMonth: {
+          year: new Date().getFullYear(),
+          month: new Date().getMonth()
+        },
+        adminConfig: {
+          adminEmail: ADMIN_EMAIL,
+          iban: "",
+          concept: "Reserva Sala Común Escalonia 15",
+          priorityMarginDays: DEFAULT_PRIORITY_MARGIN_DAYS,
+          mailTemplate:
+`Estimado/a vecino/a ({{VIVIENDA}}),
+
+La administración ha dado el visto bueno a tu solicitud de reserva en exclusiva de la Sala Común de Escalonia 15:
+
+- Fecha: {{FECHA}}
+- Turno: {{TURNO}} ({{HORARIO}})
+- Importe total: 150,00 € (50,00 € cuota de exclusividad + 100,00 € fianza reembolsable)
+- IBAN: {{IBAN}}
+- Concepto: {{CONCEPTO}}
+
+Tienes 48 horas para hacer el pago. Una vez que lo hagas se te confirmará la reserva.`
+        },
+        admins: [{ email: ADMIN_EMAIL, uid: ADMIN_UID }],
+        authorizedEmails: {},
+        users: {},
+        reservations: []
+      };
+
+      function setModalError(elementId, message) {
+        const el = document.getElementById(elementId);
+        if (!el) return;
+        if (!message) {
+          el.textContent = "";
+          el.classList.add("hidden");
+        } else {
+          el.textContent = message;
+          el.classList.remove("hidden");
+        }
+      }
+
+      function clearAllModalErrors() {
+        setModalError("authModalError", "");
+        setModalError("forcePasswordError", "");
+        setModalError("ownerSettingsError", "");
+        setModalError("adminLoginError", "");
+        setModalError("editNeighborError", "");
+        setModalError("editMarginError", "");
+      }
+
+      function populatePortalSelects() {
+        const optionsHtml = Array.from({ length: 18 }, (_, i) => {
+          const n = String(i + 1);
+          return `<option value="${n}">${n}</option>`;
+        }).join("");
+        document.getElementById("firstPortalSelect").innerHTML = optionsHtml;
+        document.getElementById("editNeighborPortal").innerHTML = optionsHtml;
+      }
+
+      function normalizeEmailKey(email) {
+        return email.trim().toLowerCase().replace(/\./g, "_dot_").replace(/[@#$[\]]/g, "_");
+      }
+
+      function normalizeDateISO(rawDate) {
+        if (!rawDate) return "";
+        const str = String(rawDate).trim();
+        const m = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+        if (!m) return "";
+        const year = Number(m[1]);
+        const month = Number(m[2]);
+        const day = Number(m[3]);
+        if (month < 1 || month > 12 || day < 1 || day > 31) return "";
+        const check = new Date(year, month - 1, day);
+        if (check.getFullYear() !== year || check.getMonth() !== month - 1 || check.getDate() !== day) {
+          return "";
+        }
+        return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      }
+
+      function normalizeShift(rawShift) {
+        const s = String(rawShift || "").trim().toLowerCase();
+        if (s === "manana" || s === "mañana" || s === "m") return "manana";
+        if (s === "tarde" || s === "t") return "tarde";
+        return "";
+      }
+
+      function formatDateISO(d) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return `${y}-${m}-${day}`;
+      }
+
+      function formatDateSpanish(isoStr) {
+        const clean = normalizeDateISO(isoStr) || isoStr;
+        const [y, m, d] = clean.split("-").map(Number);
+        const dt = new Date(y, m - 1, d);
+        return dt.toLocaleDateString("es-ES", {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          year: "numeric"
+        });
+      }
+
+      function getDaysUntilDate(isoStr) {
+        const clean = normalizeDateISO(isoStr);
+        if (!clean) return null;
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const [y, m, d] = clean.split("-").map(Number);
+        const target = new Date(y, m - 1, d);
+        return Math.round((target - today) / (1000 * 60 * 60 * 24));
+      }
+
+      function isPastReservationSlot(reservation) {
+        if (!reservation) return false;
+        const cleanDate = normalizeDateISO(reservation.date);
+        if (!cleanDate) return false;
+        const [y, m, d] = cleanDate.split("-").map(Number);
+        const shift = normalizeShift(reservation.shift);
+        const endOfSlot = new Date(y, m - 1, d);
+        if (shift === "manana") {
+          endOfSlot.setHours(16, 30, 0, 0);
+        } else {
+          const dayOfWeek = endOfSlot.getDay();
+          if (dayOfWeek === 5 || dayOfWeek === 6) {
+            endOfSlot.setHours(23, 59, 59, 999);
+          } else {
+            endOfSlot.setHours(22, 0, 0, 0);
+          }
+        }
+        return Date.now() > endOfSlot.getTime();
+      }
+
+      function getPriorityMarginDays() {
+        const raw = Number(state.adminConfig && state.adminConfig.priorityMarginDays);
+        if (Number.isFinite(raw) && raw >= 0) return Math.floor(raw);
+        return DEFAULT_PRIORITY_MARGIN_DAYS;
+      }
+
+      function formatDeadlineSpanish(startIsoStr) {
+        if (!startIsoStr) return null;
+        const startMs = Date.parse(startIsoStr);
+        if (Number.isNaN(startMs)) return null;
+        const deadline = new Date(startMs + PAYMENT_WINDOW_MS);
+        const dayMonthText = deadline.toLocaleDateString("es-ES", {
+          weekday: "long",
+          day: "numeric",
+          month: "long"
+        });
+        const hh = String(deadline.getHours()).padStart(2, "0");
+        const mm = String(deadline.getMinutes()).padStart(2, "0");
+        return {
+          deadlineDate: deadline,
+          expired: Date.now() >= deadline.getTime(),
+          text: `${dayMonthText} a las ${hh}:${mm}`
+        };
+      }
+
+      function getShiftLabel(shift) {
+        return normalizeShift(shift) === "manana" ? "Mañana" : "Tarde";
+      }
+
+      function getShiftScheduleText(isoStr, shift) {
+        if (normalizeShift(shift) === "manana") return "10:00 a 16:30 h";
+        const [y, m, d] = isoStr.split("-").map(Number);
+        const dayOfWeek = new Date(y, m - 1, d).getDay();
+        if (dayOfWeek === 5 || dayOfWeek === 6) {
+          return "17:30 a 24:00 h (Viernes/Sábado/Víspera)";
+        }
+        return "17:30 a 22:00 h (Domingo a Jueves)";
+      }
+
+      function showToast(message, isError = false) {
+        const box = document.getElementById("toastBox");
+        const inner = document.getElementById("toastInner");
+        inner.textContent = message;
+        inner.className = `pointer-events-auto rounded-xl px-4 py-3 text-xs sm:text-sm font-bold shadow-2xl border ${
+          isError
+            ? "bg-red-950 text-red-50 border-red-500"
+            : "bg-slate-900 text-white border-slate-700"
+        }`;
+        box.classList.remove("hidden");
+        clearTimeout(window.__toastTimer);
+        window.__toastTimer = setTimeout(() => {
+          box.classList.add("hidden");
+        }, 4600);
+      }
+
+      function buildMailtoUrl(emails) {
+        const to = encodeURIComponent(emails.join(","));
+        const cc = encodeURIComponent(state.adminConfig.adminEmail || ADMIN_EMAIL);
+        const subject = encodeURIComponent("Acceso Reserva Sala Común Escalonia 15");
+        const appUrl = window.location.href.split("#")[0];
+        const body = encodeURIComponent(
+`Hola,
+
+Se ha dado de alta tu acceso a la aplicación de Reserva de la Sala Común de Escalonia 15:
+${appUrl}
+
+Tus datos iniciales de acceso son:
+- Usuario (correo): ${emails.join(", ")}
+- Contraseña inicial: ${INITIAL_OWNER_PASS}
+
+Al entrar por primera vez se te pedirá cambiar la contraseña por una personal.
+
+Un saludo,
+Administración Escalonia 15`
+        );
+        return `mailto:${to}?cc=${cc}&subject=${subject}&body=${body}`;
+      }
+
+      function openOutlookInvite(emails) {
+        const url = buildMailtoUrl(emails);
+        const manualLink = document.getElementById("manualMailtoLink");
+        manualLink.href = url;
+        manualLink.classList.remove("hidden");
+
+        const a = document.createElement("a");
+        a.href = url;
+        a.style.display = "none";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+
+      function applyScreenVisibility() {
+        const landing = document.getElementById("landingScreen");
+        const ownerApp = document.getElementById("ownerApp");
+        const adminFull = document.getElementById("adminFullInterface");
+
+        landing.classList.add("hidden");
+        ownerApp.classList.add("hidden");
+        ownerApp.classList.remove("flex");
+        adminFull.classList.add("hidden");
+        adminFull.classList.remove("flex");
+
+        if (activeScreen === "owner" && authUser) {
+          ownerApp.classList.remove("hidden");
+          ownerApp.classList.add("flex");
+        } else if (activeScreen === "admin" && authUser && isCurrentUserAdmin) {
+          adminFull.classList.remove("hidden");
+          adminFull.classList.add("flex");
+        } else {
+          activeScreen = "landing";
+          landing.classList.remove("hidden");
+        }
+      }
+
+      function formatFloorShort(floor) {
+        const val = String(floor || "").trim().toLowerCase();
+        if (val === "bajo") return "Bajo";
+        if (val === "1" || val === "primero" || val === "1º") return "Primero";
+        if (val === "2" || val === "segundo" || val === "2º") return "Segundo";
+        return String(floor || "").trim();
+      }
+
+      function getOwnerHeaderWelcomeText(profile) {
+        if (!profile) return "Bienvenido";
+        if (profile.role === "admin") return "Bienvenido";
+        const parts = [];
+        if (profile.portal) parts.push(`P${String(profile.portal).trim()}`);
+        if (profile.floor) parts.push(formatFloorShort(profile.floor));
+        if (profile.letter) parts.push(String(profile.letter).trim().toUpperCase());
+        return parts.length ? `Bienvenido · ${parts.join(" · ")}` : "Bienvenido";
+      }
+
+      function getUserHousingLabel(profile) {
+        if (!profile) return "Vivienda por completar";
+        if (profile.role === "admin") return "Administración";
+        const parts = [];
+        if (profile.portal) parts.push(`Portal ${profile.portal}`);
+        if (profile.floor) parts.push(`Piso ${formatFloorShort(profile.floor)}`);
+        if (profile.letter) parts.push(`Letra ${String(profile.letter).trim().toUpperCase()}`);
+        return parts.length ? parts.join(" · ") : "Vivienda por completar";
+      }
+
+      function hasCompleteHousing(profile) {
+        return Boolean(profile && profile.portal && profile.floor && profile.letter);
+      }
+
+      function isFixedDateSpecialEvent(eventType) {
+        return Boolean(eventType && eventType.toLowerCase().includes("fecha fija"));
+      }
+
+      function getUserManualAdjustment(email, year = new Date().getFullYear()) {
+        if (!email) return 0;
+        const lower = String(email).trim().toLowerCase();
+        const found = Object.values(state.users || {}).find(
+          u => u && String(u.email || "").trim().toLowerCase() === lower
+        );
+        if (!found || !found.manualYearAdjustments) return 0;
+        const val = Number(found.manualYearAdjustments[String(year)]);
+        return Number.isFinite(val) ? Math.max(0, Math.floor(val)) : 0;
+      }
+
+      function getUserRecordedReservationCount(email, year) {
+        if (!email) return 0;
+        return state.reservations.filter(r => {
+          if (!r || r.createdByAdmin) return false;
+          if ((r.ownerEmail || "").toLowerCase() !== email.toLowerCase()) return false;
+          if (r.status === "cancelada" || r.status === "no_autorizada" || r.status === "no_adjudicada") return false;
+          const cleanDate = normalizeDateISO(r.date);
+          if (!cleanDate) return false;
+          const resYear = Number(cleanDate.split("-")[0]);
+          return resYear === year;
+        }).length;
+      }
+
+      function getUserYearReservationCount(email, year) {
+        if (!email) return 0;
+        return getUserRecordedReservationCount(email, year) + getUserManualAdjustment(email, year);
+      }
+
+      function isBlockingSlotReservation(r) {
+        if (!r || typeof r !== "object") return false;
+        const cleanDate = normalizeDateISO(r.date);
+        const cleanShift = normalizeShift(r.shift);
+        if (!cleanDate || !cleanShift) return false;
+        if (r.createdByAdmin && r.status === "reservado") return true;
+        if (r.status === "reservado") return true;
+        return false;
+      }
+
+      function isPendingSlotReservation(r) {
+        if (!r || typeof r !== "object") return false;
+        const cleanDate = normalizeDateISO(r.date);
+        const cleanShift = normalizeShift(r.shift);
+        if (!cleanDate || !cleanShift) return false;
+        if (r.status !== "pendiente") return false;
+        const marginDays = getPriorityMarginDays();
+        const daysLeft = getDaysUntilDate(cleanDate);
+        if (daysLeft !== null && daysLeft > marginDays && !isFixedDateSpecialEvent(r.eventType)) {
+          return false;
+        }
+        return true;
+      }
+
+      function getSlotVisualState(dateISO, shift) {
+        const targetDate = normalizeDateISO(dateISO);
+        const targetShift = normalizeShift(shift);
+        if (!targetDate || !targetShift) return "libre";
+
+        const slotItems = state.reservations.filter(
+          r => r &&
+            normalizeDateISO(r.date) === targetDate &&
+            normalizeShift(r.shift) === targetShift
+        );
+
+        if (slotItems.some(isBlockingSlotReservation)) {
+          return "reservado";
+        }
+        if (slotItems.some(isPendingSlotReservation)) {
+          return "pendiente";
+        }
+        return "libre";
+      }
+
+      function getActiveSlotReservation(dateISO, shift) {
+        const targetDate = normalizeDateISO(dateISO);
+        const targetShift = normalizeShift(shift);
+        if (!targetDate || !targetShift) return null;
+
+        const blocking = state.reservations.find(
+          r => normalizeDateISO(r.date) === targetDate &&
+            normalizeShift(r.shift) === targetShift &&
+            isBlockingSlotReservation(r)
+        );
+        if (blocking) return blocking;
+
+        return state.reservations.find(
+          r => normalizeDateISO(r.date) === targetDate &&
+            normalizeShift(r.shift) === targetShift &&
+            isPendingSlotReservation(r)
+        ) || null;
+      }
+
+      function getUserRejectedSlotReservation(dateISO, shift, email) {
+        if (!email) return null;
+        const targetDate = normalizeDateISO(dateISO);
+        const targetShift = normalizeShift(shift);
+        return state.reservations.find(
+          r => r &&
+            normalizeDateISO(r.date) === targetDate &&
+            normalizeShift(r.shift) === targetShift &&
+            (r.status === "no_autorizada" || r.status === "no_adjudicada") &&
+            (r.ownerEmail || "").toLowerCase() === email.toLowerCase()
+        ) || null;
+      }
+
+      function getAdminEventsCount() {
+        return state.reservations.filter(r => r && r.createdByAdmin === true && r.status === "reservado").length;
+      }
+
+      function getPaymentDeadlineInfo(reservation) {
+        if (!reservation || !reservation.paymentWindowStartedAt) return null;
+        return formatDeadlineSpanish(reservation.paymentWindowStartedAt);
+      }
+
+      function sortRequestsByPriority(items) {
+        return [...items].sort((a, b) => {
+          const cleanDateA = normalizeDateISO(a.date);
+          const cleanDateB = normalizeDateISO(b.date);
+          const yearA = cleanDateA ? Number(cleanDateA.split("-")[0]) : new Date().getFullYear();
+          const yearB = cleanDateB ? Number(cleanDateB.split("-")[0]) : new Date().getFullYear();
+          const countA = getUserYearReservationCount(a.ownerEmail, yearA);
+          const countB = getUserYearReservationCount(b.ownerEmail, yearB);
+          if (countA !== countB) return countA - countB;
+          const timeA = Date.parse(a.createdAt || 0) || 0;
+          const timeB = Date.parse(b.createdAt || 0) || 0;
+          return timeA - timeB;
+        });
+      }
+
+      async function evaluateMarginTransitions() {
+        if (marginEvaluationInFlight || !reservationsInitialSyncDone) return;
+        const marginDays = getPriorityMarginDays();
+
+        const groups = new Map();
+        state.reservations.forEach(r => {
+          if (!r || r.createdByAdmin) return;
+          if (r.status === "cancelada" || r.status === "no_autorizada" || r.status === "no_adjudicada") return;
+          const cleanDate = normalizeDateISO(r.date);
+          const cleanShift = normalizeShift(r.shift);
+          if (!cleanDate || !cleanShift) return;
+          const daysLeft = getDaysUntilDate(cleanDate);
+          if (daysLeft === null || daysLeft > marginDays) return;
+
+          const key = `${cleanDate}__${cleanShift}`;
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(r);
+        });
+
+        const toConfirmIds = [];
+        const toManualFlagIds = [];
+
+        groups.forEach(list => {
+          const alreadyConfirmed = list.some(x => x.status === "reservado");
+          if (alreadyConfirmed) return;
+
+          const paidCandidates = list.filter(x => x.paymentConfirmed === true && x.status === "en_espera_margen");
+          if (!paidCandidates.length) return;
+
+          const hasMultipleContenders = list.length > 1;
+          const hasFixedDate = paidCandidates.some(x => isFixedDateSpecialEvent(x.eventType) || x.isFixedDateException);
+
+          if (!hasMultipleContenders && !hasFixedDate && paidCandidates.length === 1) {
+            toConfirmIds.push(paidCandidates[0].id);
+          } else {
+            paidCandidates.forEach(cand => {
+              if (!cand.requiresManualMarginDecision) {
+                toManualFlagIds.push(cand.id);
+              }
+            });
+          }
+        });
+
+        if (!toConfirmIds.length && !toManualFlagIds.length) return;
+
+        marginEvaluationInFlight = true;
+        try {
+          for (const id of toConfirmIds) {
+            const patch = {
+              status: "reservado",
+              confirmedAt: new Date().toISOString(),
+              autoConfirmedOnMargin: true,
+              requiresManualMarginDecision: false
+            };
+            upsertReservationInLocalState(id, patch, false);
+            try {
+              await db.ref(`escalonia15/reservations/${id}`).update(patch);
+            } catch (_) {}
+          }
+
+          for (const id of toManualFlagIds) {
+            const patch = { requiresManualMarginDecision: true };
+            upsertReservationInLocalState(id, patch, false);
+            try {
+              await db.ref(`escalonia15/reservations/${id}`).update(patch);
+            } catch (_) {}
+          }
+
+          refreshAllViewsNow();
+        } finally {
+          marginEvaluationInFlight = false;
+        }
+      }
+
+      function updateHeaderAndUserInfo() {
+        const btnLogout = document.getElementById("btnOwnerLogout");
+        const btnSettings = document.getElementById("btnOpenSettings");
+        const welcomeEl = document.getElementById("ownerWelcomeTitle");
+        const bannerEl = document.getElementById("activeUserBanner");
+        bannerEl.classList.add("hidden");
+        bannerEl.textContent = "";
+
+        if (!authUser) {
+          btnLogout.classList.add("hidden");
+          btnSettings.classList.add("hidden");
+          welcomeEl.textContent = "Bienvenido";
+          document.getElementById("formUserEmail").textContent = "Sin sesión";
+          document.getElementById("formUserUnit").textContent = "-";
+          document.getElementById("formUserCount").textContent = "0 / 2";
+          document.getElementById("annualLimitNotice").classList.add("hidden");
+          return;
+        }
+
+        btnLogout.classList.remove("hidden");
+        btnSettings.classList.remove("hidden");
+
+        welcomeEl.textContent = getOwnerHeaderWelcomeText(currentUserProfile);
+        document.getElementById("formUserEmail").textContent = authUser.email;
+        document.getElementById("formUserUnit").textContent = getUserHousingLabel(currentUserProfile);
+
+        const targetYear = selectedSlot ? Number(selectedSlot.date.split("-")[0]) : new Date().getFullYear();
+        const usedCount = getUserYearReservationCount(authUser.email, targetYear);
+        document.getElementById("formUserCount").textContent = `${usedCount} / 2 (${targetYear})`;
+
+        const limitNotice = document.getElementById("annualLimitNotice");
+        limitNotice.textContent = usedCount >= 2
+          ? `Llevas ${usedCount} reservas en el año ${targetYear} (límite habitual: 2). Puedes enviar la solicitud para revisión de administración.`
+          : `Llevas ${usedCount} reserva(s) en el año ${targetYear}.`;
+        limitNotice.classList.remove("hidden");
+      }
+
+      function updateShiftQuickSelectorUI() {
+        const selectorBox = document.getElementById("shiftQuickSelector");
+        const badge = document.getElementById("selectedShiftBadge");
+        const mananaBtn = document.getElementById("pickShiftMananaBtn");
+        const tardeBtn = document.getElementById("pickShiftTardeBtn");
+
+        if (!selectedSlot) {
+          selectorBox.classList.add("hidden");
+          return;
+        }
+
+        selectorBox.classList.remove("hidden");
+        if (selectedSlot.shift === "manana") {
+          badge.textContent = "Mañana";
+          mananaBtn.className = "py-1.5 px-2 rounded-lg text-xs font-bold transition text-center bg-emerald-700 text-white shadow-sm";
+          tardeBtn.className = "py-1.5 px-2 rounded-lg text-xs font-bold transition text-center bg-slate-100 text-slate-700 hover:bg-slate-200";
+        } else {
+          badge.textContent = "Tarde";
+          tardeBtn.className = "py-1.5 px-2 rounded-lg text-xs font-bold transition text-center bg-emerald-700 text-white shadow-sm";
+          mananaBtn.className = "py-1.5 px-2 rounded-lg text-xs font-bold transition text-center bg-slate-100 text-slate-700 hover:bg-slate-200";
+        }
+      }
+
+      function validateSelection() {
+        const msgBox = document.getElementById("ruleValidationMsg");
+        const btn = document.getElementById("btnSubmitBooking");
+        const accepted = document.getElementById("acceptNormsCheck").checked;
+        const eventType = document.getElementById("eventTypeInput").value;
+        const isFixedEvent = isFixedDateSpecialEvent(eventType);
+
+        if (!authUser) {
+          if (selectedSlot) {
+            msgBox.textContent = "Inicia sesión como propietario para enviar la solicitud.";
+            msgBox.className = "p-3 rounded-xl text-xs font-bold bg-amber-50 text-amber-900 border border-amber-300";
+          } else {
+            msgBox.classList.add("hidden");
+          }
+          btn.disabled = true;
+          return false;
+        }
+
+        if (!selectedSlot) {
+          msgBox.classList.add("hidden");
+          btn.disabled = true;
+          return false;
+        }
+
+        const existingBlocking = state.reservations.find(
+          r => r &&
+            normalizeDateISO(r.date) === selectedSlot.date &&
+            normalizeShift(r.shift) === selectedSlot.shift &&
+            (isBlockingSlotReservation(r) || isPendingSlotReservation(r))
+        );
+        if (existingBlocking) {
+          msgBox.textContent = `Este turno ya está ${existingBlocking.status === "reservado" ? "RESERVADO" : "PENDIENTE"}.`;
+          msgBox.className = "p-3 rounded-xl text-xs font-bold bg-red-50 text-red-800 border border-red-300";
+          btn.disabled = true;
+          return false;
+        }
+
+        const otherShift = selectedSlot.shift === "manana" ? "tarde" : "manana";
+        const otherRes = state.reservations.find(
+          r => r &&
+            normalizeDateISO(r.date) === selectedSlot.date &&
+            normalizeShift(r.shift) === otherShift &&
+            (isBlockingSlotReservation(r) || isPendingSlotReservation(r))
+        );
+        if (otherRes) {
+          msgBox.textContent = "Solo se puede reservar un turno al día (ya existe actividad en el otro turno de esta fecha).";
+          msgBox.className = "p-3 rounded-xl text-xs font-bold bg-amber-50 text-amber-900 border border-amber-300";
+          btn.disabled = true;
+          return false;
+        }
+
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const [y, m, d] = selectedSlot.date.split("-").map(Number);
+        const chosenDate = new Date(y, m - 1, d);
+        const diffDays = Math.round((chosenDate - today) / (1000 * 60 * 60 * 24));
+
+        if (diffDays < 0) {
+          msgBox.textContent = "No se pueden solicitar reservas en fechas pasadas.";
+          msgBox.className = "p-3 rounded-xl text-xs font-bold bg-red-50 text-red-800 border border-red-300";
+          btn.disabled = true;
+          return false;
+        }
+
+        if (diffDays > 30 && !isFixedEvent) {
+          msgBox.textContent = `Este tipo de acto no se puede reservar con más de 30 días de antelación (${diffDays} días). Solo está permitido si eliges "Acto con fecha fija (Bautizo / Comunión / Evento señalado)".`;
+          msgBox.className = "p-3 rounded-xl text-xs font-bold bg-red-50 text-red-900 border-2 border-red-400";
+          btn.disabled = true;
+          return false;
+        }
+
+        if (!accepted) {
+          msgBox.textContent = "Debes aceptar las Normas de la sala antes de solicitar la reserva.";
+          msgBox.className = "p-3 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300";
+          btn.disabled = true;
+          return false;
+        }
+
+        msgBox.classList.add("hidden");
+        btn.disabled = false;
+        return true;
+      }
+
+      function getShiftClass(dateISO, shift, isAdminView = false) {
+        const visual = getSlotVisualState(dateISO, shift);
+        if (visual === "reservado") return "st-reservado";
+        if (visual === "pendiente") return "st-pendiente";
+
+        if (!isAdminView && authUser) {
+          const rejectedMine = getUserRejectedSlotReservation(dateISO, shift, authUser.email);
+          if (rejectedMine) {
+            return "st-no-autorizado";
+          }
+        }
+        return "st-libre";
+      }
+
+      function getShiftHTML(dateISO, shift, isAdminView = false) {
+        const visual = getSlotVisualState(dateISO, shift);
+        const prefix = getShiftLabel(shift);
+
+        if (visual === "reservado") {
+          return `<span class="slot-label">${prefix}: Reservado</span>`;
+        }
+        if (visual === "pendiente") {
+          return `<span class="slot-label">${prefix}: Pendiente</span>`;
+        }
+
+        if (!isAdminView && authUser) {
+          const rejectedMine = getUserRejectedSlotReservation(dateISO, shift, authUser.email);
+          if (rejectedMine) {
+            return `<span class="slot-label inline-block px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-extrabold leading-none">No autorizado</span>`;
+          }
+        }
+
+        return `<span class="slot-label">${prefix}: Libre</span>`;
+      }
+
+      function syncCommInputsFromDateAndShift(dateISO, shift) {
+        const dateInput = document.getElementById("commDateInput");
+        const shiftInput = document.getElementById("commShiftInput");
+        if (dateISO) dateInput.value = dateISO;
+        if (shift) shiftInput.value = shift;
+        updateCommSelectionPreview();
+      }
+
+      function updateCommSelectionPreview() {
+        const preview = document.getElementById("commSelectedSlotPreview");
+        if (!preview) return;
+        const dateVal = normalizeDateISO(document.getElementById("commDateInput").value);
+        const shiftVal = normalizeShift(document.getElementById("commShiftInput").value) || "manana";
+        if (!dateVal) {
+          preview.textContent = "Selecciona una fecha y turno arriba o pulsa sobre el calendario.";
+          return;
+        }
+        const existing = getActiveSlotReservation(dateVal, shiftVal);
+        const conflictNote = existing
+          ? ` · Aviso: ya hay un registro (${existing.housing || existing.eventType || existing.status}) en ese hueco.`
+          : " · Hueco libre.";
+        preview.innerHTML =
+          `Seleccionado: <strong class="text-slate-950">${formatDateSpanish(dateVal)}</strong> · Turno <strong class="text-emerald-800">${getShiftLabel(shiftVal)}</strong> (${getShiftScheduleText(dateVal, shiftVal)})${conflictNote}`;
+      }
+
+      function buildMonthGridInto(grid, isAdminView) {
+        const { year, month } = state.currentYearMonth;
+        const monthDate = new Date(year, month, 1);
+        grid.innerHTML = "";
+
+        const firstDayJS = monthDate.getDay();
+        const offset = firstDayJS === 0 ? 6 : firstDayJS - 1;
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+        const commDateVal = normalizeDateISO(document.getElementById("commDateInput").value);
+        const commShiftVal = normalizeShift(document.getElementById("commShiftInput").value);
+
+        for (let i = 0; i < offset; i++) {
+          const empty = document.createElement("div");
+          empty.className = "h-[76px] sm:h-[84px] rounded-xl bg-slate-50/50 border border-dashed border-slate-200/70";
+          grid.appendChild(empty);
+        }
+
+        for (let day = 1; day <= daysInMonth; day++) {
+          const dateObj = new Date(year, month, day);
+          const iso = formatDateISO(dateObj);
+
+          const tile = document.createElement("div");
+          tile.className = "day-tile";
+
+          if (!isAdminView && selectedSlot && selectedSlot.date === iso) {
+            tile.classList.add("ring-2", "ring-emerald-700");
+          } else if (isAdminView && activeAdminTab === "acto-comunitario" && commDateVal === iso) {
+            tile.classList.add("ring-2", "ring-slate-900");
+          }
+
+          const topLeft = document.createElement("div");
+          topLeft.className = `diag-top-left ${getShiftClass(iso, "manana", isAdminView)}`;
+          if (isAdminView && activeAdminTab === "acto-comunitario" && commDateVal === iso && commShiftVal === "manana") {
+            topLeft.classList.add("ring-2", "ring-inset", "ring-slate-950");
+          }
+          topLeft.innerHTML = getShiftHTML(iso, "manana", isAdminView);
+          if (!isAdminView) {
+            topLeft.addEventListener("click", () => handleSelectSlot(iso, "manana"));
+          } else {
+            topLeft.addEventListener("click", () => {
+              syncCommInputsFromDateAndShift(iso, "manana");
+              if (activeAdminTab !== "acto-comunitario") {
+                switchAdminTab("acto-comunitario");
+              } else {
+                refreshAllViewsNow();
+              }
+            });
+          }
+
+          const bottomRight = document.createElement("div");
+          bottomRight.className = `diag-bottom-right ${getShiftClass(iso, "tarde", isAdminView)}`;
+          if (isAdminView && activeAdminTab === "acto-comunitario" && commDateVal === iso && commShiftVal === "tarde") {
+            bottomRight.classList.add("ring-2", "ring-inset", "ring-slate-950");
+          }
+          bottomRight.innerHTML = getShiftHTML(iso, "tarde", isAdminView);
+          if (!isAdminView) {
+            bottomRight.addEventListener("click", () => handleSelectSlot(iso, "tarde"));
+          } else {
+            bottomRight.addEventListener("click", () => {
+              syncCommInputsFromDateAndShift(iso, "tarde");
+              if (activeAdminTab !== "acto-comunitario") {
+                switchAdminTab("acto-comunitario");
+              } else {
+                refreshAllViewsNow();
+              }
+            });
+          }
+
+          const divider = document.createElement("div");
+          divider.className = "diag-divider";
+
+          const badge = document.createElement("div");
+          badge.className = "day-num-badge absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2";
+          badge.textContent = String(day);
+
+          tile.appendChild(topLeft);
+          tile.appendChild(bottomRight);
+          tile.appendChild(divider);
+          tile.appendChild(badge);
+          grid.appendChild(tile);
+        }
+      }
+
+      function renderCalendar() {
+        const { year, month } = state.currentYearMonth;
+        const monthText = new Date(year, month, 1).toLocaleDateString("es-ES", {
+          month: "long",
+          year: "numeric"
+        }).replace(/^./, c => c.toUpperCase());
+
+        document.getElementById("currentMonthLabel").textContent = monthText;
+        buildMonthGridInto(document.getElementById("calendarGrid"), false);
+        updateHeaderAndUserInfo();
+        updateShiftQuickSelectorUI();
+        validateSelection();
+      }
+
+      function renderAdminCalendar() {
+        const leftCol = document.getElementById("adminLeftColumn");
+        const rightCol = document.getElementById("adminRightColumn");
+        const section = document.getElementById("adminCalendarSection");
+        const adminGrid = document.getElementById("adminCalendarGrid");
+        const hint = document.getElementById("adminCalendarHint");
+
+        const isSplitTab = activeAdminTab === "reservas-fianzas" || activeAdminTab === "acto-comunitario";
+
+        if (!isSplitTab) {
+          leftCol.classList.add("hidden");
+          rightCol.classList.add("hidden");
+          section.classList.add("hidden");
+          return;
+        }
+
+        leftCol.classList.remove("hidden");
+        rightCol.classList.remove("hidden");
+        section.classList.remove("hidden");
+
+        if (activeAdminTab === "acto-comunitario") {
+          leftCol.className = "lg:col-span-5 space-y-3";
+          rightCol.className = "lg:col-span-7";
+          adminGrid.className = "grid grid-cols-7 gap-1 comm-compact-grid";
+          hint.textContent = "Pulsa en Mañana o Tarde para rellenar fecha y turno.";
+        } else {
+          leftCol.className = "lg:col-span-7 space-y-3";
+          rightCol.className = "lg:col-span-5 lg:sticky lg:top-20";
+          adminGrid.className = "grid grid-cols-7 gap-1";
+          hint.textContent = "Estado en tiempo real de Mañana y Tarde.";
+        }
+
+        const { year, month } = state.currentYearMonth;
+        const monthText = new Date(year, month, 1).toLocaleDateString("es-ES", {
+          month: "long",
+          year: "numeric"
+        }).replace(/^./, c => c.toUpperCase());
+
+        document.getElementById("adminCurrentMonthLabel").textContent = monthText;
+        buildMonthGridInto(adminGrid, true);
+        updateCommSelectionPreview();
+      }
+
+      function handleSelectSlot(dateISO, shift) {
+        selectedSlot = { date: dateISO, shift };
+        const shiftName = getShiftLabel(shift);
+        const schedule = getShiftScheduleText(dateISO, shift);
+        document.getElementById("selectedSlotSummary").innerHTML =
+          `<strong class="text-slate-900">${formatDateSpanish(dateISO)}</strong><br/>Turno seleccionado: <strong>${shiftName}</strong> (${schedule})`;
+        renderCalendar();
+      }
+
+      function upsertReservationInLocalState(id, patchOrFull, shouldRefresh = true) {
+        const idx = state.reservations.findIndex(r => r.id === id);
+        if (idx >= 0) {
+          state.reservations[idx] = { ...state.reservations[idx], ...patchOrFull, id };
+        } else {
+          state.reservations.push({ ...patchOrFull, id });
+        }
+        if (shouldRefresh) {
+          refreshAllViewsNow();
+        }
+      }
+
+      function removeReservationFromLocalState(id, shouldRefresh = true) {
+        state.reservations = state.reservations.filter(r => r.id !== id);
+        if (shouldRefresh) {
+          refreshAllViewsNow();
+        }
+      }
+
+      function activatePaymentWindowInstant(reservation) {
+        if (!reservation) return reservation;
+        const startedAt = reservation.paymentWindowStartedAt || new Date().toISOString();
+        const updated = { ...reservation, paymentWindowStartedAt: startedAt };
+        upsertReservationInLocalState(reservation.id, { paymentWindowStartedAt: startedAt });
+
+        db.ref(`escalonia15/reservations/${reservation.id}`)
+          .update({ paymentWindowStartedAt: startedAt })
+          .catch(err => {
+            showToast("No se pudo guardar el plazo de pago de 48h: " + err.message, true);
+          });
+
+        return updated;
+      }
+
+      function openPaymentModalForReservation(reservation) {
+        if (!reservation) return;
+        activePaymentModalReservationId = reservation.id;
+
+        const tpl = state.adminConfig.mailTemplate || "";
+        const shiftLabel = getShiftLabel(reservation.shift);
+        const schedule = getShiftScheduleText(reservation.date, reservation.shift);
+        const housing = reservation.housing || "Vivienda";
+        const concept = `${state.adminConfig.concept || "Reserva Sala Común Escalonia 15"} - ${housing}`;
+
+        const body = tpl
+          .replace(/\{\{VIVIENDA\}\}/g, housing)
+          .replace(/\{\{FECHA\}\}/g, formatDateSpanish(reservation.date))
+          .replace(/\{\{TURNO\}\}/g, shiftLabel)
+          .replace(/\{\{HORARIO\}\}/g, schedule)
+          .replace(/\{\{IBAN\}\}/g, state.adminConfig.iban || "(IBAN pendiente)")
+          .replace(/\{\{CONCEPTO\}\}/g, concept);
+
+        document.getElementById("mailToInput").value = reservation.ownerEmail || "";
+        document.getElementById("mailFromInput").value = state.adminConfig.adminEmail || ADMIN_EMAIL;
+        document.getElementById("mailSubjectInput").value =
+          `Solicitud de pago (48h) - ${state.adminConfig.concept || "Reserva Sala Común Escalonia 15"}`;
+        document.getElementById("mailBodyInput").value = body;
+
+        const modal = document.getElementById("paymentModal");
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      }
+
+      function openConfirmModal(actionConfig) {
+        pendingConfirmAction = actionConfig;
+        const modal = document.getElementById("cancelConfirmModal");
+        const header = document.getElementById("cancelConfirmHeader");
+        const title = document.getElementById("cancelConfirmTitle");
+        const slotEl = document.getElementById("cancelConfirmSlot");
+        const warnEl = document.getElementById("cancelConfirmWarning");
+        const noBtn = document.getElementById("cancelConfirmNoBtn");
+        const yesBtn = document.getElementById("cancelConfirmYesBtn");
+
+        header.className = actionConfig.headerClass || "bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between";
+        title.textContent = actionConfig.title || "Confirmar acción";
+        slotEl.textContent = actionConfig.slotText || "";
+        warnEl.className = actionConfig.warningClass || "p-3.5 rounded-xl bg-amber-50 text-amber-950 border border-amber-300 font-bold leading-relaxed";
+        warnEl.textContent = actionConfig.message || "¿Confirmas la acción?";
+        noBtn.textContent = actionConfig.cancelText || "No, cancelar";
+        yesBtn.textContent = actionConfig.confirmText || "Confirmar";
+
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      }
+
+      function closeCancelConfirmModal() {
+        pendingConfirmAction = null;
+        const modal = document.getElementById("cancelConfirmModal");
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      }
+
+      function openCancelConfirmModal(reservation) {
+        const isConfirmed = reservation.status === "reservado";
+        const cleanDate = normalizeDateISO(reservation.date) || reservation.date;
+        const daysBefore = getDaysUntilDate(cleanDate);
+        const showConfirmedPenaltyWarning = isConfirmed && daysBefore !== null && daysBefore < 7;
+
+        openConfirmModal({
+          type: "owner-cancel",
+          reservation,
+          headerClass: showConfirmedPenaltyWarning
+            ? "bg-red-700 text-white px-5 py-3.5 flex items-center justify-between"
+            : "bg-amber-600 text-white px-5 py-3.5 flex items-center justify-between",
+          title: "¿Seguro que quieres anular esta reserva?",
+          slotText: `${formatDateSpanish(cleanDate)} — Turno ${getShiftLabel(reservation.shift)}`,
+          warningClass: showConfirmedPenaltyWarning
+            ? "p-3.5 rounded-xl bg-red-50 text-red-950 border-2 border-red-400 font-bold leading-relaxed"
+            : "p-3.5 rounded-xl bg-amber-50 text-amber-950 border border-amber-300 font-semibold leading-relaxed",
+          message: showConfirmedPenaltyWarning
+            ? "¿Seguro que quieres anular esta reserva? Al faltar menos de 7 días perderá la parte correspondiente al alquiler/reserva."
+            : "¿Seguro que quieres anular esta reserva?",
+          cancelText: "No, mantener reserva",
+          confirmText: "Sí, anular reserva"
+        });
+      }
+
+      function attachSwipeToDeleteHandlers() {
+        document.querySelectorAll(".swipe-row-wrapper").forEach(wrapper => {
+          const card = wrapper.querySelector(".swipe-card-foreground");
+          if (!card) return;
+
+          let startX = 0;
+          let currentOffset = 0;
+          let isDragging = false;
+          const maxReveal = 96;
+
+          const setOffset = (px, animate = true) => {
+            if (!animate) {
+              card.classList.add("dragging");
+            } else {
+              card.classList.remove("dragging");
+            }
+            card.style.transform = `translateX(${px}px)`;
+          };
+
+          card.addEventListener("pointerdown", e => {
+            if (e.target.closest("button")) return;
+            isDragging = true;
+            startX = e.clientX - currentOffset;
+            card.setPointerCapture(e.pointerId);
+            card.classList.add("dragging");
+          });
+
+          card.addEventListener("pointermove", e => {
+            if (!isDragging) return;
+            const deltaX = e.clientX - startX;
+            const clamped = Math.max(-maxReveal, Math.min(0, deltaX));
+            currentOffset = clamped;
+            setOffset(clamped, false);
+          });
+
+          const finishDrag = () => {
+            if (!isDragging) return;
+            isDragging = false;
+            if (currentOffset <= -42) {
+              currentOffset = -maxReveal;
+              setOffset(-maxReveal, true);
+            } else {
+              currentOffset = 0;
+              setOffset(0, true);
+            }
+          };
+
+          card.addEventListener("pointerup", finishDrag);
+          card.addEventListener("pointercancel", finishDrag);
+        });
+      }
+
+      function renderMyReservations() {
+        const pendingEl = document.getElementById("pendingReservationsList");
+        const confirmedEl = document.getElementById("confirmedReservationsList");
+        const ownerCancelledBox = document.getElementById("ownerCancelledReservationsBox");
+        const ownerCancelledEl = document.getElementById("ownerCancelledReservationsList");
+        const historyYearsEl = document.getElementById("ownerHistoryYearsList");
+
+        if (!authUser) {
+          pendingEl.innerHTML = `<p class="text-xs text-slate-500">Inicia sesión para ver tus reservas pendientes.</p>`;
+          confirmedEl.innerHTML = `<p class="text-xs text-slate-500">Inicia sesión para ver tus reservas confirmadas.</p>`;
+          ownerCancelledBox.classList.add("hidden");
+          historyYearsEl.innerHTML = `<p class="text-xs text-slate-500">Inicia sesión para ver tu historial de reservas por años.</p>`;
+          return;
+        }
+
+        const marginDays = getPriorityMarginDays();
+        const mine = state.reservations.filter(
+          r => r && !r.createdByAdmin && (r.ownerEmail || "").toLowerCase() === authUser.email.toLowerCase()
+        );
+        const pending = mine.filter(r => r.status === "pendiente" || r.status === "en_espera_margen");
+        const confirmedFuture = mine.filter(r => r.status === "reservado" && !isPastReservationSlot(r));
+        const pastEnjoyed = mine
+          .filter(r => r.status === "reservado" && isPastReservationSlot(r))
+          .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+        const cancelledByOwner = mine.filter(
+          r => r.status === "cancelada" && r.cancelledByOwner === true && !hiddenCancelledIds.has(r.id)
+        );
+
+        pendingEl.innerHTML = pending.length
+          ? pending.map(r => {
+              const deadlineInfo = r.status === "pendiente" ? getPaymentDeadlineInfo(r) : null;
+              const isWaitingMargin = r.status === "en_espera_margen";
+              return `
+              <div class="p-3 rounded-xl bg-white border border-yellow-200 space-y-2 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="font-bold text-slate-900">${formatDateSpanish(r.date)} — ${getShiftLabel(r.shift)}</p>
+                  <button data-cancel-res="${r.id}" type="button" class="px-2.5 py-1 rounded-lg border border-red-300 text-red-700 hover:bg-red-50 text-xs font-bold cursor-pointer">
+                    Anular
+                  </button>
+                </div>
+                ${isWaitingMargin ? `
+                  <p class="text-[11px] font-bold leading-snug text-sky-950 bg-sky-50 border border-sky-300 rounded-lg px-2.5 py-1.5">
+                    Pago confirmado. Tu reserva no se confirmará definitivamente hasta entrar dentro del margen de <strong>${marginDays} días</strong> para la fecha del evento.
+                  </p>
+                ` : ""}
+                ${deadlineInfo ? `
+                  <p class="text-[11px] font-bold leading-snug ${
+                    deadlineInfo.expired
+                      ? "text-red-800 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5"
+                      : "text-amber-950 bg-amber-100/80 border border-amber-300 rounded-lg px-2.5 py-1.5"
+                  }">
+                    VISTO_BUENO_48H dado · Pendiente de pago (48 h): tienes hasta el <strong>${deadlineInfo.text}</strong> para realizar el pago de la reserva (50,00 €) y la fianza (100,00 €), total <strong>150,00 €</strong>.
+                  </p>
+                ` : ""}
+              </div>
+            `;
+            }).join("")
+          : `<p class="text-xs text-slate-500">Sin reservas pendientes.</p>`;
+
+        confirmedEl.innerHTML = confirmedFuture.length
+          ? confirmedFuture.map(r => `
+              <div class="p-3 rounded-xl bg-white border border-red-200 flex items-center justify-between gap-2 text-xs">
+                <p class="font-bold text-slate-900">${formatDateSpanish(r.date)} — ${getShiftLabel(r.shift)}</p>
+                <button data-cancel-res="${r.id}" type="button" class="px-2.5 py-1 rounded-lg border border-red-300 text-red-700 hover:bg-red-50 text-xs font-bold cursor-pointer">
+                  Anular
+                </button>
+              </div>
+            `).join("")
+          : `<p class="text-xs text-slate-500">Sin reservas confirmadas pendientes de disfrutar.</p>`;
+
+        if (!cancelledByOwner.length) {
+          ownerCancelledBox.classList.add("hidden");
+        } else {
+          ownerCancelledBox.classList.remove("hidden");
+          ownerCancelledEl.innerHTML = cancelledByOwner.map(r => `
+            <div class="swipe-row-wrapper border border-slate-200 bg-red-600">
+              <div class="swipe-delete-tray">
+                <button data-delete-cancelled="${r.id}" type="button" class="px-3 py-2 text-xs font-extrabold text-white cursor-pointer">
+                  Eliminar
+                </button>
+              </div>
+              <div class="swipe-card-foreground p-3 bg-white flex items-center justify-between gap-2 text-xs">
+                <div>
+                  <p class="font-bold text-slate-900">${formatDateSpanish(r.date)} — ${getShiftLabel(r.shift)}</p>
+                  <p class="text-[11px] text-slate-500">Desliza a la izquierda para mostrar «Eliminar»</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-800 text-[11px] font-bold shrink-0">
+                  Anulada
+                </span>
+              </div>
+            </div>
+          `).join("");
+        }
+
+        if (!pastEnjoyed.length) {
+          historyYearsEl.innerHTML = `<p class="text-xs text-slate-500">Aún no tienes reservas disfrutadas en el historial.</p>`;
+        } else {
+          const byYear = new Map();
+          pastEnjoyed.forEach(item => {
+            const cleanDate = normalizeDateISO(item.date);
+            const yr = cleanDate ? cleanDate.split("-")[0] : String(new Date().getFullYear());
+            if (!byYear.has(yr)) byYear.set(yr, []);
+            byYear.get(yr).push(item);
+          });
+
+          const sortedYears = Array.from(byYear.keys()).sort((a, b) => Number(b) - Number(a));
+          historyYearsEl.innerHTML = sortedYears.map(yr => {
+            const list = byYear.get(yr) || [];
+            return `
+              <div class="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <h4 class="text-xs sm:text-sm font-extrabold text-emerald-950">Historial de reservas ${yr}</h4>
+                  <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[11px] font-bold">
+                    ${list.length} disfrutada(s)
+                  </span>
+                </div>
+                <div class="space-y-1.5">
+                  ${list.map(r => `
+                    <div class="p-2.5 rounded-xl bg-white border border-emerald-200/80 flex items-center justify-between gap-2 text-xs">
+                      <span class="font-bold text-slate-900">${formatDateSpanish(r.date)} — ${getShiftLabel(r.shift)}</span>
+                      <span class="text-[11px] font-semibold text-emerald-800">${r.eventType || "Reserva"}</span>
+                    </div>
+                  `).join("")}
+                </div>
+              </div>
+            `;
+          }).join("");
+        }
+
+        document.querySelectorAll("[data-cancel-res]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const found = state.reservations.find(item => item.id === btn.dataset.cancelRes);
+            if (found) openCancelConfirmModal(found);
+          });
+        });
+
+        document.querySelectorAll("[data-delete-cancelled]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const id = btn.dataset.deleteCancelled;
+            hiddenCancelledIds.add(id);
+            renderMyReservations();
+            try {
+              await db.ref(`escalonia15/reservations/${id}`).update({ hiddenByOwner: true });
+            } catch (_) {}
+            showToast("Reserva anulada eliminada de tu lista.");
+          });
+        });
+
+        attachSwipeToDeleteHandlers();
+      }
+
+      function getAllNeighborsList() {
+        const map = new Map();
+
+        Object.entries(state.authorizedEmails || {}).forEach(([key, entry]) => {
+          if (entry && entry.email) {
+            const email = String(entry.email).trim().toLowerCase();
+            map.set(email, {
+              key,
+              email,
+              uid: "",
+              portal: "",
+              floor: "",
+              letter: "",
+              manualYearAdjustments: {}
+            });
+          }
+        });
+
+        Object.entries(state.users || {}).forEach(([uid, prof]) => {
+          if (!prof || prof.role === "admin" || !prof.email) return;
+          const email = String(prof.email).trim().toLowerCase();
+          const prev = map.get(email) || {
+            key: normalizeEmailKey(email),
+            email,
+            uid: "",
+            portal: "",
+            floor: "",
+            letter: "",
+            manualYearAdjustments: {}
+          };
+          map.set(email, {
+            ...prev,
+            uid,
+            portal: prof.portal || prev.portal,
+            floor: prof.floor || prev.floor,
+            letter: prof.letter || prev.letter,
+            manualYearAdjustments: prof.manualYearAdjustments || prev.manualYearAdjustments
+          });
+        });
+
+        state.reservations.forEach(r => {
+          if (!r || r.createdByAdmin || !r.ownerEmail) return;
+          const email = String(r.ownerEmail).trim().toLowerCase();
+          if (!map.has(email)) {
+            map.set(email, {
+              key: normalizeEmailKey(email),
+              email,
+              uid: r.ownerUid || "",
+              portal: "",
+              floor: "",
+              letter: "",
+              manualYearAdjustments: {}
+            });
+          }
+        });
+
+        return Array.from(map.values()).sort((a, b) => a.email.localeCompare(b.email));
+      }
+
+      function updateNeighborModalHelperText() {
+        if (!editingNeighborContext) return;
+        const year = new Date().getFullYear();
+        const recorded = getUserRecordedReservationCount(editingNeighborContext.email, year);
+        const total = Math.max(0, Number(document.getElementById("editNeighborTotalCountInput").value) || 0);
+        const adj = Math.max(0, total - recorded);
+        document.getElementById("editNeighborAutoInfo").textContent =
+          `Reservas registradas en la app (${year}): ${recorded} · Ajuste manual aplicado: ${adj} · Total contado: ${total}`;
+      }
+
+      function openEditNeighborModal(email) {
+        if (!email) return;
+        setModalError("editNeighborError", "");
+        const neighbors = getAllNeighborsList();
+        const found = neighbors.find(n => n.email.toLowerCase() === email.toLowerCase()) || {
+          key: normalizeEmailKey(email),
+          email: email.trim().toLowerCase(),
+          uid: "",
+          portal: "",
+          floor: "",
+          letter: "",
+          manualYearAdjustments: {}
+        };
+
+        const year = new Date().getFullYear();
+        editingNeighborContext = found;
+
+        document.getElementById("editNeighborEmailLabel").textContent = found.email;
+        document.getElementById("editNeighborPortal").value = found.portal || "1";
+        document.getElementById("editNeighborFloor").value = found.floor || "Bajo";
+        document.getElementById("editNeighborLetter").value = found.letter || "A";
+        document.getElementById("editNeighborTotalCountInput").value = String(getUserYearReservationCount(found.email, year));
+        updateNeighborModalHelperText();
+
+        const modal = document.getElementById("editNeighborModal");
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      }
+
+      function closeEditNeighborModal() {
+        editingNeighborContext = null;
+        setModalError("editNeighborError", "");
+        const modal = document.getElementById("editNeighborModal");
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      }
+
+      function openEditMarginModal() {
+        setModalError("editMarginError", "");
+        document.getElementById("quickMarginDaysInput").value = String(getPriorityMarginDays());
+        const modal = document.getElementById("editMarginModal");
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      }
+
+      function closeEditMarginModal() {
+        setModalError("editMarginError", "");
+        const modal = document.getElementById("editMarginModal");
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      }
+
+      function renderAdminDashboard() {
+        const marginDays = getPriorityMarginDays();
+        const marginBadge = document.getElementById("adminPriorityMarginBadge");
+        if (marginBadge) {
+          marginBadge.textContent = `Margen activo: ${marginDays} días`;
+        }
+
+        const authItems = Object.values(state.authorizedEmails || {}).filter(x => x && x.authorized);
+        document.getElementById("authorizedCountLabel").textContent =
+          `Correos autorizados: ${authItems.length}`;
+        document.getElementById("authorizedEmailsPreview").innerHTML = authItems
+          .map(item => `<span class="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-300 text-slate-700">${item.email}</span>`)
+          .join("");
+
+        document.getElementById("adminCommCounterBadge").textContent =
+          `Actos comunitarios: ${getAdminEventsCount()}`;
+        document.getElementById("cfgAdminEmail").value = state.adminConfig.adminEmail || ADMIN_EMAIL;
+        document.getElementById("cfgAdminIban").value = state.adminConfig.iban || "";
+        document.getElementById("cfgPaymentConcept").value = state.adminConfig.concept || "";
+        document.getElementById("cfgPriorityMarginDays").value = String(marginDays);
+        document.getElementById("cfgMailTemplate").value = state.adminConfig.mailTemplate || "";
+        document.getElementById("adminsListSummary").innerHTML =
+          `Administradores: <strong>${(state.admins || []).map(a => a.email || a).join(", ")}</strong>`;
+
+        if (!document.getElementById("commDateInput").value) {
+          document.getElementById("commDateInput").value = formatDateISO(new Date());
+        }
+        updateCommSelectionPreview();
+
+        const listEl = document.getElementById("adminReservationsList");
+        const activeList = sortRequestsByPriority(
+          state.reservations.filter(
+            r => r &&
+              !dismissedDepositIds.has(r.id) &&
+              r.status !== "cancelada" &&
+              r.status !== "no_autorizada" &&
+              r.status !== "no_adjudicada"
+          )
+        );
+        if (!activeList.length) {
+          listEl.innerHTML = `<p class="text-xs text-slate-500">No hay reservas pendientes ni confirmadas.</p>`;
+          return;
+        }
+
+        listEl.innerHTML = activeList.map(r => {
+          const cleanDate = normalizeDateISO(r.date);
+          const cleanShift = normalizeShift(r.shift);
+          const isMalformedOrGhost = !cleanDate || !cleanShift || (!r.ownerEmail && !r.createdByAdmin);
+
+          if (r.createdByAdmin) {
+            return `
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-stretch justify-between gap-3 text-xs">
+                <div class="space-y-1 flex-1">
+                  <p class="font-bold text-slate-800">${cleanDate ? formatDateSpanish(cleanDate) : (r.date || "Fecha sin formato")} — ${cleanShift ? getShiftLabel(cleanShift) : (r.shift || "Sin turno")}</p>
+                  <p class="text-sm sm:text-base font-extrabold text-slate-950">${r.eventType || r.housing || "Acto comunitario"}</p>
+                  <p class="text-slate-700 font-semibold">Estado: <strong>RESERVADO</strong></p>
+                  <div class="flex flex-wrap items-center gap-2 pt-1">
+                    <button data-admin-cancel="${r.id}" type="button" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer">
+                      Cancelar reserva
+                    </button>
+                    <button data-delete-ghost="${r.id}" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold cursor-pointer">
+                      Eliminar registro
+                    </button>
+                  </div>
+                </div>
+                <div class="sm:w-44 shrink-0 rounded-xl border-2 border-emerald-300 bg-emerald-50/70 p-3 flex flex-col items-center justify-center text-center gap-2">
+                  <label class="inline-flex items-center gap-2 text-xs font-extrabold text-emerald-950 cursor-pointer select-none">
+                    <input data-deposit-check="${r.id}" type="checkbox" ${r.depositReturned ? "checked" : ""} class="w-4 h-4 rounded border-emerald-500 text-emerald-700 cursor-pointer" />
+                    <span>Fianza devuelta</span>
+                  </label>
+                  <button data-confirm-deposit-close="${r.id}" type="button" class="w-full py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold shadow-sm cursor-pointer">
+                    Confirmar
+                  </button>
+                </div>
+              </div>
+            `;
+          }
+
+          const year = cleanDate ? Number(cleanDate.split("-")[0]) : new Date().getFullYear();
+          const yearCount = getUserYearReservationCount(r.ownerEmail, year);
+          const daysLeft = cleanDate ? getDaysUntilDate(cleanDate) : null;
+          const isOutsideMargin = daysLeft !== null && daysLeft > marginDays;
+          const contendersInSlot = state.reservations.filter(
+            other => other &&
+              !other.createdByAdmin &&
+              other.status !== "cancelada" &&
+              other.status !== "no_autorizada" &&
+              other.status !== "no_adjudicada" &&
+              normalizeDateISO(other.date) === cleanDate &&
+              normalizeShift(other.shift) === cleanShift
+          );
+          const needsManualDecision =
+            (r.status === "en_espera_margen" && daysLeft !== null && daysLeft <= marginDays && contendersInSlot.length > 1) ||
+            Boolean(r.requiresManualMarginDecision);
+
+          const isSpecialFixedDate = Boolean(
+            r.isFixedDateException ||
+            (r.eventType && r.eventType.toLowerCase().includes("fecha fija"))
+          );
+          const deadlineInfo = r.status === "pendiente" ? getPaymentDeadlineInfo(r) : null;
+          const isPendingPaymentActive = Boolean(deadlineInfo);
+          const canConfirmPayment = r.status === "pendiente" || r.status === "en_espera_margen";
+
+          return `
+            <div class="p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-stretch justify-between gap-3 text-xs ${
+              needsManualDecision
+                ? "bg-rose-50/60 border-rose-400"
+                : isPendingPaymentActive
+                  ? "bg-orange-50/60 border-amber-400"
+                  : isSpecialFixedDate
+                    ? "bg-amber-50/40 border-amber-400"
+                    : "bg-slate-50 border-slate-200"
+            }">
+              <div class="space-y-1 flex-1 min-w-0">
+                <p class="font-bold text-slate-700">${cleanDate ? formatDateSpanish(cleanDate) : (r.date || "Fecha sin formato")} — ${cleanShift ? getShiftLabel(cleanShift) : (r.shift || "Sin turno")}</p>
+                <p class="text-sm sm:text-base font-extrabold text-slate-950 tracking-tight">
+                  ${r.housing || "Vivienda por completar"}
+                </p>
+                <p class="text-xs font-bold text-emerald-950 bg-white border border-slate-200 rounded-lg px-2 py-0.5 inline-block break-all">
+                  ${r.ownerEmail || "Sin correo"}
+                </p>
+                ${isOutsideMargin ? `
+                  <div>
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-100 text-sky-950 border border-sky-300 text-[11px] font-extrabold">
+                      Fuera del margen de ${marginDays} días (${daysLeft} d)
+                    </span>
+                  </div>
+                ` : ""}
+                ${needsManualDecision ? `
+                  <div>
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-200 text-rose-950 border border-rose-400 text-[11px] font-extrabold">
+                      Adjudicación manual (${contendersInSlot.length} solicitudes en margen)
+                    </span>
+                  </div>
+                ` : ""}
+                ${isSpecialFixedDate ? `
+                  <div>
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-200 text-amber-950 border border-amber-400 text-[11px] font-extrabold">
+                      ★ Acto con fecha fija
+                    </span>
+                  </div>
+                ` : ""}
+                ${deadlineInfo ? `
+                  <div>
+                    <span class="pending-payment-blink inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold border ${
+                      deadlineInfo.expired
+                        ? "bg-red-200 text-red-950 border-red-500"
+                        : "bg-orange-500 text-white border-orange-700"
+                    }">
+                      Pago 48h hasta: ${deadlineInfo.text}
+                    </span>
+                  </div>
+                ` : ""}
+                <p class="text-slate-700 font-semibold">
+                  Motivo: <strong>${r.eventType || "Celebración familiar"}</strong> · Estado: <strong>${(r.status || "").toUpperCase()}</strong> · Reservas año (${year}): <strong>${yearCount}</strong>
+                </p>
+                <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                  <button data-visto-bueno="${r.id}" type="button" class="px-2.5 py-1.5 rounded-lg font-bold cursor-pointer ${
+                    isPendingPaymentActive
+                      ? "bg-orange-500 hover:bg-orange-600 text-white border border-orange-700"
+                      : "bg-amber-500 hover:bg-amber-600 text-slate-950"
+                  }">
+                    VISTO_BUENO_48H
+                  </button>
+                  ${canConfirmPayment ? `
+                    <button data-confirm-pay="${r.id}" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold cursor-pointer">
+                      Confirmar reserva
+                    </button>
+                  ` : ""}
+                  <button data-no-autorizar="${r.id}" type="button" class="px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer">
+                    No autorizar
+                  </button>
+                  ${r.ownerEmail ? `
+                    <button data-modify-neighbor-email="${encodeURIComponent(r.ownerEmail)}" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer">
+                      Modificar vecino
+                    </button>
+                  ` : ""}
+                  ${isMalformedOrGhost ? `
+                    <button data-delete-ghost="${r.id}" type="button" class="px-2.5 py-1.5 rounded-lg border border-red-400 bg-red-50 hover:bg-red-100 text-red-900 font-bold cursor-pointer">
+                      Liberar hueco pillado
+                    </button>
+                  ` : ""}
+                </div>
+              </div>
+
+              <!-- ESQUINA DERECHA: BLOQUE AMPLIO DE FIANZA DEVUELTA + CONFIRMAR -->
+              <div class="sm:w-44 shrink-0 rounded-xl border-2 border-emerald-300 bg-emerald-50/80 p-3 flex flex-col items-center justify-center text-center gap-2.5">
+                <label class="inline-flex items-center gap-2 text-xs font-extrabold text-emerald-950 cursor-pointer select-none">
+                  <input data-deposit-check="${r.id}" type="checkbox" ${r.depositReturned ? "checked" : ""} class="w-4 h-4 rounded border-emerald-500 text-emerald-700 cursor-pointer" />
+                  <span>Fianza devuelta</span>
+                </label>
+                <button data-confirm-deposit-close="${r.id}" type="button" class="w-full py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold shadow-sm cursor-pointer">
+                  Confirmar
+                </button>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        listEl.querySelectorAll("[data-deposit-check]").forEach(chk => {
+          chk.addEventListener("change", async () => {
+            const id = chk.dataset.depositCheck;
+            const nextVal = chk.checked;
+            upsertReservationInLocalState(id, { depositReturned: nextVal });
+            try {
+              await db.ref(`escalonia15/reservations/${id}`).update({ depositReturned: nextVal });
+            } catch (err) {
+              showToast("Error al guardar marca de fianza: " + err.message, true);
+            }
+          });
+        });
+
+        listEl.querySelectorAll("[data-confirm-deposit-close]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const id = btn.dataset.confirmDepositClose;
+            const item = state.reservations.find(x => x.id === id);
+            if (!item) return;
+            const slotLabel = `${normalizeDateISO(item.date) ? formatDateSpanish(normalizeDateISO(item.date)) : (item.date || "Fecha")} — ${item.housing || item.ownerEmail || ""}`;
+            openConfirmModal({
+              type: "confirm-deposit-dismiss",
+              id,
+              headerClass: "bg-emerald-800 text-white px-5 py-3.5 flex items-center justify-between",
+              title: "Confirmación de fianza devuelta",
+              slotText: slotLabel,
+              warningClass: "p-3.5 rounded-xl bg-emerald-50 text-emerald-950 border-2 border-emerald-400 font-bold leading-relaxed",
+              message: "¿Me confirmas que la fianza está devuelta? Si das a confirmar, esta reserva se eliminará de la pantalla.",
+              cancelText: "Cancelar",
+              confirmText: "Confirmar"
+            });
+          });
+        });
+
+        listEl.querySelectorAll("[data-modify-neighbor-email]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            openEditNeighborModal(decodeURIComponent(btn.dataset.modifyNeighborEmail));
+          });
+        });
+
+        listEl.querySelectorAll("[data-admin-cancel]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const id = btn.dataset.adminCancel;
+            const item = state.reservations.find(x => x.id === id);
+            const slotLabel = item
+              ? `${normalizeDateISO(item.date) ? formatDateSpanish(normalizeDateISO(item.date)) : (item.date || "Fecha")} — ${normalizeShift(item.shift) ? getShiftLabel(item.shift) : "Turno"}`
+              : "Reserva seleccionada";
+            openConfirmModal({
+              type: "admin-cancel",
+              id,
+              headerClass: "bg-red-700 text-white px-5 py-3.5 flex items-center justify-between",
+              title: "¿Seguro que quieres anular esta reserva?",
+              slotText: slotLabel,
+              warningClass: "p-3.5 rounded-xl bg-red-50 text-red-950 border-2 border-red-400 font-bold leading-relaxed",
+              message: "¿Seguro que quieres anular esta reserva? Esta acción cancelará la reserva en el calendario.",
+              cancelText: "No, mantener",
+              confirmText: "Sí, anular reserva"
+            });
+          });
+        });
+
+        listEl.querySelectorAll("[data-delete-ghost]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const id = btn.dataset.deleteGhost;
+            const item = state.reservations.find(x => x.id === id);
+            const slotLabel = item
+              ? `${normalizeDateISO(item.date) ? formatDateSpanish(normalizeDateISO(item.date)) : (item.date || "Registro")} — ${item.housing || item.eventType || "Sin turno"}`
+              : "Registro seleccionado";
+            openConfirmModal({
+              type: "delete-record",
+              id,
+              headerClass: "bg-red-700 text-white px-5 py-3.5 flex items-center justify-between",
+              title: "¿Seguro que quieres eliminar este registro?",
+              slotText: slotLabel,
+              warningClass: "p-3.5 rounded-xl bg-red-50 text-red-950 border-2 border-red-400 font-bold leading-relaxed",
+              message: "¿Seguro que quieres eliminar este registro de forma permanente?",
+              cancelText: "No, mantener",
+              confirmText: "Sí, eliminar"
+            });
+          });
+        });
+
+        listEl.querySelectorAll("[data-visto-bueno]").forEach(btn => {
+          btn.addEventListener("click", e => {
+            e.preventDefault();
+            const targetId = btn.dataset.vistoBueno;
+            const item = state.reservations.find(x => String(x.id) === String(targetId));
+            if (!item) {
+              showToast("No se encontró la reserva seleccionada.", true);
+              return;
+            }
+            const updatedItem = activatePaymentWindowInstant(item);
+            openPaymentModalForReservation(updatedItem);
+          });
+        });
+
+        listEl.querySelectorAll("[data-confirm-pay]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const id = btn.dataset.confirmPay;
+            const item = state.reservations.find(x => x.id === id);
+            if (!item) return;
+
+            const marginDays = getPriorityMarginDays();
+            const daysLeft = getDaysUntilDate(item.date);
+            const isWithinMargin = daysLeft === null || daysLeft <= marginDays;
+            const nextStatus = isWithinMargin ? "reservado" : "en_espera_margen";
+
+            const patch = {
+              status: nextStatus,
+              paymentConfirmed: true,
+              requiresManualMarginDecision: false,
+              ...(nextStatus === "reservado" ? { confirmedAt: new Date().toISOString() } : {})
+            };
+
+            upsertReservationInLocalState(id, patch);
+            try {
+              await db.ref(`escalonia15/reservations/${id}`).update(patch);
+              showToast(
+                nextStatus === "reservado"
+                  ? "Pago confirmado: reserva confirmada y visible en el calendario."
+                  : `Pago confirmado: queda en espera hasta entrar dentro del margen de ${marginDays} días.`
+              );
+            } catch (err) {
+              showToast("Error al confirmar reserva: " + err.message, true);
+            }
+          });
+        });
+
+        listEl.querySelectorAll("[data-no-autorizar]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const id = btn.dataset.noAutorizar;
+            const item = state.reservations.find(x => x.id === id);
+            const slotLabel = item
+              ? `${normalizeDateISO(item.date) ? formatDateSpanish(normalizeDateISO(item.date)) : (item.date || "Fecha")} — ${normalizeShift(item.shift) ? getShiftLabel(item.shift) : "Turno"}`
+              : "Reserva seleccionada";
+            openConfirmModal({
+              type: "no-autorizar",
+              id,
+              headerClass: "bg-red-700 text-white px-5 py-3.5 flex items-center justify-between",
+              title: "¿Seguro que quieres marcar esta reserva como no autorizada?",
+              slotText: slotLabel,
+              warningClass: "p-3.5 rounded-xl bg-red-50 text-red-950 border-2 border-red-400 font-bold leading-relaxed",
+              message: "¿Seguro que quieres anular y marcar esta solicitud como NO AUTORIZADA?",
+              cancelText: "No, mantener",
+              confirmText: "Sí, no autorizar"
+            });
+          });
+        });
+      }
+
+      function refreshAllViewsNow() {
+        updateHeaderAndUserInfo();
+        renderCalendar();
+        renderAdminCalendar();
+        renderMyReservations();
+        renderAdminDashboard();
+      }
+
+      function detachUserProfileListener() {
+        if (userProfileRef && userProfileListener) {
+          userProfileRef.off("value", userProfileListener);
+        }
+        userProfileRef = null;
+        userProfileListener = null;
+      }
+
+      async function performLogoutToLanding() {
+        isSigningOut = true;
+        detachUserProfileListener();
+        authUser = null;
+        isCurrentUserAdmin = false;
+        currentUserProfile = null;
+        lastEnteredPassword = "";
+        pendingScreenAfterLogin = null;
+        pendingConfirmAction = null;
+        editingNeighborContext = null;
+        selectedSlot = null;
+        activeScreen = "landing";
+        clearAllModalErrors();
+
+        document.getElementById("forcePasswordModal").classList.add("hidden");
+        document.getElementById("forcePasswordModal").classList.remove("flex");
+        document.getElementById("ownerSettingsModal").classList.add("hidden");
+        document.getElementById("ownerSettingsModal").classList.remove("flex");
+        document.getElementById("authModal").classList.add("hidden");
+        document.getElementById("authModal").classList.remove("flex");
+        document.getElementById("adminLoginModal").classList.add("hidden");
+        document.getElementById("adminLoginModal").classList.remove("flex");
+        document.getElementById("cancelConfirmModal").classList.add("hidden");
+        document.getElementById("cancelConfirmModal").classList.remove("flex");
+        document.getElementById("editNeighborModal").classList.add("hidden");
+        document.getElementById("editNeighborModal").classList.remove("flex");
+        document.getElementById("editMarginModal").classList.add("hidden");
+        document.getElementById("editMarginModal").classList.remove("flex");
+
+        applyScreenVisibility();
+        refreshAllViewsNow();
+
+        try {
+          await auth.signOut();
+        } catch (_) {}
+
+        isSigningOut = false;
+        showToast("Sesión cerrada.");
+      }
+
+      function switchAdminTab(target) {
+        activeAdminTab = target;
+        document.querySelectorAll(".admin-tab").forEach(b => {
+          const isSelected = b.dataset.adminTab === target;
+          b.classList.toggle("bg-emerald-600", isSelected);
+          b.classList.toggle("text-white", isSelected);
+          b.classList.toggle("bg-white/10", !isSelected);
+          b.classList.toggle("text-slate-200", !isSelected);
+        });
+
+        document.querySelectorAll(".admin-panel").forEach(panel => {
+          panel.classList.toggle("hidden", panel.id !== `admin-tab-${target}`);
+        });
+        refreshAllViewsNow();
+      }
+
+      function openOwnerNormsView() {
+        document.querySelectorAll(".nav-tab").forEach(b => {
+          b.classList.remove("bg-emerald-700", "text-white");
+          b.classList.add("bg-white/10", "text-emerald-100");
+        });
+        document.querySelectorAll(".tab-panel").forEach(panel => panel.classList.add("hidden"));
+        document.getElementById("tab-normas").classList.remove("hidden");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      function formatReservationNotificationLabel(item) {
+        const cleanDate = normalizeDateISO(item.date);
+        const cleanShift = normalizeShift(item.shift);
+        const datePart = cleanDate ? formatDateSpanish(cleanDate) : (item.date || "fecha");
+        const shiftPart = cleanShift ? `Turno ${getShiftLabel(cleanShift)}` : "";
+        return [datePart, shiftPart].filter(Boolean).join(" · ");
+      }
+
+      function notifyReservationChangeInRealtime(prevItem, nextItem, isRemoval = false) {
+        if (!reservationsInitialSyncDone || !authUser) return;
+        const target = nextItem || prevItem;
+        if (!target) return;
+
+        const isMine = Boolean(
+          target.ownerEmail &&
+          authUser.email &&
+          String(target.ownerEmail).toLowerCase() === String(authUser.email).toLowerCase()
+        );
+        const label = formatReservationNotificationLabel(target);
+
+        if (isRemoval) {
+          if (isCurrentUserAdmin || isMine) {
+            showToast(`Reserva eliminada en tiempo real: ${label}.`);
+          }
+          return;
+        }
+
+        if (!prevItem) {
+          if (isCurrentUserAdmin && !nextItem.createdByAdmin) {
+            showToast(`Nueva solicitud de reserva (${nextItem.housing || nextItem.ownerEmail || "Propietario"}): ${label}.`);
+          } else if (isMine && nextItem.createdByAdmin) {
+            showToast(`Acto comunitario registrado en ${label}.`);
+          }
+          return;
+        }
+
+        if (prevItem.status !== nextItem.status) {
+          if (nextItem.status === "reservado") {
+            if (isMine || isCurrentUserAdmin) {
+              showToast(`Reserva confirmada en tiempo real: ${label}.`);
+            }
+          } else if (nextItem.status === "cancelada") {
+            if (isCurrentUserAdmin) {
+              const actor = nextItem.cancelledByOwner ? "por el propietario" : "por administración";
+              showToast(`Reserva anulada ${actor}: ${label}.`, true);
+            } else if (isMine) {
+              showToast(`Reserva anulada: ${label}.`, true);
+            }
+          } else if (nextItem.status === "no_autorizada" || nextItem.status === "no_adjudicada") {
+            if (isMine || isCurrentUserAdmin) {
+              showToast(`Reserva marcada como no autorizada: ${label}.`, true);
+            }
+          }
+          return;
+        }
+
+        if (!prevItem.paymentWindowStartedAt && nextItem.paymentWindowStartedAt && isMine) {
+          const dl = formatDeadlineSpanish(nextItem.paymentWindowStartedAt);
+          showToast(
+            dl
+              ? `VISTO_BUENO_48H dado: tienes hasta el ${dl.text} para realizar el pago (${label}).`
+              : `VISTO_BUENO_48H dado: tienes 48 horas para realizar el pago (${label}).`
+          );
+        }
+      }
+
+      function syncReservationsFromSnapshot(rawObj) {
+        const wasInitialDone = reservationsInitialSyncDone;
+        const cleanObj = rawObj || {};
+        const serverItems = Object.entries(cleanObj).map(([id, val]) => ({ id, ...val }));
+        const optimisticTempItems = state.reservations.filter(
+          localItem => String(localItem.id || "").startsWith("tmp_") &&
+            !serverItems.some(srv =>
+              normalizeDateISO(srv.date) === normalizeDateISO(localItem.date) &&
+              normalizeShift(srv.shift) === normalizeShift(localItem.shift) &&
+              srv.createdAt === localItem.createdAt
+            )
+        );
+        state.reservations = [...serverItems, ...optimisticTempItems];
+        reservationsInitialSyncDone = true;
+        if (!wasInitialDone) {
+          refreshAllViewsNow();
+        }
+        evaluateMarginTransitions();
+      }
+
+      const reservationsDbRef = db.ref("escalonia15/reservations");
+      reservationsDbRef.on("value", snap => {
+        syncReservationsFromSnapshot(snap.val());
+      });
+      reservationsDbRef.on("child_changed", snap => {
+        if (!snap.key) return;
+        const prevItem = state.reservations.find(r => r.id === snap.key) || null;
+        const val = snap.val() || {};
+        const nextItem = { ...(prevItem || {}), ...val, id: snap.key };
+        upsertReservationInLocalState(snap.key, val);
+        notifyReservationChangeInRealtime(prevItem, nextItem, false);
+        evaluateMarginTransitions();
+      });
+      reservationsDbRef.on("child_added", snap => {
+        if (!snap.key) return;
+        const prevItem = state.reservations.find(r => r.id === snap.key) || null;
+        const val = snap.val() || {};
+        const nextItem = { ...val, id: snap.key };
+        upsertReservationInLocalState(snap.key, val, reservationsInitialSyncDone);
+        if (!prevItem) {
+          notifyReservationChangeInRealtime(null, nextItem, false);
+        }
+        evaluateMarginTransitions();
+      });
+      reservationsDbRef.on("child_removed", snap => {
+        if (!snap.key) return;
+        const prevItem = state.reservations.find(r => r.id === snap.key) || null;
+        removeReservationFromLocalState(snap.key);
+        notifyReservationChangeInRealtime(prevItem, null, true);
+      });
+
+      db.ref("escalonia15/adminConfig").on("value", snap => {
+        if (snap.exists()) {
+          state.adminConfig = { ...state.adminConfig, ...snap.val() };
+          if (Array.isArray(snap.val().admins) && snap.val().admins.length) {
+            state.admins = snap.val().admins;
+          }
+          refreshAllViewsNow();
+          evaluateMarginTransitions();
+        }
+      });
+
+      db.ref("escalonia15/authorizedEmails").on("value", snap => {
+        state.authorizedEmails = snap.val() || {};
+        refreshAllViewsNow();
+      });
+
+      db.ref("escalonia15/users").on("value", snap => {
+        state.users = snap.val() || {};
+        if (authUser && !isCurrentUserAdmin && state.users[authUser.uid]) {
+          currentUserProfile = state.users[authUser.uid];
+        }
+        refreshAllViewsNow();
+      });
+
+      document.getElementById("btnTopNormasLink").addEventListener("click", openOwnerNormsView);
+      document.getElementById("inlineNormsTrigger").addEventListener("click", e => {
+        e.preventDefault();
+        openOwnerNormsView();
+      });
+      document.getElementById("backFromNormsBtn").addEventListener("click", () => {
+        const calTab = document.querySelector('.nav-tab[data-tab="calendario"]');
+        if (calTab) calTab.click();
+      });
+
+      document.getElementById("btnModifyMarginInline").addEventListener("click", openEditMarginModal);
+      document.getElementById("closeEditMarginModal").addEventListener("click", closeEditMarginModal);
+      document.getElementById("cancelEditMarginBtn").addEventListener("click", closeEditMarginModal);
+      document.getElementById("quickMarginDecBtn").addEventListener("click", () => {
+        const input = document.getElementById("quickMarginDaysInput");
+        input.value = String(Math.max(0, (Number(input.value) || 0) - 1));
+      });
+      document.getElementById("quickMarginIncBtn").addEventListener("click", () => {
+        const input = document.getElementById("quickMarginDaysInput");
+        input.value = String(Math.min(90, (Number(input.value) || 0) + 1));
+      });
+      document.getElementById("saveQuickMarginBtn").addEventListener("click", async () => {
+        setModalError("editMarginError", "");
+        const raw = Number(document.getElementById("quickMarginDaysInput").value);
+        if (!Number.isFinite(raw) || raw < 0 || raw > 90) {
+          const msg = "Introduce un número de días válido entre 0 y 90.";
+          setModalError("editMarginError", msg);
+          showToast(msg, true);
+          return;
+        }
+        const priorityMarginDays = Math.floor(raw);
+        const updatedConfig = {
+          ...state.adminConfig,
+          priorityMarginDays,
+          admins: state.admins
+        };
+        state.adminConfig = updatedConfig;
+        closeEditMarginModal();
+        refreshAllViewsNow();
+        evaluateMarginTransitions();
+
+        if (authUser) {
+          try {
+            await db.ref("escalonia15/adminConfig").set(updatedConfig);
+          } catch (_) {}
+        }
+        showToast(`Margen actualizado a ${priorityMarginDays} días.`);
+      });
+
+      document.getElementById("closeEditNeighborModal").addEventListener("click", closeEditNeighborModal);
+      document.getElementById("cancelEditNeighborBtn").addEventListener("click", closeEditNeighborModal);
+      document.getElementById("editNeighborDecBtn").addEventListener("click", () => {
+        const input = document.getElementById("editNeighborTotalCountInput");
+        const nextVal = Math.max(0, (Number(input.value) || 0) - 1);
+        input.value = String(nextVal);
+        updateNeighborModalHelperText();
+      });
+      document.getElementById("editNeighborIncBtn").addEventListener("click", () => {
+        const input = document.getElementById("editNeighborTotalCountInput");
+        const nextVal = Math.max(0, (Number(input.value) || 0) + 1);
+        input.value = String(nextVal);
+        updateNeighborModalHelperText();
+      });
+      document.getElementById("editNeighborTotalCountInput").addEventListener("input", updateNeighborModalHelperText);
+
+      document.getElementById("saveEditNeighborBtn").addEventListener("click", async () => {
+        setModalError("editNeighborError", "");
+        if (!editingNeighborContext || !authUser) return;
+        const portal = document.getElementById("editNeighborPortal").value;
+        const floor = document.getElementById("editNeighborFloor").value;
+        const letter = document.getElementById("editNeighborLetter").value;
+        const year = new Date().getFullYear();
+        const recorded = getUserRecordedReservationCount(editingNeighborContext.email, year);
+        const targetTotal = Math.max(0, Number(document.getElementById("editNeighborTotalCountInput").value) || 0);
+        const adjustment = Math.max(0, targetTotal - recorded);
+
+        const targetUid = editingNeighborContext.uid || normalizeEmailKey(editingNeighborContext.email);
+        const existingUserObj = state.users[targetUid] || {};
+        const prevAdjustments = existingUserObj.manualYearAdjustments || {};
+        const nextAdjustments = { ...prevAdjustments, [String(year)]: adjustment };
+
+        const updatedUserRecord = {
+          ...existingUserObj,
+          email: editingNeighborContext.email,
+          portal,
+          floor,
+          letter,
+          role: "owner",
+          manualYearAdjustments: nextAdjustments,
+          updatedAt: new Date().toISOString()
+        };
+
+        state.users[targetUid] = updatedUserRecord;
+        closeEditNeighborModal();
+        refreshAllViewsNow();
+
+        try {
+          await db.ref(`escalonia15/users/${targetUid}`).set(updatedUserRecord);
+          showToast("Datos y contador de reservas del vecino actualizados.");
+        } catch (err) {
+          setModalError("editNeighborError", "Error al guardar cambios del vecino: " + err.message);
+          showToast("Error al guardar cambios del vecino: " + err.message, true);
+        }
+      });
+
+      document.getElementById("closeCancelConfirmModal").addEventListener("click", closeCancelConfirmModal);
+      document.getElementById("cancelConfirmNoBtn").addEventListener("click", closeCancelConfirmModal);
+      document.getElementById("cancelConfirmYesBtn").addEventListener("click", async () => {
+        if (!pendingConfirmAction) return;
+        const action = pendingConfirmAction;
+        closeCancelConfirmModal();
+
+        if (action.type === "confirm-deposit-dismiss") {
+          const id = action.id;
+          dismissedDepositIds.add(id);
+          upsertReservationInLocalState(id, { depositReturned: true, depositConfirmedAndDismissed: true });
+          try {
+            await db.ref(`escalonia15/reservations/${id}`).update({
+              depositReturned: true,
+              depositConfirmedAndDismissed: true
+            });
+          } catch (_) {}
+          showToast("Fianza confirmada. La reserva se ha retirado de la pantalla.");
+          return;
+        }
+
+        if (action.type === "owner-cancel") {
+          const found = action.reservation;
+          const cleanDate = normalizeDateISO(found.date) || found.date;
+          const daysBefore = getDaysUntilDate(cleanDate);
+
+          const patch = {
+            status: "cancelada",
+            cancelledByOwner: true
+          };
+          upsertReservationInLocalState(found.id, patch);
+
+          try {
+            await db.ref(`escalonia15/reservations/${found.id}`).update(patch);
+            showToast(
+              found.status === "reservado" && daysBefore !== null && daysBefore < 7
+                ? "Reserva confirmada anulada con menos de 7 días de antelación."
+                : "Reserva anulada."
+            );
+          } catch (err) {
+            showToast("Error al anular la reserva: " + err.message, true);
+          }
+          return;
+        }
+
+        if (action.type === "admin-cancel") {
+          const id = action.id;
+          const patch = { status: "cancelada", cancelledByOwner: false };
+          upsertReservationInLocalState(id, patch);
+          try {
+            await db.ref(`escalonia15/reservations/${id}`).update(patch);
+            showToast("Reserva anulada.");
+          } catch (err) {
+            showToast("Error al anular: " + err.message, true);
+          }
+          return;
+        }
+
+        if (action.type === "delete-record") {
+          const id = action.id;
+          removeReservationFromLocalState(id);
+          try {
+            await db.ref(`escalonia15/reservations/${id}`).remove();
+            showToast("Registro eliminado.");
+          } catch (err) {
+            showToast("Error al eliminar registro: " + err.message, true);
+          }
+          return;
+        }
+
+        if (action.type === "no-autorizar") {
+          const id = action.id;
+          const patch = { status: "no_autorizada", cancelledByOwner: false };
+          upsertReservationInLocalState(id, patch);
+          try {
+            await db.ref(`escalonia15/reservations/${id}`).update(patch);
+            showToast("Reserva marcada como NO AUTORIZADA.");
+          } catch (err) {
+            showToast("Error al marcar no autorizada: " + err.message, true);
+          }
+        }
+      });
+
+      function openForcePasswordModal() {
+        setModalError("forcePasswordError", "");
+        const modal = document.getElementById("forcePasswordModal");
+        document.getElementById("firstPortalSelect").value = (currentUserProfile && currentUserProfile.portal) || "1";
+        document.getElementById("firstFloorSelect").value = (currentUserProfile && currentUserProfile.floor) || "Bajo";
+        document.getElementById("firstLetterSelect").value = (currentUserProfile && currentUserProfile.letter) || "A";
+        document.getElementById("newOwnerPasswordInput").value = "";
+        document.getElementById("confirmOwnerPasswordInput").value = "";
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      }
+
+      function openOwnerSettingsModal() {
+        setModalError("ownerSettingsError", "");
+        const modal = document.getElementById("ownerSettingsModal");
+        document.getElementById("settingsFixedUnitLabel").textContent = getUserHousingLabel(currentUserProfile);
+        document.getElementById("settingsNewPassInput").value = "";
+        document.getElementById("settingsConfirmPassInput").value = "";
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      }
+
+      auth.onAuthStateChanged(user => {
+        if (isSigningOut) return;
+
+        detachUserProfileListener();
+        authUser = user;
+
+        if (!user) {
+          isCurrentUserAdmin = false;
+          currentUserProfile = null;
+          activeScreen = "landing";
+          applyScreenVisibility();
+          refreshAllViewsNow();
+          return;
+        }
+
+        const extraAdmins = (state.admins || []).map(a => (a.uid || "").trim()).filter(Boolean);
+        isCurrentUserAdmin = user.uid === ADMIN_UID || extraAdmins.includes(user.uid);
+
+        const targetRef = db.ref(`escalonia15/users/${user.uid}`);
+        const listener = async profSnap => {
+          if (!auth.currentUser || auth.currentUser.uid !== user.uid || isSigningOut) return;
+          currentUserProfile = profSnap.val();
+          if (currentUserProfile) {
+            state.users[user.uid] = currentUserProfile;
+          }
+          if (isCurrentUserAdmin && !currentUserProfile) {
+            currentUserProfile = {
+              email: user.email,
+              role: "admin",
+              portal: "Admin",
+              floor: "-",
+              letter: "-",
+              mustChangePassword: false
+            };
+            try {
+              await targetRef.set(currentUserProfile);
+            } catch (_) {}
+          }
+
+          if (pendingScreenAfterLogin === "admin" && isCurrentUserAdmin) {
+            activeScreen = "admin";
+          } else if (pendingScreenAfterLogin === "owner") {
+            activeScreen = "owner";
+          } else if (activeScreen === "landing") {
+            activeScreen = isCurrentUserAdmin ? "admin" : "owner";
+          }
+          pendingScreenAfterLogin = null;
+
+          applyScreenVisibility();
+          refreshAllViewsNow();
+
+          const needsFirstSetup = !isCurrentUserAdmin && (
+            !currentUserProfile ||
+            currentUserProfile.mustChangePassword === true ||
+            !hasCompleteHousing(currentUserProfile) ||
+            lastEnteredPassword === INITIAL_OWNER_PASS
+          );
+
+          if (needsFirstSetup) {
+            openForcePasswordModal();
+          }
+        };
+
+        userProfileRef = targetRef;
+        userProfileListener = listener;
+        targetRef.on("value", listener);
+      });
+
+      document.getElementById("btnEnterOwner").addEventListener("click", () => {
+        if (authUser) {
+          activeScreen = "owner";
+          applyScreenVisibility();
+          refreshAllViewsNow();
+          return;
+        }
+        activeScreen = "landing";
+        pendingScreenAfterLogin = "owner";
+        applyScreenVisibility();
+        openAuthModal();
+      });
+
+      document.getElementById("btnOwnerLogout").addEventListener("click", performLogoutToLanding);
+
+      document.getElementById("btnOpenSettings").addEventListener("click", openOwnerSettingsModal);
+      document.getElementById("closeSettingsModal").addEventListener("click", () => {
+        setModalError("ownerSettingsError", "");
+        const modal = document.getElementById("ownerSettingsModal");
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      });
+
+      document.getElementById("saveSettingsBtn").addEventListener("click", async () => {
+        setModalError("ownerSettingsError", "");
+        if (!authUser) return;
+        const p1 = document.getElementById("settingsNewPassInput").value;
+        const p2 = document.getElementById("settingsConfirmPassInput").value;
+
+        if (!p1 || p1.length < 6) {
+          const msg = "La nueva contraseña debe tener al menos 6 caracteres.";
+          setModalError("ownerSettingsError", msg);
+          showToast(msg, true);
+          return;
+        }
+        if (p1 !== p2) {
+          const msg = "Las contraseñas no coinciden.";
+          setModalError("ownerSettingsError", msg);
+          showToast(msg, true);
+          return;
+        }
+
+        try {
+          await authUser.updatePassword(p1);
+          lastEnteredPassword = p1;
+          await db.ref(`escalonia15/users/${authUser.uid}`).update({
+            mustChangePassword: false,
+            updatedAt: new Date().toISOString()
+          });
+
+          const modal = document.getElementById("ownerSettingsModal");
+          modal.classList.add("hidden");
+          modal.classList.remove("flex");
+          showToast("Contraseña actualizada.");
+        } catch (err) {
+          const msg = "Error al cambiar la contraseña: " + err.message;
+          setModalError("ownerSettingsError", msg);
+          showToast(msg, true);
+        }
+      });
+
+      document.getElementById("pickShiftMananaBtn").addEventListener("click", () => {
+        if (selectedSlot) handleSelectSlot(selectedSlot.date, "manana");
+      });
+
+      document.getElementById("pickShiftTardeBtn").addEventListener("click", () => {
+        if (selectedSlot) handleSelectSlot(selectedSlot.date, "tarde");
+      });
+
+      document.querySelectorAll(".nav-tab").forEach(tabBtn => {
+        tabBtn.addEventListener("click", () => {
+          const target = tabBtn.dataset.tab;
+          document.querySelectorAll(".nav-tab").forEach(b => {
+            b.classList.remove("bg-emerald-700", "text-white");
+            b.classList.add("bg-white/10", "text-emerald-100");
+          });
+          tabBtn.classList.add("bg-emerald-700", "text-white");
+          tabBtn.classList.remove("bg-white/10", "text-emerald-100");
+
+          document.querySelectorAll(".tab-panel").forEach(panel => panel.classList.add("hidden"));
+          document.getElementById(`tab-${target}`).classList.remove("hidden");
+          refreshAllViewsNow();
+        });
+      });
+
+      document.querySelectorAll(".admin-tab").forEach(tabBtn => {
+        tabBtn.addEventListener("click", () => switchAdminTab(tabBtn.dataset.adminTab));
+      });
+
+      function shiftMonthBy(delta) {
+        const { year, month } = state.currentYearMonth;
+        const targetDate = new Date(year, month + delta, 1);
+        state.currentYearMonth = { year: targetDate.getFullYear(), month: targetDate.getMonth() };
+        refreshAllViewsNow();
+      }
+
+      document.getElementById("prevMonthBtn").addEventListener("click", () => shiftMonthBy(-1));
+      document.getElementById("nextMonthBtn").addEventListener("click", () => shiftMonthBy(1));
+      document.getElementById("adminPrevMonthBtn").addEventListener("click", () => shiftMonthBy(-1));
+      document.getElementById("adminNextMonthBtn").addEventListener("click", () => shiftMonthBy(1));
+
+      document.getElementById("eventTypeInput").addEventListener("change", validateSelection);
+      document.getElementById("acceptNormsCheck").addEventListener("change", validateSelection);
+
+      document.getElementById("commDateInput").addEventListener("change", () => {
+        const val = normalizeDateISO(document.getElementById("commDateInput").value);
+        if (val) {
+          const [y, m] = val.split("-").map(Number);
+          state.currentYearMonth = { year: y, month: m - 1 };
+        }
+        refreshAllViewsNow();
+      });
+
+      document.getElementById("commShiftInput").addEventListener("change", () => {
+        refreshAllViewsNow();
+      });
+
+      document.getElementById("btnSubmitBooking").addEventListener("click", async () => {
+        if (!validateSelection() || !selectedSlot || !authUser) return;
+        const cleanDate = normalizeDateISO(selectedSlot.date);
+        const cleanShift = normalizeShift(selectedSlot.shift);
+        const otherShift = cleanShift === "manana" ? "tarde" : "manana";
+        if (getActiveSlotReservation(cleanDate, cleanShift) || getActiveSlotReservation(cleanDate, otherShift)) {
+          refreshAllViewsNow();
+          showToast("Este día o turno ya no está disponible.", true);
+          return;
+        }
+        const eventType = document.getElementById("eventTypeInput").value;
+        const isFixedDateException = isFixedDateSpecialEvent(eventType);
+        const housing = getUserHousingLabel(currentUserProfile);
+        const marginDays = getPriorityMarginDays();
+        const daysLeft = getDaysUntilDate(cleanDate);
+        const isOutsideMargin = daysLeft !== null && daysLeft > marginDays && !isFixedDateException;
+        const tempId = "tmp_" + Date.now();
+
+        const payload = {
+          date: cleanDate,
+          shift: cleanShift,
+          status: "pendiente",
+          ownerEmail: authUser.email,
+          ownerUid: authUser.uid,
+          housing,
+          eventType,
+          isFixedDateException,
+          createdByAdmin: false,
+          createdAt: new Date().toISOString(),
+          depositReturned: false,
+          cancelledByOwner: false,
+          paymentConfirmed: false,
+          paymentWindowStartedAt: null
+        };
+
+        upsertReservationInLocalState(tempId, payload);
+
+        try {
+          const newRef = db.ref("escalonia15/reservations").push();
+          const realId = newRef.key;
+          state.reservations = state.reservations.filter(r => r.id !== tempId);
+          upsertReservationInLocalState(realId, payload);
+          await newRef.set(payload);
+          showToast(
+            isOutsideMargin
+              ? `Solicitud enviada (fuera del margen de ${marginDays} días). No se confirmará definitivamente hasta entrar dentro del margen de ${marginDays} días.`
+              : (isFixedDateException
+                ? "Solicitud enviada como acto especial con fecha fija. Queda pendiente de revisión."
+                : "Solicitud de reserva enviada. Queda pendiente de revisión por la administración.")
+          );
+        } catch (err) {
+          state.reservations = state.reservations.filter(r => r.id !== tempId);
+          refreshAllViewsNow();
+          showToast("No se pudo registrar la reserva: " + err.message, true);
+        }
+      });
+
+      document.getElementById("closePaymentModal").addEventListener("click", () => {
+        activePaymentModalReservationId = null;
+        const modal = document.getElementById("paymentModal");
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      });
+
+      document.getElementById("copyMailBtn").addEventListener("click", async () => {
+        const to = document.getElementById("mailToInput").value;
+        const subj = document.getElementById("mailSubjectInput").value;
+        const body = document.getElementById("mailBodyInput").value;
+        try {
+          await navigator.clipboard.writeText(`Para: ${to}\nAsunto: ${subj}\n\n${body}`);
+          showToast("Texto copiado.");
+        } catch (e) {
+          showToast("No se pudo copiar.", true);
+        }
+      });
+
+      document.getElementById("sendMailBtn").addEventListener("click", () => {
+        const to = encodeURIComponent(document.getElementById("mailToInput").value.trim());
+        const cc = encodeURIComponent(document.getElementById("mailFromInput").value.trim() || ADMIN_EMAIL);
+        const subject = encodeURIComponent(document.getElementById("mailSubjectInput").value.trim());
+        const body = encodeURIComponent(document.getElementById("mailBodyInput").value.trim());
+        const a = document.createElement("a");
+        a.href = `mailto:${to}?cc=${cc}&subject=${subject}&body=${body}`;
+        a.style.display = "none";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast("Abriendo cliente de correo...");
+      });
+
+      const authModal = document.getElementById("authModal");
+      function openAuthModal() {
+        setModalError("authModalError", "");
+        document.getElementById("loginEmailInput").value = "";
+        document.getElementById("loginPasswordInput").value = "";
+        authModal.classList.remove("hidden");
+        authModal.classList.add("flex");
+      }
+
+      document.getElementById("closeAuthModal").addEventListener("click", () => {
+        setModalError("authModalError", "");
+        authModal.classList.add("hidden");
+        authModal.classList.remove("flex");
+        pendingScreenAfterLogin = null;
+        activeScreen = "landing";
+        applyScreenVisibility();
+      });
+
+      document.getElementById("doLoginBtn").addEventListener("click", async () => {
+        setModalError("authModalError", "");
+        const email = document.getElementById("loginEmailInput").value.trim().toLowerCase();
+        const pass = document.getElementById("loginPasswordInput").value;
+        if (!email || !pass) {
+          const msg = "Introduce correo y contraseña.";
+          setModalError("authModalError", msg);
+          showToast(msg, true);
+          return;
+        }
+        try {
+          lastEnteredPassword = pass;
+          await auth.signInWithEmailAndPassword(email, pass);
+          setModalError("authModalError", "");
+          authModal.classList.add("hidden");
+          authModal.classList.remove("flex");
+          showToast("Sesión iniciada.");
+        } catch (err) {
+          const msg = "Error al iniciar sesión: " + err.message;
+          setModalError("authModalError", msg);
+          showToast(msg, true);
+        }
+      });
+
+      document.getElementById("forgotPasswordBtn").addEventListener("click", async () => {
+        setModalError("authModalError", "");
+        const email = document.getElementById("loginEmailInput").value.trim();
+        if (!email) {
+          const msg = "Escribe tu correo para enviar el enlace de recuperación.";
+          setModalError("authModalError", msg);
+          showToast(msg, true);
+          return;
+        }
+        try {
+          await auth.sendPasswordResetEmail(email);
+          showToast(`Correo de recuperación enviado a ${email}.`);
+        } catch (err) {
+          const msg = "No se pudo enviar el correo: " + err.message;
+          setModalError("authModalError", msg);
+          showToast(msg, true);
+        }
+      });
+
+      document.getElementById("saveNewPasswordBtn").addEventListener("click", async () => {
+        setModalError("forcePasswordError", "");
+        if (!authUser) return;
+        const portal = document.getElementById("firstPortalSelect").value;
+        const floor = document.getElementById("firstFloorSelect").value;
+        const letter = document.getElementById("firstLetterSelect").value;
+        const pass1 = document.getElementById("newOwnerPasswordInput").value;
+        const pass2 = document.getElementById("confirmOwnerPasswordInput").value;
+
+        if (pass1.length < 6 || pass1 === INITIAL_OWNER_PASS) {
+          const msg = "Elige una contraseña distinta a 123456 (mínimo 6 caracteres).";
+          setModalError("forcePasswordError", msg);
+          showToast(msg, true);
+          return;
+        }
+        if (pass1 !== pass2) {
+          const msg = "Las contraseñas no coinciden.";
+          setModalError("forcePasswordError", msg);
+          showToast(msg, true);
+          return;
+        }
+
+        try {
+          await authUser.updatePassword(pass1);
+          lastEnteredPassword = pass1;
+          const prevObj = state.users[authUser.uid] || {};
+          const updatedProfile = {
+            ...prevObj,
+            email: authUser.email,
+            portal,
+            floor,
+            letter,
+            role: "owner",
+            active: true,
+            mustChangePassword: false,
+            updatedAt: new Date().toISOString()
+          };
+          await db.ref(`escalonia15/users/${authUser.uid}`).set(updatedProfile);
+          currentUserProfile = updatedProfile;
+          state.users[authUser.uid] = updatedProfile;
+
+          const modal = document.getElementById("forcePasswordModal");
+          modal.classList.add("hidden");
+          modal.classList.remove("flex");
+          refreshAllViewsNow();
+          showToast("Vivienda confirmada y contraseña actualizada.");
+        } catch (err) {
+          const msg = "No se pudo actualizar la contraseña: " + err.message;
+          setModalError("forcePasswordError", msg);
+          showToast(msg, true);
+        }
+      });
+
+      const adminLoginModal = document.getElementById("adminLoginModal");
+
+      document.getElementById("btnEnterAdmin").addEventListener("click", () => {
+        if (authUser && isCurrentUserAdmin) {
+          activeScreen = "admin";
+          applyScreenVisibility();
+          refreshAllViewsNow();
+          return;
+        }
+        setModalError("adminLoginError", "");
+        activeScreen = "landing";
+        pendingScreenAfterLogin = "admin";
+        applyScreenVisibility();
+        document.getElementById("adminEmailInput").value = state.adminConfig.adminEmail || ADMIN_EMAIL;
+        document.getElementById("adminPasswordInput").value = "";
+        adminLoginModal.classList.remove("hidden");
+        adminLoginModal.classList.add("flex");
+      });
+
+      document.getElementById("closeAdminLoginModal").addEventListener("click", () => {
+        setModalError("adminLoginError", "");
+        adminLoginModal.classList.add("hidden");
+        adminLoginModal.classList.remove("flex");
+        pendingScreenAfterLogin = null;
+        activeScreen = "landing";
+        applyScreenVisibility();
+      });
+
+      document.getElementById("unlockAdminBtn").addEventListener("click", async () => {
+        setModalError("adminLoginError", "");
+        const email = document.getElementById("adminEmailInput").value.trim();
+        const pass = document.getElementById("adminPasswordInput").value;
+        if (!email || !pass) {
+          const msg = "Introduce correo y contraseña de administrador.";
+          setModalError("adminLoginError", msg);
+          showToast(msg, true);
+          return;
+        }
+
+        try {
+          pendingScreenAfterLogin = "admin";
+          lastEnteredPassword = pass;
+          const cred = await auth.signInWithEmailAndPassword(email, pass);
+          const extraAdmins = (state.admins || []).map(a => (a.uid || "").trim()).filter(Boolean);
+          if (cred.user.uid !== ADMIN_UID && !extraAdmins.includes(cred.user.uid)) {
+            pendingScreenAfterLogin = null;
+            const msg = "Esta cuenta no tiene permisos de administrador.";
+            setModalError("adminLoginError", msg);
+            showToast(msg, true);
+            return;
+          }
+          isCurrentUserAdmin = true;
+          setModalError("adminLoginError", "");
+          adminLoginModal.classList.add("hidden");
+          adminLoginModal.classList.remove("flex");
+          activeScreen = "admin";
+          applyScreenVisibility();
+          refreshAllViewsNow();
+        } catch (err) {
+          pendingScreenAfterLogin = null;
+          const msg = "Error de acceso de administrador: " + err.message;
+          setModalError("adminLoginError", msg);
+          showToast(msg, true);
+        }
+      });
+
+      document.getElementById("adminLogoutBtn").addEventListener("click", performLogoutToLanding);
+
+      document.getElementById("createCommEventBtn").addEventListener("click", async () => {
+        if (!authUser) {
+          showToast("Sesión de administrador no iniciada.", true);
+          return;
+        }
+        const dateVal = normalizeDateISO(document.getElementById("commDateInput").value);
+        const shiftVal = normalizeShift(document.getElementById("commShiftInput").value);
+        const titleVal = document.getElementById("commTitleInput").value.trim() || "Acto comunitario";
+
+        if (!dateVal || !shiftVal) {
+          showToast("Selecciona una fecha y un turno válidos.", true);
+          return;
+        }
+
+        const tempId = "tmp_" + Date.now();
+        const payload = {
+          date: dateVal,
+          shift: shiftVal,
+          status: "reservado",
+          ownerEmail: state.adminConfig.adminEmail || ADMIN_EMAIL,
+          ownerUid: authUser.uid,
+          housing: titleVal,
+          eventType: titleVal,
+          createdByAdmin: true,
+          createdAt: new Date().toISOString(),
+          depositReturned: false,
+          cancelledByOwner: false
+        };
+
+        upsertReservationInLocalState(tempId, payload);
+
+        try {
+          const newRef = db.ref("escalonia15/reservations").push();
+          const realId = newRef.key;
+          state.reservations = state.reservations.filter(r => r.id !== tempId);
+          upsertReservationInLocalState(realId, payload);
+          await newRef.set(payload);
+          document.getElementById("commTitleInput").value = "";
+          showToast("Acto comunitario registrado en estado Reservado.");
+        } catch (err) {
+          state.reservations = state.reservations.filter(r => r.id !== tempId);
+          refreshAllViewsNow();
+          showToast("Error al registrar acto comunitario: " + err.message, true);
+        }
+      });
+
+      document.getElementById("saveBulkEmailsBtn").addEventListener("click", async () => {
+        if (!authUser) {
+          showToast("Debes tener iniciada la sesión de administrador.", true);
+          return;
+        }
+        const raw = document.getElementById("bulkEmailsInput").value;
+        const parts = raw
+          .split(";")
+          .map(s => s.trim().toLowerCase())
+          .filter(e => e.includes("@"));
+
+        if (!parts.length) {
+          showToast('Escribe uno o varios correos válidos separados por ";".', true);
+          return;
+        }
+
+        const btn = document.getElementById("saveBulkEmailsBtn");
+        btn.disabled = true;
+        btn.textContent = "Procesando...";
+
+        try {
+          const updates = {};
+          for (const email of parts) {
+            updates[normalizeEmailKey(email)] = {
+              email,
+              authorized: true,
+              initialPassword: INITIAL_OWNER_PASS,
+              mustChangePassword: true,
+              authorizedAt: new Date().toISOString()
+            };
+
+            try {
+              const secCred = await secondaryAuth.createUserWithEmailAndPassword(email, INITIAL_OWNER_PASS);
+              await secondaryDb.ref(`escalonia15/users/${secCred.user.uid}`).set({
+                email,
+                role: "owner",
+                active: true,
+                mustChangePassword: true,
+                createdAt: new Date().toISOString()
+              });
+              await secondaryAuth.signOut();
+            } catch (authErr) {
+              try { await secondaryAuth.signOut(); } catch (_) {}
+              if (authErr.code !== "auth/email-already-in-use") {
+                showToast(`Aviso Auth (${email}): ${authErr.message}`, true);
+              }
+            }
+          }
+
+          await db.ref("escalonia15/authorizedEmails").update(updates);
+          Object.entries(updates).forEach(([k, v]) => {
+            state.authorizedEmails[k] = v;
+          });
+          refreshAllViewsNow();
+          document.getElementById("bulkEmailsInput").value = "";
+          openOutlookInvite(parts);
+          showToast(`${parts.length} propietario(s) autorizado(s) con clave ${INITIAL_OWNER_PASS}. Abriendo correo...`);
+        } catch (err) {
+          showToast("Error al autorizar propietario: " + err.message, true);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = `Autorizar y abrir correo (${INITIAL_OWNER_PASS})`;
+        }
+      });
+
+      document.getElementById("saveTemplateBtn").addEventListener("click", async () => {
+        if (!authUser) {
+          showToast("Sesión de administrador no iniciada.", true);
+          return;
+        }
+        const parsedMargin = Number(document.getElementById("cfgPriorityMarginDays").value);
+        const priorityMarginDays = Number.isFinite(parsedMargin) && parsedMargin >= 0
+          ? Math.floor(parsedMargin)
+          : DEFAULT_PRIORITY_MARGIN_DAYS;
+
+        const updatedConfig = {
+          ...state.adminConfig,
+          adminEmail: document.getElementById("cfgAdminEmail").value.trim() || ADMIN_EMAIL,
+          iban: document.getElementById("cfgAdminIban").value.trim(),
+          concept: document.getElementById("cfgPaymentConcept").value.trim(),
+          priorityMarginDays,
+          mailTemplate: document.getElementById("cfgMailTemplate").value,
+          admins: state.admins
+        };
+
+        state.adminConfig = updatedConfig;
+        refreshAllViewsNow();
+        evaluateMarginTransitions();
+
+        try {
+          await db.ref("escalonia15/adminConfig").set(updatedConfig);
+          showToast(`Plantilla, IBAN y margen (${priorityMarginDays} días) guardados.`);
+        } catch (err) {
+          showToast("Error al guardar configuración: " + err.message, true);
+        }
+      });
+
+      document.getElementById("addAdminBtn").addEventListener("click", async () => {
+        if (!authUser) {
+          showToast("Sesión de administrador no iniciada.", true);
+          return;
+        }
+        const newEmail = document.getElementById("newAdminEmailInput").value.trim().toLowerCase();
+        const newUid = document.getElementById("newAdminUidInput").value.trim();
+
+        if (!newEmail) {
+          showToast("Introduce el correo del nuevo administrador.", true);
+          return;
+        }
+
+        const exists = state.admins.some(a => (a.email || a).toLowerCase() === newEmail);
+        if (!exists) {
+          state.admins.push({ email: newEmail, uid: newUid || "" });
+        }
+
+        refreshAllViewsNow();
+
+        try {
+          await db.ref("escalonia15/adminConfig/admins").set(state.admins);
+          document.getElementById("newAdminEmailInput").value = "";
+          document.getElementById("newAdminUidInput").value = "";
+          showToast("Administrador guardado.");
+        } catch (err) {
+          showToast("Error al guardar administrador: " + err.message, true);
+        }
+      });
+
+      populatePortalSelects();
+      applyScreenVisibility();
+      refreshAllViewsNow();
+    })();
+  </script>
+</body>
+</html>

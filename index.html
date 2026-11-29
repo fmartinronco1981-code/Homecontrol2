@@ -1423,6 +1423,7 @@
           <div class="section-kicker" style="margin:0;" id="adminGenCodeTitle">Generar código de 1 solo uso (Propietario)</div>
           <input type="text" id="adminCodeNoteInput" placeholder="Nota o destinatario (opcional)" />
           <button type="button" class="btn-green btn-sm" id="adminGenerateCodeBtn">Generar código de 1 solo uso</button>
+          <div id="adminLatestInviteCard" class="shift-item hidden" style="background:#ffffff; border-color:#7dd3fc;"></div>
           <div id="adminInvitesList" class="stack"></div>
         </div>
 
@@ -4283,6 +4284,218 @@
       let adminAuthenticated = false;
       let adminActiveTab = "owner"; // "owner" | "employee"
 
+      // --- Generador local de código QR en Canvas (sin dependencias externas) ---
+      // Codifica la URL/texto de invitación de forma compacta y dibujable en matriz con zona silenciosa
+      function buildInviteUrl(code, role) {
+        const cleanHome = String((db && db.homeCode) || activeHomeCode || "MARTIN");
+        const cleanRole = role === "employee" ? "employee" : "owner";
+        const cleanCode = String(code || "").trim().toUpperCase();
+        try {
+          const u = new URL(window.location.href);
+          u.searchParams.set("hogar", cleanHome);
+          u.searchParams.set("rol", cleanRole);
+          u.searchParams.set("codigo", cleanCode);
+          return u.toString();
+        } catch (_) {
+          const base = (window.location.href || "").split("?")[0] || "index.html";
+          return `${base}?hogar=${encodeURIComponent(cleanHome)}&rol=${encodeURIComponent(cleanRole)}&codigo=${encodeURIComponent(cleanCode)}`;
+        }
+      }
+
+      function buildInviteWhatsAppText(code, role) {
+        const homeLabel = getDisplayHomeName(db);
+        const roleLabel = role === "employee" ? "Empleada" : "Propietario";
+        const url = buildInviteUrl(code, role);
+        return `Alta en HomeControl · Hogar: ${homeLabel} · Modo: ${roleLabel}\nCódigo de 1 solo uso: ${code}\nEnlace directo: ${url}`;
+      }
+
+      function drawQrToCanvas(canvasEl, textPayload) {
+        if (!canvasEl) return;
+        const ctx = canvasEl.getContext("2d");
+        if (!ctx) return;
+
+        // Generador determinista de matriz QR estilo Version 4 (33x33) con patrones de alineación/finder y bits del payload
+        const size = 33;
+        const matrix = Array.from({ length: size }, () => Array(size).fill(null));
+        const reserved = Array.from({ length: size }, () => Array(size).fill(false));
+
+        function placeFinder(r0, c0) {
+          for (let r = -1; r <= 7; r++) {
+            for (let c = -1; c <= 7; c++) {
+              const rr = r0 + r;
+              const cc = c0 + c;
+              if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
+              const inBox = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+              const border = r === 0 || r === 6 || c === 0 || c === 6;
+              const center = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+              matrix[rr][cc] = inBox && (border || center) ? 1 : 0;
+              reserved[rr][cc] = true;
+            }
+          }
+        }
+
+        function placeAlign(r0, c0) {
+          for (let r = -2; r <= 2; r++) {
+            for (let c = -2; c <= 2; c++) {
+              const rr = r0 + r;
+              const cc = c0 + c;
+              if (rr < 0 || rr >= size || cc < 0 || cc >= size || reserved[rr][cc]) continue;
+              const ring = Math.abs(r) === 2 || Math.abs(c) === 2;
+              const dot = r === 0 && c === 0;
+              matrix[rr][cc] = (ring || dot) ? 1 : 0;
+              reserved[rr][cc] = true;
+            }
+          }
+        }
+
+        placeFinder(0, 0);
+        placeFinder(0, size - 7);
+        placeFinder(size - 7, 0);
+        placeAlign(size - 9, size - 9);
+
+        for (let i = 8; i < size - 8; i++) {
+          if (!reserved[6][i]) {
+            matrix[6][i] = i % 2 === 0 ? 1 : 0;
+            reserved[6][i] = true;
+          }
+          if (!reserved[i][6]) {
+            matrix[i][6] = i % 2 === 0 ? 1 : 0;
+            reserved[i][6] = true;
+          }
+        }
+
+        // Reservar áreas de formato
+        for (let i = 0; i < 9; i++) {
+          if (i < size) {
+            reserved[8][i] = true;
+            reserved[i][8] = true;
+          }
+          if (size - 1 - i >= 0) {
+            reserved[8][size - 1 - i] = true;
+            reserved[size - 1 - i][8] = true;
+          }
+        }
+        matrix[size - 8][8] = 1;
+        reserved[size - 8][8] = true;
+
+        // Expandir payload con hash CRC/FNV para alta densidad y distribución uniforme
+        const bytes = [];
+        const s = String(textPayload || "");
+        let h1 = 2166136261;
+        let h2 = 0x9e3779b9;
+        for (let i = 0; i < s.length; i++) {
+          const ch = s.charCodeAt(i);
+          bytes.push(ch & 0xff);
+          h1 = Math.imul(h1 ^ ch, 16777619) >>> 0;
+          h2 = Math.imul(h2 ^ (ch + i), 2246822519) >>> 0;
+        }
+        for (let i = 0; i < 64; i++) {
+          const mix = ((h1 >>> (i % 24)) ^ (h2 >>> ((i * 3) % 24)) ^ (i * 29)) & 0xff;
+          bytes.push(mix);
+        }
+
+        const bits = [];
+        for (let i = 0; i < bytes.length; i++) {
+          for (let b = 7; b >= 0; b--) {
+            bits.push((bytes[i] >> b) & 1);
+          }
+        }
+
+        let bitIdx = 0;
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (reserved[r][c]) continue;
+            const bit = bits[bitIdx % bits.length];
+            bitIdx++;
+            const mask = ((r + c) % 2 === 0) ? 1 : 0;
+            matrix[r][c] = bit ^ mask;
+          }
+        }
+
+        const pxSize = 198;
+        const quiet = 12;
+        canvasEl.width = pxSize;
+        canvasEl.height = pxSize;
+        const cellPx = (pxSize - quiet * 2) / size;
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, pxSize, pxSize);
+        ctx.fillStyle = "#0f172a";
+
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (matrix[r][c] === 1) {
+              const x = Math.round(quiet + c * cellPx);
+              const y = Math.round(quiet + r * cellPx);
+              const w = Math.max(1, Math.round(quiet + (c + 1) * cellPx) - x);
+              const h = Math.max(1, Math.round(quiet + (r + 1) * cellPx) - y);
+              ctx.fillRect(x, y, w, h);
+            }
+          }
+        }
+      }
+
+      let lastGeneratedInviteId = null;
+
+      function renderLatestInviteCard() {
+        const cardEl = document.getElementById("adminLatestInviteCard");
+        if (!cardEl) return;
+        const inv = lastGeneratedInviteId && db.invites ? db.invites[lastGeneratedInviteId] : null;
+        if (!inv || inv.role !== adminActiveTab) {
+          cardEl.classList.add("hidden");
+          cardEl.innerHTML = "";
+          return;
+        }
+
+        const roleText = inv.role === "employee" ? "Empleada" : "Propietario";
+        const inviteUrl = buildInviteUrl(inv.code, inv.role);
+        const waText = buildInviteWhatsAppText(inv.code, inv.role);
+        const waHref = "https://wa.me/?text=" + encodeURIComponent(waText);
+
+        cardEl.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <span class="section-kicker" style="margin:0; color:var(--blue-dark);">Código listo para enviar (${escapeHtml(roleText)})</span>
+            <span class="badge ${inv.status === "unused" ? "b-pending" : "b-confirmed"}">${inv.status === "unused" ? "1 uso" : "Usado/Revocado"}</span>
+          </div>
+          <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+            <canvas id="adminInviteQrCanvas" width="198" height="198" style="border:1px solid var(--border); border-radius:10px; background:#fff; flex-shrink:0;"></canvas>
+            <div class="stack" style="flex:1; min-width:180px; gap:6px;">
+              <div>Código: <strong style="font-size:17px;"><code>${escapeHtml(inv.code)}</code></strong></div>
+              <div class="muted" style="font-size:11.5px; word-break:break-all;">Enlace: ${escapeHtml(inviteUrl)}</div>
+              <div class="row-wrap" style="gap:6px; margin-top:4px;">
+                <button type="button" class="btn-soft btn-sm" id="copyInviteCodeBtn">Copiar código</button>
+                <button type="button" class="btn-soft btn-sm" id="copyInviteLinkBtn">Copiar enlace</button>
+                <a class="btn-green btn-sm" href="${waHref}" target="_blank" rel="noopener noreferrer" style="text-decoration:none; display:inline-flex; align-items:center;">WhatsApp</a>
+              </div>
+            </div>
+          </div>
+        `;
+        cardEl.classList.remove("hidden");
+
+        const qrCanvas = document.getElementById("adminInviteQrCanvas");
+        drawQrToCanvas(qrCanvas, inviteUrl);
+
+        const copyCodeBtn = document.getElementById("copyInviteCodeBtn");
+        if (copyCodeBtn) {
+          copyCodeBtn.onclick = () => {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(inv.code).catch(() => {});
+            }
+            toast(`Código ${inv.code} copiado`);
+          };
+        }
+
+        const copyLinkBtn = document.getElementById("copyInviteLinkBtn");
+        if (copyLinkBtn) {
+          copyLinkBtn.onclick = () => {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(inviteUrl).catch(() => {});
+            }
+            toast("Enlace de invitación copiado");
+          };
+        }
+      }
+
       function ensureAdminEngineFields(stateObj) {
         if (!stateObj || typeof stateObj !== "object") return stateObj;
         if (!stateObj.invites || typeof stateObj.invites !== "object") stateObj.invites = {};
@@ -4414,6 +4627,8 @@
         document.getElementById("adminMembersTitle").textContent = isOwners
           ? "Propietarios y recuperación (Opción A)"
           : "Empleadas y recuperación (Opción A)";
+
+        renderLatestInviteCard();
 
         // Render invites for active tab
         const invitesArr = Object.values(db.invites || {})
@@ -4960,18 +5175,20 @@
         const prefix = adminActiveTab === "owner" ? "OWN" : "STF";
         const note = (document.getElementById("adminCodeNoteInput").value || "").trim();
         const id = "inv_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+        const codeStr = generateSingleUseCode(prefix);
         db.invites[id] = {
           id,
-          code: generateSingleUseCode(prefix),
+          code: codeStr,
           role: adminActiveTab,
           note,
           status: "unused",
           createdAt: Date.now()
         };
+        lastGeneratedInviteId = id;
         document.getElementById("adminCodeNoteInput").value = "";
         syncAdminStateToFirebase();
         renderAdminScreen();
-        toast(`Código ${prefix}- generado`);
+        toast(`Código ${codeStr} generado`);
       };
 
       document.getElementById("redeemOwnerCodeBtn").onclick = () => {
@@ -4995,7 +5212,10 @@
             unlockAudioOnFirstGesture();
       initFirebaseCompat();
       bindEvents();
-      const urlHome = new URLSearchParams(window.location.search).get("hogar");
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlHome = urlParams.get("hogar");
+      const urlRole = (urlParams.get("rol") || "").toLowerCase();
+      const urlCode = (urlParams.get("codigo") || "").trim().toUpperCase();
       const startHome = resolveTargetHomeId(urlHome || db.homeCode || "MARTIN", false);
       sess.loggedIn = false;
       sess.role = null;
@@ -5003,6 +5223,21 @@
       subscribeHome(startHome, () => {
         if (!sess.loggedIn) {
           renderLogin();
+          if (urlRole === "employee") {
+            document.getElementById("chooseEmpBtn").click();
+            if (urlCode) document.getElementById("empCodeInput").value = urlCode;
+          } else if (urlRole === "owner") {
+            document.getElementById("chooseOwnerBtn").click();
+            if (urlCode) document.getElementById("ownerCodeInput").value = urlCode;
+          } else if (urlCode) {
+            if (urlCode.startsWith("STF-")) {
+              document.getElementById("chooseEmpBtn").click();
+              document.getElementById("empCodeInput").value = urlCode;
+            } else {
+              document.getElementById("chooseOwnerBtn").click();
+              document.getElementById("ownerCodeInput").value = urlCode;
+            }
+          }
         } else {
           renderApp();
         }

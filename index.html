@@ -1394,7 +1394,10 @@
       <div class="grid-2">
         <label class="field-lbl">
           Hogar activo
-          <select id="adminHomeSelect"></select>
+          <div class="row-wrap" style="gap:6px;">
+            <select id="adminHomeSelect" style="flex:1;"></select>
+            <button type="button" class="btn-soft btn-sm" id="adminEditHomeBtn">Modificar hogar</button>
+          </div>
         </label>
         <label class="field-lbl">
           Dar de alta nuevo hogar (nombre / alias)
@@ -4473,14 +4476,19 @@
             const badge = isResetPending
               ? `<span class="badge b-pending">Reset pendiente · Clave vieja inválida</span>`
               : `<span class="badge b-confirmed">Activo</span>`;
+            const metaDetail = !isOwners
+              ? `<div class="muted">Tarifa: ${formatEur(p.rate || 10)}/h · Jornada: ${Number(p.dailyHours) || 4}h/día</div>`
+              : "";
             return `
               <div class="shift-item">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
                   <strong>${escapeHtml(p.name)}</strong>
                   ${badge}
                 </div>
+                ${metaDetail}
                 ${activeRst ? `<div class="muted">Código reactivación (1 uso): <code>${escapeHtml(activeRst.code)}</code></div>` : ""}
                 <div class="row-wrap">
+                  <button type="button" class="btn-soft btn-sm" data-mod-member-id="${escapeHtml(p.id)}">Modificar</button>
                   <button type="button" class="btn-amber btn-sm" data-rst-id="${escapeHtml(p.id)}">Emitir código reactivación (RST-)</button>
                 </div>
               </div>
@@ -4730,6 +4738,180 @@
         document.getElementById("adminPassChangeCard").classList.add("hidden");
         toast("Contraseña de administrador actualizada");
       };
+
+      function openAdminEditHomeModal() {
+        ensureAdminEngineFields(db);
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+        if (!bg || !box) return;
+        const currentAlias = getDisplayHomeName(db);
+        const currentMasterPass = db.masterPass || "1234";
+        const isMartinDefault = normalizeCode(db.homeCode) === "MARTIN";
+
+        box.innerHTML = `
+          <h3 style="margin:0 0 8px;">Modificar hogar</h3>
+          <div class="stack">
+            <label class="field-lbl">
+              Nombre / alias visible del hogar
+              <input type="text" id="mAdminHomeAlias" value="${escapeHtml(currentAlias)}" autocomplete="off" />
+            </label>
+            <label class="field-lbl">
+              Contraseña maestra del hogar
+              <input type="text" id="mAdminHomeMasterPass" value="${escapeHtml(currentMasterPass)}" autocomplete="off" />
+            </label>
+            <div class="muted" style="font-size:11.5px;">ID interno: <code>${escapeHtml(db.homeCode)}</code></div>
+            <div class="row-wrap" style="justify-content:space-between; gap:8px; margin-top:8px;">
+              ${!isMartinDefault ? `<button type="button" class="btn-red btn-sm" id="mAdminHomeDelete">Eliminar hogar</button>` : `<span></span>`}
+              <div class="row-wrap" style="gap:8px;">
+                <button type="button" class="btn-soft btn-sm" id="mAdminHomeCancel">Cancelar</button>
+                <button type="button" class="btn-blue btn-sm" id="mAdminHomeSave">Guardar cambios</button>
+              </div>
+            </div>
+          </div>
+        `;
+        bg.classList.remove("hidden");
+
+        document.getElementById("mAdminHomeCancel").onclick = () => bg.classList.add("hidden");
+        document.getElementById("mAdminHomeSave").onclick = () => {
+          const nextAliasRaw = (document.getElementById("mAdminHomeAlias").value || "").trim().toUpperCase();
+          const nextPassRaw = (document.getElementById("mAdminHomeMasterPass").value || "").trim();
+          if (!nextAliasRaw) {
+            toast("El nombre del hogar no puede estar vacío");
+            return;
+          }
+          if (nextPassRaw.length < 4) {
+            toast("La contraseña maestra debe tener al menos 4 caracteres");
+            return;
+          }
+          const prevAlias = getDisplayHomeName(db);
+          if (prevAlias && prevAlias !== nextAliasRaw && homeAliasMap[prevAlias] === db.homeCode) {
+            delete homeAliasMap[prevAlias];
+          }
+          db.homeAlias = nextAliasRaw;
+          db.masterPass = nextPassRaw;
+          homeAliasMap[nextAliasRaw] = db.homeCode;
+          saveHomeAliasMap();
+          syncAdminStateToFirebase();
+          bg.classList.add("hidden");
+          renderAdminScreen();
+          toast(`Hogar "${nextAliasRaw}" actualizado`);
+        };
+
+        const delBtn = document.getElementById("mAdminHomeDelete");
+        if (delBtn) {
+          delBtn.onclick = () => {
+            const targetHomeCode = db.homeCode;
+            const targetAlias = getDisplayHomeName(db);
+            const root = fbHomeRef(targetHomeCode);
+            if (root) {
+              root.remove().catch(() => {});
+            }
+            try {
+              localStorage.removeItem(homeStorageKey(targetHomeCode));
+            } catch (_) {}
+            Object.keys(homeAliasMap).forEach((k) => {
+              if (homeAliasMap[k] === targetHomeCode) delete homeAliasMap[k];
+            });
+            saveHomeAliasMap();
+
+            activeHomeCode = "MARTIN";
+            db = ensureAdminEngineFields(loadHomeState("MARTIN"));
+            bg.classList.add("hidden");
+            subscribeHome("MARTIN", () => renderAdminScreen());
+            toast(`Hogar "${targetAlias}" eliminado`);
+          };
+        }
+      }
+
+      function openAdminEditMemberModal(roleType, memberId) {
+        ensureAdminEngineFields(db);
+        const isOwn = roleType === "owner";
+        const person = isOwn ? (db.owners && db.owners[memberId]) : (db.employees && db.employees[memberId]);
+        if (!person) return;
+
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+        if (!bg || !box) return;
+
+        box.innerHTML = `
+          <h3 style="margin:0 0 8px;">Modificar ${isOwn ? "propietario" : "empleada"}</h3>
+          <div class="stack">
+            <label class="field-lbl">
+              Nombre
+              <input type="text" id="mAdminMemName" value="${escapeHtml(person.name || "")}" autocomplete="off" />
+            </label>
+            <label class="field-lbl">
+              Contraseña (dejar en blanco para mantener actual)
+              <input type="text" id="mAdminMemPass" placeholder="${person.pass ? "••••" : "Sin clave activa"}" autocomplete="off" />
+            </label>
+            ${!isOwn ? `
+              <div class="grid-2">
+                <label class="field-lbl">
+                  Tarifa (€/h)
+                  <input type="number" step="0.5" id="mAdminMemRate" value="${Number(person.rate) || 10}" />
+                </label>
+                <label class="field-lbl">
+                  Horas diarias
+                  <input type="number" step="0.5" id="mAdminMemHours" value="${Number(person.dailyHours) || 4}" />
+                </label>
+              </div>
+            ` : `
+              <label class="field-lbl">
+                Estado
+                <select id="mAdminMemStatus">
+                  <option value="active" ${person.status !== "reset_pending" ? "selected" : ""}>Activo</option>
+                  <option value="reset_pending" ${person.status === "reset_pending" ? "selected" : ""}>Reset pendiente</option>
+                </select>
+              </label>
+            `}
+            <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:8px;">
+              <button type="button" class="btn-soft btn-sm" id="mAdminMemCancel">Cancelar</button>
+              <button type="button" class="btn-blue btn-sm" id="mAdminMemSave">Guardar</button>
+            </div>
+          </div>
+        `;
+        bg.classList.remove("hidden");
+
+        document.getElementById("mAdminMemCancel").onclick = () => bg.classList.add("hidden");
+        document.getElementById("mAdminMemSave").onclick = () => {
+          const nextName = (document.getElementById("mAdminMemName").value || "").trim();
+          const nextPass = (document.getElementById("mAdminMemPass").value || "").trim();
+          if (!nextName) {
+            toast("El nombre es obligatorio");
+            return;
+          }
+          person.name = nextName;
+          if (nextPass) {
+            person.pass = nextPass;
+            person.status = "active";
+          }
+          if (!isOwn) {
+            const rVal = Number(document.getElementById("mAdminMemRate").value);
+            const hVal = Number(document.getElementById("mAdminMemHours").value);
+            if (!isNaN(rVal) && rVal >= 0) person.rate = rVal;
+            if (!isNaN(hVal) && hVal > 0) person.dailyHours = hVal;
+          } else {
+            const stEl = document.getElementById("mAdminMemStatus");
+            if (stEl) person.status = stEl.value;
+          }
+
+          syncAdminStateToFirebase();
+          bg.classList.add("hidden");
+          renderAdminScreen();
+          toast(`${nextName} actualizado`);
+        };
+      }
+
+      document.getElementById("adminEditHomeBtn").onclick = () => {
+        openAdminEditHomeModal();
+      };
+
+      document.getElementById("adminMembersList").addEventListener("click", (e) => {
+        const modBtn = e.target.closest("[data-mod-member-id]");
+        if (!modBtn) return;
+        const mid = modBtn.getAttribute("data-mod-member-id");
+        if (mid) openAdminEditMemberModal(adminActiveTab, mid);
+      });
 
       document.getElementById("adminHomeSelect").onchange = (e) => {
         const nextCode = normalizeCode(e.target.value);

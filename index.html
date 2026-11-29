@@ -1598,63 +1598,7 @@
       }
 
       function getDefaultState(code = "MARTIN") {
-        const cleanCode = normalizeCode(code);
-        if (cleanCode !== "MARTIN") {
-          return getEmptyHomeState(cleanCode);
-        }
-        const tISO = todayISO();
-        const now = Date.now();
-        return {
-          homeCode: "MARTIN",
-          homeAlias: "MARTIN",
-          masterPass: "1234",
-          updatedAt: now,
-          employees: {
-            emp_wendy: {
-              id: "emp_wendy",
-              name: "Yellega",
-              pass: "Yellega",
-              rate: 12,
-              dailyHours: 4
-            },
-            emp_ana: {
-              id: "emp_ana",
-              name: "Ana",
-              pass: "Ana",
-              rate: 10,
-              dailyHours: 4
-            }
-          },
-          shifts: {
-            sh_demo_1: {
-              id: "sh_demo_1",
-              employeeId: "emp_wendy",
-              dateISO: tISO,
-              startTs: now - 2 * 3600 * 1000,
-              endTs: now - 30 * 60 * 1000,
-              status: "confirmed",
-              updatedAt: now - 1800000
-            }
-          },
-          tasks: {
-            tk_demo_1: {
-              id: "tk_demo_1",
-              employeeId: "emp_wendy",
-              dateISO: tISO,
-              title: "Revisar cocina y salón",
-              done: false,
-              createdAt: now - 1800000,
-              updatedAt: now - 1800000
-            }
-          },
-          chats: {
-            emp_wendy: {
-              m1: { id: "m1", sender: "sys", name: "Sistema", text: "Chat listo.", ts: now - 3600000 }
-            },
-            emp_ana: {}
-          },
-          closures: {}
-        };
+        return getEmptyHomeState(code);
       }
 
       function hashPass(str) {
@@ -2196,7 +2140,7 @@
           });
         }
 
-        const finalEmps = raw.employees === undefined ? base.employees : mergedEmps;
+        const finalEmps = mergedEmps;
         const resolvedAlias = String(metaObj.homeAlias || raw.homeAlias || (cleanCode.includes("__") ? cleanCode.split("__")[0] : cleanCode));
         const resolvedUpdatedAt = Math.max(Number(metaObj.updatedAt || 0), Number(raw.updatedAt || 0));
 
@@ -2518,9 +2462,6 @@
               const localState = loadHomeState(cleanCode);
               db = normalizeHomeObject(localState, cleanCode);
               persistHomeLocalOnly(db);
-              isApplyingRemote = false;
-              pushFullNormalizedHomeToFirebase(db);
-              isApplyingRemote = true;
             }
 
             if (initialDone && sess.loggedIn) {
@@ -3243,15 +3184,25 @@
               });
             }
 
-            // Conservamos db.shifts, db.tasks, db.closures y db.chats intactos para mantener el histórico
+            // También limpiamos en Firebase todos los nodos coincidenes con remove() y actualizamos updatedAt
             db.updatedAt = now;
             persistHomeLocalOnly(db);
 
             const root = fbHomeRef();
             if (root && !isApplyingRemote) {
               idsToRemove.forEach((idVal) => {
-                root.child("employees/" + idVal).set(null).catch(() => {});
+                root.child("employees/" + idVal).remove().catch(() => {});
               });
+              root.child("employees").once("value").then((snap) => {
+                const fbEmps = snap.val() || {};
+                Object.keys(fbEmps).forEach((k) => {
+                  const fe = fbEmps[k];
+                  const feName = fe && fe.name ? String(fe.name).trim().toLowerCase() : "";
+                  if (idsToRemove.has(String(k)) || (targetNameNorm && feName === targetNameNorm)) {
+                    root.child("employees/" + k).remove().catch(() => {});
+                  }
+                });
+              }).catch(() => {});
               fbWriteMeta(now);
             }
 

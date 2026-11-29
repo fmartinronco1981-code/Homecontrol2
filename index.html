@@ -938,7 +938,7 @@
     </div>
   </div>
 
-  <!-- 4. PANTALLA DE EMPLEADA (SIN ACCESO A ADMINISTRADOR NI A OTROS EMPLEADOS/PROPIETARIOS) -->
+  <!-- 4. PANTALLA DE EMPLEADA -->
   <div id="empScreen" class="app-shell hidden">
     <div class="session-bar">
       <div class="session-identity">
@@ -1017,7 +1017,7 @@
     </div>
   </div>
 
-  <!-- 5. PANTALLA DE PROPIETARIO (CON BOTÓN ADMINISTRADOR PROTEGIDO POR CONTRASEÑA) -->
+  <!-- 5. PANTALLA DE PROPIETARIO -->
   <div id="ownerScreen" class="app-shell hidden">
     <div class="session-bar">
       <div class="session-identity">
@@ -1196,29 +1196,17 @@
       <!-- COLUMNA IZQUIERDA: QR DE PROPIETARIO Y QR DE EMPLEADO -->
       <div class="card stack">
         <div class="section-kicker" style="margin:0;">Códigos QR de vinculación del hogar</div>
-        <p class="muted" style="margin:0;">Cada dispositivo que escanee uno de estos QR quedará fijado a este hogar y a ese rol.</p>
+        <p class="muted" style="margin:0;">Pulsa el botón correspondiente para generar el QR de Propietario o de Empleado.</p>
 
         <div class="row-wrap" style="gap:8px;">
           <button type="button" class="btn-blue btn-sm" id="adminGenOwnerQrBtn">Generar QR Propietario</button>
           <button type="button" class="btn-green btn-sm" id="adminGenEmpQrBtn">Generar QR Empleado</button>
         </div>
 
-        <div id="adminQrDisplayBox" class="shift-item" style="background:#ffffff; border-color:#7dd3fc;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <strong id="adminQrRoleTitle">QR Propietario</strong>
-            <span class="badge b-confirmed" id="adminQrActiveBadge">Activo</span>
-          </div>
-          <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
-            <canvas id="adminQrCanvas" width="168" height="168" style="border:1px solid var(--border); border-radius:12px; background:#fff; flex-shrink:0;"></canvas>
-            <div class="stack" style="flex:1; min-width:180px; gap:6px;">
-              <div class="muted" style="font-size:11.5px; word-break:break-all;" id="adminQrUrlText"></div>
-              <div class="row-wrap" style="gap:6px;">
-                <button type="button" class="btn-soft btn-sm" id="adminCopyQrLinkBtn">Copiar enlace</button>
-                <a class="btn-green btn-sm" id="adminShareQrWaBtn" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none; display:inline-flex; align-items:center;">WhatsApp</a>
-                <button type="button" class="btn-amber btn-sm" id="adminRotateQrBtn">Regenerar QR</button>
-              </div>
-            </div>
-          </div>
+        <div id="adminQrDisplayBox" class="shift-item hidden" style="background:#ffffff; border-color:#7dd3fc; align-items:center; text-align:center;">
+          <strong id="adminQrRoleTitle"></strong>
+          <div id="adminQrBox" style="padding:8px; border:1px solid var(--border); border-radius:12px; background:#fff; display:inline-flex; align-items:center; justify-content:center;"></div>
+          <div class="muted" style="font-size:11.5px; word-break:break-all;" id="adminQrUrlText"></div>
         </div>
       </div>
 
@@ -1304,6 +1292,7 @@
     <div class="modal-box" id="modalBox"></div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
@@ -1701,7 +1690,7 @@
 
       let db = createEmptyHome(generateUniqueHomeId(), "Hogar", "");
       let activeAdminUser = null;
-      let adminQrPreviewRole = "owner";
+      let adminQrGeneratedRole = null;
 
       function loadDeviceBinding() {
         try {
@@ -2702,155 +2691,22 @@
         }
       }
 
-      function drawQrCanvas(canvas, payload) {
-        if (!canvas) return;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
-        const EXP = new Uint8Array(512);
-        const LOG = new Uint8Array(256);
-        let gx = 1;
-        for (let i = 0; i < 255; i++) {
-          EXP[i] = gx; LOG[gx] = i; gx <<= 1;
-          if (gx & 0x100) gx ^= 0x11d;
-        }
-        for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
-        const gfMul = (a, b) => (a === 0 || b === 0) ? 0 : EXP[LOG[a] + LOG[b]];
-        const polyMul = (p, q) => {
-          const res = new Uint8Array(p.length + q.length - 1);
-          for (let i = 0; i < p.length; i++) for (let j = 0; j < q.length; j++) res[i + j] ^= gfMul(p[i], q[j]);
-          return res;
-        };
-        const rsEC = (data, ecLen) => {
-          let gen = new Uint8Array([1]);
-          for (let i = 0; i < ecLen; i++) gen = polyMul(gen, new Uint8Array([1, EXP[i]]));
-          const ecc = new Uint8Array(ecLen);
-          for (let i = 0; i < data.length; i++) {
-            const f = data[i] ^ ecc[0];
-            for (let j = 0; j < ecLen - 1; j++) ecc[j] = ecc[j + 1];
-            ecc[ecLen - 1] = 0;
-            for (let j = 0; j < ecLen; j++) ecc[j] ^= gfMul(gen[j + 1], f);
-          }
-          return ecc;
-        };
-
-        const SIZE = 33;
-        const TOTAL_CW = 55;
-        const BLOCKS = [{ d: 15, e: 12 }, { d: 16, e: 12 }, { d: 12, e: 12 }, { d: 12, e: 12 }];
-        const rawBytes = new TextEncoder().encode(String(payload || "HOMECONTROL"));
-        const bytes = rawBytes.length <= TOTAL_CW - 2 ? rawBytes : rawBytes.slice(0, TOTAL_CW - 2);
-        const bits = [];
-        const pushB = (v, len) => { for (let i = len - 1; i >= 0; i--) bits.push((v >> i) & 1); };
-        pushB(0b0100, 4);
-        pushB(bytes.length, 8);
-        for (const b of bytes) pushB(b, 8);
-        const cap = TOTAL_CW * 8;
-        const term = Math.min(4, cap - bits.length);
-        for (let i = 0; i < term; i++) bits.push(0);
-        while (bits.length % 8 !== 0) bits.push(0);
-
-        const cw = [];
-        for (let i = 0; i < bits.length; i += 8) {
-          let byte = 0;
-          for (let j = 0; j < 8; j++) byte = (byte << 1) | bits[i + j];
-          cw.push(byte);
-        }
-        const pads = [0xec, 0x11];
-        let pi = 0;
-        while (cw.length < TOTAL_CW) cw.push(pads[(pi++) % 2]);
-
-        const dBlocks = [];
-        const eBlocks = [];
-        let off = 0;
-        for (const blk of BLOCKS) {
-          const sl = new Uint8Array(cw.slice(off, off + blk.d));
-          off += blk.d;
-          dBlocks.push(sl);
-          eBlocks.push(rsEC(sl, blk.e));
-        }
-
-        const inter = [];
-        const maxD = Math.max(...BLOCKS.map((b) => b.d));
-        for (let i = 0; i < maxD; i++) for (const b of dBlocks) if (i < b.length) inter.push(b[i]);
-        for (let i = 0; i < 12; i++) for (const e of eBlocks) inter.push(e[i]);
-
-        const mat = Array.from({ length: SIZE }, () => new Int8Array(SIZE));
-        const res = Array.from({ length: SIZE }, () => new Uint8Array(SIZE));
-        const setM = (r, c, dark) => {
-          if (r < 0 || c < 0 || r >= SIZE || c >= SIZE) return;
-          mat[r][c] = dark ? 1 : -1;
-          res[r][c] = 1;
-        };
-        const finder = (r0, c0) => {
-          for (let r = -1; r <= 7; r++) {
-            for (let c = -1; c <= 7; c++) {
-              const rr = r0 + r, cc = c0 + c;
-              if (rr < 0 || cc < 0 || rr >= SIZE || cc >= SIZE) continue;
-              const box = r >= 0 && r <= 6 && c >= 0 && c <= 6;
-              const dark = box && (r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4));
-              setM(rr, cc, dark);
-            }
-          }
-        };
-        finder(0, 0);
-        finder(0, SIZE - 7);
-        finder(SIZE - 7, 0);
-        for (let dr = -2; dr <= 2; dr++) {
-          for (let dc = -2; dc <= 2; dc++) {
-            const dist = Math.max(Math.abs(dr), Math.abs(dc));
-            setM(26 + dr, 26 + dc, dist === 2 || dist === 0);
-          }
-        }
-        for (let i = 8; i < SIZE - 8; i++) {
-          if (!res[6][i]) setM(6, i, i % 2 === 0);
-          if (!res[i][6]) setM(i, 6, i % 2 === 0);
-        }
-        setM(25, 8, true);
-        for (let i = 0; i < 9; i++) { res[8][i] = 1; res[i][8] = 1; }
-        for (let i = 0; i < 8; i++) { res[8][SIZE - 1 - i] = 1; res[SIZE - 1 - i][8] = 1; }
-
-        const stream = [];
-        for (const cVal of inter) for (let b = 7; b >= 0; b--) stream.push((cVal >> b) & 1);
-        let idx = 0;
-        let up = true;
-        for (let col = SIZE - 1; col >= 1; col -= 2) {
-          if (col === 6) col = 5;
-          for (let step = 0; step < SIZE; step++) {
-            const row = up ? (SIZE - 1 - step) : step;
-            for (const c of [col, col - 1]) {
-              if (!res[row][c]) {
-                const bit = idx < stream.length ? stream[idx++] : 0;
-                const dark = ((row + c) % 2 === 0) ? (bit ^ 1) : bit;
-                mat[row][c] = dark === 1 ? 1 : -1;
-              }
-            }
-          }
-          up = !up;
-        }
-
-        const fmt = 0x5412;
-        const fBit = (k) => ((fmt >> (14 - k)) & 1) === 1 ? 1 : -1;
-        const cA = [[0,8],[1,8],[2,8],[3,8],[4,8],[5,8],[7,8],[8,8],[8,7],[8,5],[8,4],[8,3],[8,2],[8,1],[8,0]];
-        cA.forEach(([r, c], k) => { mat[r][c] = fBit(k); });
-        const cB = [[8,SIZE-1],[8,SIZE-2],[8,SIZE-3],[8,SIZE-4],[8,SIZE-5],[8,SIZE-6],[8,SIZE-7],[SIZE-7,8],[SIZE-6,8],[SIZE-5,8],[SIZE-4,8],[SIZE-3,8],[SIZE-2,8],[SIZE-1,8]];
-        cB.forEach(([r, c], k) => { mat[r][c] = fBit(k); });
-
-        const px = 168;
-        const quiet = 4;
-        canvas.width = px;
-        canvas.height = px;
-        const cell = Math.floor(px / (SIZE + quiet * 2));
-        const totalDraw = cell * (SIZE + quiet * 2);
-        const ox = Math.floor((px - totalDraw) / 2);
-        const oy = Math.floor((px - totalDraw) / 2);
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, px, px);
-        ctx.fillStyle = "#0f172a";
-        for (let r = 0; r < SIZE; r++) {
-          for (let c = 0; c < SIZE; c++) {
-            if (mat[r][c] === 1) {
-              ctx.fillRect(ox + (c + quiet) * cell, oy + (r + quiet) * cell, cell, cell);
-            }
-          }
+      function renderQrIntoBox(container, payload) {
+        if (!container) return;
+        container.innerHTML = "";
+        const text = String(payload || "").trim();
+        if (!text) return;
+        if (typeof window.QRCode === "function") {
+          new window.QRCode(container, {
+            text: text,
+            width: 176,
+            height: 176,
+            colorDark: "#0f172a",
+            colorLight: "#ffffff",
+            correctLevel: window.QRCode.CorrectLevel.M
+          });
+        } else {
+          container.innerHTML = `<div class="muted" style="padding:12px;">No se pudo cargar el generador QR.</div>`;
         }
       }
 
@@ -2875,17 +2731,25 @@
           return `<option value="${escapeHtml(hid)}" ${hid === db.homeId ? "selected" : ""}>${escapeHtml(st.homeName)}</option>`;
         }).join("");
 
-        const isEmpQr = adminQrPreviewRole === "employee";
-        const token = (db.qrTokens && db.qrTokens[isEmpQr ? "employee" : "owner"]) || generateQrToken();
-        const qrUrl = buildRoleQrUrl(db.homeId, isEmpQr ? "employee" : "owner", token);
-
-        document.getElementById("adminQrRoleTitle").textContent = isEmpQr
-          ? `QR Empleado · ${db.homeName}`
-          : `QR Propietario · ${db.homeName}`;
-        document.getElementById("adminQrUrlText").textContent = qrUrl;
-        document.getElementById("adminShareQrWaBtn").href =
-          "https://wa.me/?text=" + encodeURIComponent(`Enlace Home Control (${isEmpQr ? "Empleada" : "Propietario"}) · ${db.homeName}: ${qrUrl}`);
-        drawQrCanvas(document.getElementById("adminQrCanvas"), qrUrl);
+        const qrBoxWrap = document.getElementById("adminQrDisplayBox");
+        if (adminQrGeneratedRole === "owner" || adminQrGeneratedRole === "employee") {
+          const isEmpQr = adminQrGeneratedRole === "employee";
+          if (!db.qrTokens) db.qrTokens = { owner: generateQrToken(), employee: generateQrToken() };
+          if (!db.qrTokens[isEmpQr ? "employee" : "owner"]) {
+            db.qrTokens[isEmpQr ? "employee" : "owner"] = generateQrToken();
+            pushHomeToFirebase(db);
+          }
+          const token = db.qrTokens[isEmpQr ? "employee" : "owner"];
+          const qrUrl = buildRoleQrUrl(db.homeId, isEmpQr ? "employee" : "owner", token);
+          document.getElementById("adminQrRoleTitle").textContent = isEmpQr
+            ? `QR Empleado · ${db.homeName}`
+            : `QR Propietario · ${db.homeName}`;
+          document.getElementById("adminQrUrlText").textContent = qrUrl;
+          renderQrIntoBox(document.getElementById("adminQrBox"), qrUrl);
+          qrBoxWrap.classList.remove("hidden");
+        } else {
+          qrBoxWrap.classList.add("hidden");
+        }
 
         const ownListEl = document.getElementById("adminOwnersList");
         const ownersArr = Object.values(db.owners || {});
@@ -3624,6 +3488,7 @@
         document.getElementById("adminHomeSelect").onchange = (e) => {
           const hid = sanitizeHomeId(e.target.value);
           if (!hid) return;
+          adminQrGeneratedRole = null;
           subscribeHome(hid, () => renderAdminScreen());
         };
 
@@ -3683,29 +3548,21 @@
         };
 
         document.getElementById("adminGenOwnerQrBtn").onclick = () => {
-          adminQrPreviewRole = "owner";
+          if (!db.qrTokens) db.qrTokens = { owner: generateQrToken(), employee: generateQrToken() };
+          if (!db.qrTokens.owner) db.qrTokens.owner = generateQrToken();
+          pushHomeToFirebase(db);
+          adminQrGeneratedRole = "owner";
           renderAdminScreen();
+          toast("QR de Propietario generado");
         };
 
         document.getElementById("adminGenEmpQrBtn").onclick = () => {
-          adminQrPreviewRole = "employee";
-          renderAdminScreen();
-        };
-
-        document.getElementById("adminRotateQrBtn").onclick = () => {
           if (!db.qrTokens) db.qrTokens = { owner: generateQrToken(), employee: generateQrToken() };
-          db.qrTokens[adminQrPreviewRole === "employee" ? "employee" : "owner"] = generateQrToken();
+          if (!db.qrTokens.employee) db.qrTokens.employee = generateQrToken();
           pushHomeToFirebase(db);
+          adminQrGeneratedRole = "employee";
           renderAdminScreen();
-          toast("QR regenerado para este rol y hogar");
-        };
-
-        document.getElementById("adminCopyQrLinkBtn").onclick = () => {
-          const txt = document.getElementById("adminQrUrlText").textContent || "";
-          if (txt && navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(txt).catch(() => {});
-          }
-          toast("Enlace del QR copiado");
+          toast("QR de Empleado generado");
         };
 
         document.getElementById("adminAddOwnerBtn").onclick = () => {

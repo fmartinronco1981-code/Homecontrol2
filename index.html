@@ -1629,6 +1629,21 @@
         return entered === fallbackMaster || hashPass(entered) === hashPass(fallbackMaster);
       }
 
+      // Validación estricta de contraseña de administrador para acciones sensibles (borrar empleada)
+      function isStrictAdminPasswordValid(rawPass) {
+        const entered = String(rawPass || "").trim();
+        if (!entered) return false;
+        const currentOwnerName = String((sess && sess.ownerName) || "").trim().toLowerCase();
+        const ownerProfile = (userProfiles || []).find(
+          (u) => u && u.role === "owner" && String(u.name || "").trim().toLowerCase() === currentOwnerName
+        );
+        if (ownerProfile && ownerProfile.passHash) {
+          return hashPass(entered) === ownerProfile.passHash;
+        }
+        const masterPass = String((db && db.masterPass) || "1234").trim();
+        return entered === masterPass || hashPass(entered) === hashPass(masterPass);
+      }
+
       // Identificador único de pestaña/dispositivo para evitar eco sonoro en el emisor
       const CLIENT_INSTANCE_ID = "cli_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
       const seenAlertMessageIds = new Set();
@@ -2257,6 +2272,23 @@
         fbWriteMeta(now);
       }
 
+      function fbRemoveShiftAtomic(shiftId) {
+        if (!shiftId) return;
+        const now = Date.now();
+        if (db.shifts && !Array.isArray(db.shifts)) {
+          delete db.shifts[shiftId];
+        }
+        db.updatedAt = now;
+        persistHomeLocalOnly(db);
+
+        const root = fbHomeRef();
+        if (!root || isApplyingRemote) return;
+        root.child("shifts/" + shiftId).remove().catch((err) => {
+          console.warn("Atomic shift remove error:", err);
+        });
+        fbWriteMeta(now);
+      }
+
       function fbWriteTaskAtomic(taskObj) {
         if (!taskObj || !taskObj.id) return;
         const now = Date.now();
@@ -2323,6 +2355,45 @@
         root.child("employees/" + empObj.id).set(JSON.parse(JSON.stringify(empObj))).catch((err) => {
           console.warn("Atomic employee write error:", err);
         });
+        fbWriteMeta(now);
+      }
+
+      function fbRemoveEmployeeAtomic(empId) {
+        if (!empId) return;
+        const now = Date.now();
+        if (db.employees) delete db.employees[empId];
+        if (db.chats) delete db.chats[empId];
+        if (db.shifts) {
+          Object.keys(db.shifts).forEach((sid) => {
+            if (db.shifts[sid] && String(db.shifts[sid].employeeId) === String(empId)) {
+              delete db.shifts[sid];
+            }
+          });
+        }
+        if (db.tasks) {
+          Object.keys(db.tasks).forEach((tid) => {
+            if (db.tasks[tid] && String(db.tasks[tid].employeeId) === String(empId)) {
+              delete db.tasks[tid];
+            }
+          });
+        }
+        if (db.closures) {
+          Object.keys(db.closures).forEach((ck) => {
+            if (String(ck).startsWith(String(empId) + "_")) {
+              delete db.closures[ck];
+            }
+          });
+        }
+        db.updatedAt = now;
+        persistHomeLocalOnly(db);
+
+        const root = fbHomeRef();
+        if (!root || isApplyingRemote) return;
+        root.child("employees/" + empId).remove().catch(() => {});
+        root.child("chats/" + empId).remove().catch(() => {});
+        root.child("shifts").set(JSON.parse(JSON.stringify(db.shifts || {}))).catch(() => {});
+        root.child("tasks").set(JSON.parse(JSON.stringify(db.tasks || {}))).catch(() => {});
+        root.child("closures").set(JSON.parse(JSON.stringify(db.closures || {}))).catch(() => {});
         fbWriteMeta(now);
       }
 
@@ -2801,6 +2872,44 @@
         updateChatTabBlinkVisual();
       }
 
+      function openDeleteShiftConfirmModal(shiftId) {
+        const sh = shiftId && db.shifts && db.shifts[shiftId];
+        if (!sh) return;
+
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+        box.innerHTML = `
+          <h3 style="margin:0 0 8px;">Eliminar turno</h3>
+          <p style="margin:0 0 14px; font-size:15px;">¿Estás seguro de que quieres eliminar este turno?</p>
+          <div class="row-wrap" style="justify-content:flex-end; gap:10px;">
+            <button type="button" class="btn-soft btn-sm" id="mDelShiftNo" style="min-width:96px;">No</button>
+            <button type="button" class="btn-red btn-sm" id="mDelShiftYes" style="min-width:96px;">Sí</button>
+          </div>
+        `;
+        bg.classList.remove("hidden");
+
+        document.getElementById("mDelShiftNo").onclick = () => {
+          bg.classList.add("hidden");
+        };
+
+        document.getElementById("mDelShiftYes").onclick = () => {
+          bg.classList.add("hidden");
+          const targetSh = db.shifts && db.shifts[shiftId];
+          if (targetSh) {
+            delete dismissedOvertime[`${targetSh.id}_active`];
+            delete dismissedOvertime[`${targetSh.id}_pending`];
+            delete dismissedOvertime[`${targetSh.id}_confirmed`];
+            saveDismissedOvertime();
+            notifiedOvertime.delete(`${targetSh.id}_active`);
+            notifiedOvertime.delete(`${targetSh.id}_pending`);
+            notifiedOvertime.delete(`${targetSh.id}_confirmed`);
+          }
+          fbRemoveShiftAtomic(shiftId);
+          refreshNow();
+          toast("Turno eliminado");
+        };
+      }
+
       function renderOwnerShiftsAndCalendar(emp) {
         const listEl = document.getElementById("ownerShiftsList");
         const tISO = todayISO();
@@ -2888,6 +2997,7 @@
                 <div class="row-wrap">
                   ${s.status === "pending" ? `<button type="button" class="btn-green btn-sm" data-confirm-sh="${escapeHtml(s.id)}">Confirmar</button>` : ""}
                   <button type="button" class="btn-soft btn-sm" data-edit-sh="${escapeHtml(s.id)}">Ajustar</button>
+                  <button type="button" class="btn-red btn-sm" data-del-sh="${escapeHtml(s.id)}">Eliminar turno</button>
                 </div>
               </div>
             `;
@@ -2925,6 +3035,14 @@
 
           listEl.querySelectorAll("[data-edit-sh]").forEach((btn) => {
             btn.onclick = () => openAdjustShiftModal(btn.getAttribute("data-edit-sh"));
+          });
+
+          listEl.querySelectorAll("[data-del-sh]").forEach((btn) => {
+            btn.onclick = (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              openDeleteShiftConfirmModal(btn.getAttribute("data-del-sh"));
+            };
           });
         }
 
@@ -3076,104 +3194,73 @@
         }
       }
 
-      // Modal de confirmación simple para dar de baja una empleada conservando su histórico
+      // Modal de confirmación con validación estricta de contraseña de administrador antes de eliminar empleada
       function openDeleteEmployeeStrictModal(empId) {
         const emp = empId && db.employees && db.employees[empId];
         if (!emp) return;
 
         const bg = document.getElementById("modalBg");
         const box = document.getElementById("modalBox");
-        if (!bg || !box) return;
-
         box.innerHTML = `
-          <h3 style="margin:0 0 8px;">Confirmar eliminación</h3>
-          <p style="margin:0 0 8px; font-size:14px;">¿Estás seguro de que quieres eliminar a <strong>${escapeHtml(emp.name)}</strong>?</p>
-          <p class="muted" style="margin:0 0 12px; font-size:12px;">Se dará de baja como empleada, pero se conservará su histórico.</p>
-          <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:6px;">
-            <button type="button" class="btn-soft btn-sm" id="mDelEmpNo">No</button>
-            <button type="button" class="btn-red btn-sm" id="mDelEmpYes">Sí</button>
+          <h3 style="margin:0 0 8px;">Confirmar eliminación de empleada</h3>
+          <p style="margin:0 0 8px; font-size:14px;">Se eliminará a <strong>${escapeHtml(emp.name)}</strong> y todos sus registros asociados.</p>
+          <div class="stack" style="margin-top:10px;">
+            <label class="field-lbl">
+              Contraseña de administrador (${escapeHtml(sess.ownerName || "Propietario")})
+              <input type="password" id="mStrictAdminPassInput" placeholder="Introduce tu contraseña de administrador" autocomplete="off" />
+            </label>
+            <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:6px;">
+              <button type="button" class="btn-soft btn-sm" id="mDelEmpCancel">Cancelar</button>
+              <button type="button" class="btn-red btn-sm" id="mDelEmpConfirm">Validar y eliminar</button>
+            </div>
           </div>
         `;
         bg.classList.remove("hidden");
 
-        const closeModal = () => {
-          bg.classList.add("hidden");
+        const passInput = document.getElementById("mStrictAdminPassInput");
+        if (passInput) passInput.focus();
+
+        const closeModal = () => bg.classList.add("hidden");
+        document.getElementById("mDelEmpCancel").onclick = closeModal;
+
+        const attemptDelete = () => {
+          const enteredPass = passInput ? passInput.value : "";
+          if (!String(enteredPass || "").trim()) {
+            toast("Debes introducir la contraseña de administrador");
+            if (passInput) passInput.focus();
+            return;
+          }
+          if (!isStrictAdminPasswordValid(enteredPass)) {
+            toast("Contraseña de administrador incorrecta. No se ha eliminado nada.");
+            if (passInput) {
+              passInput.value = "";
+              passInput.focus();
+            }
+            return;
+          }
+
+          const deletedName = emp.name;
+          closeModal();
+          if (editingEmpId === empId) {
+            clearAndHideEditEmpCard();
+          }
+          fbRemoveEmployeeAtomic(empId);
+          if (sess.selectedEmpId === empId) {
+            const remaining = Object.keys(db.employees || {});
+            sess.selectedEmpId = remaining.length ? remaining[0] : null;
+          }
+          saveSession();
+          renderOwnerScreen();
+          toast(`${deletedName} eliminada.`);
         };
 
-        const btnNo = document.getElementById("mDelEmpNo");
-        const btnYes = document.getElementById("mDelEmpYes");
-
-        if (btnNo) {
-          btnNo.onclick = (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            closeModal();
-          };
-        }
-
-        if (btnYes) {
-          btnYes.onclick = (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-
-            const deletedName = emp.name;
-            const now = Date.now();
-            const targetId = String(empId);
-            const targetNameNorm = emp.name ? String(emp.name).trim().toLowerCase() : "";
-
-            closeModal();
-
-            if (editingEmpId === targetId || (db.employees && !db.employees[editingEmpId])) {
-              clearAndHideEditEmpCard();
+        document.getElementById("mDelEmpConfirm").onclick = attemptDelete;
+        if (passInput) {
+          passInput.onkeydown = (ev) => {
+            if (ev.key === "Enter") {
+              ev.preventDefault();
+              attemptDelete();
             }
-
-            const idsToRemove = new Set([targetId]);
-            if (db.employees && typeof db.employees === "object") {
-              Object.keys(db.employees).forEach((k) => {
-                const e = db.employees[k];
-                const kStr = String(k);
-                const eIdStr = e && e.id !== undefined && e.id !== null ? String(e.id) : "";
-                const eNameNorm = e && e.name ? String(e.name).trim().toLowerCase() : "";
-                if (
-                  kStr === targetId ||
-                  eIdStr === targetId ||
-                  (targetNameNorm && eNameNorm === targetNameNorm)
-                ) {
-                  idsToRemove.add(kStr);
-                  if (eIdStr) idsToRemove.add(eIdStr);
-                }
-              });
-
-              idsToRemove.forEach((idVal) => {
-                if (Object.prototype.hasOwnProperty.call(db.employees, idVal)) {
-                  delete db.employees[idVal];
-                }
-              });
-            }
-
-            // Conservamos db.shifts, db.tasks, db.closures y db.chats intactos para mantener el histórico
-            db.updatedAt = now;
-            persistHomeLocalOnly(db);
-
-            const root = fbHomeRef();
-            if (root && !isApplyingRemote) {
-              idsToRemove.forEach((idVal) => {
-                root.child("employees/" + idVal).set(null).catch(() => {});
-              });
-              fbWriteMeta(now);
-            }
-
-            if (!db.employees || !db.employees[sess.selectedEmpId]) {
-              const remaining = Object.keys(db.employees || {});
-              sess.selectedEmpId = remaining.length ? remaining[0] : null;
-            }
-
-            saveSession();
-            renderOwnerScreen();
-            if (typeof renderOwnerEmployeesManager === "function") {
-              renderOwnerEmployeesManager();
-            }
-            toast(`${deletedName} eliminada.`);
           };
         }
       }

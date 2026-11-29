@@ -43,6 +43,7 @@
       max-width: 100vw;
       min-height: 100dvh;
       overflow-x: hidden;
+      overscroll-behavior-y: none;
       background: var(--bg-grad);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
@@ -103,6 +104,7 @@
       display: flex;
       flex-direction: column;
       gap: 12px;
+      overscroll-behavior-y: none;
     }
 
     .card {
@@ -263,6 +265,30 @@
       color: var(--muted);
     }
 
+    .login-corner-toggle {
+      position: fixed;
+      right: 12px;
+      bottom: max(10px, env(safe-area-inset-bottom));
+      z-index: 35;
+      min-height: 28px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid rgba(219, 229, 240, 0.85);
+      opacity: 0.7;
+      box-shadow: none;
+    }
+
+    .login-corner-toggle:hover,
+    .login-corner-toggle:focus-visible {
+      opacity: 1;
+      background: var(--surface);
+      color: var(--text);
+    }
+
     .home-code-row {
       display: flex;
       gap: 8px;
@@ -321,6 +347,18 @@
       background: var(--blue-soft);
       border-color: var(--blue);
       color: var(--blue-dark);
+    }
+
+    .selected-profile-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      font-size: 13px;
     }
 
     .login-footer {
@@ -1007,7 +1045,6 @@
             <div class="hc-sub">Turnos, tareas y pagos</div>
           </div>
         </div>
-        <button type="button" class="top-pill" id="loginViewModeBtn">Modo Móvil</button>
       </div>
     </div>
 
@@ -1038,6 +1075,11 @@
 
       <div id="savedOwnerChips" class="row-wrap"></div>
 
+      <div id="selectedOwnerActionBar" class="selected-profile-bar hidden">
+        <span>Perfil seleccionado: <strong id="selectedOwnerLabel"></strong></span>
+        <button type="button" class="btn-red btn-sm" id="deleteSelectedOwnerProfileBtn">Eliminar perfil</button>
+      </div>
+
       <input type="text" id="ownerNameInput" placeholder="Tu nombre (ej: Fran, Cris, Pepe...)" />
       <input type="password" id="ownerPassInput" placeholder="Contraseña obligatoria del propietario" required />
 
@@ -1058,6 +1100,8 @@
       <input type="password" id="empPassInput" placeholder="Contraseña de acceso" />
       <button type="button" class="btn-green" id="enterEmpBtn">Entrar a mi espacio</button>
     </div>
+
+    <button type="button" class="login-corner-toggle" id="loginViewModeBtn" title="Cambiar modo de vista">Modo Móvil</button>
 
     <div class="login-footer">HomeControl · Conectado a Firebase Realtime Database</div>
   </div>
@@ -1460,7 +1504,6 @@
         return STATE_KEY_PREFIX + normalizeCode(code);
       }
 
-      // Conversión automática de arrays antiguos o diccionarios a mapa normalizado por ID
       function toIdMap(val, idPrefix = "item") {
         const out = {};
         if (!val) return out;
@@ -1580,7 +1623,7 @@
           const raw = localStorage.getItem(PROFILES_KEY);
           if (raw) {
             const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed) && parsed.length) return parsed;
+            if (Array.isArray(parsed)) return parsed;
           }
         } catch (_) {}
         return [
@@ -1619,6 +1662,15 @@
         return entry;
       }
 
+      function deleteOwnerProfileById(profileId) {
+        if (!profileId) return false;
+        const beforeLen = userProfiles.length;
+        userProfiles = userProfiles.filter((u) => u && u.id !== profileId);
+        if (userProfiles.length === beforeLen) return false;
+        saveUserProfiles();
+        return true;
+      }
+
       function verifyProfilePassword(profile, rawPass) {
         const entered = String(rawPass || "").trim();
         if (!entered) return false;
@@ -1629,7 +1681,6 @@
         return entered === fallbackMaster || hashPass(entered) === hashPass(fallbackMaster);
       }
 
-      // Validación estricta de contraseña de administrador para acciones sensibles (borrar empleada)
       function isStrictAdminPasswordValid(rawPass) {
         const entered = String(rawPass || "").trim();
         if (!entered) return false;
@@ -1644,15 +1695,35 @@
         return entered === masterPass || hashPass(entered) === hashPass(masterPass);
       }
 
-      // Identificador único de pestaña/dispositivo para evitar eco sonoro en el emisor
       const CLIENT_INSTANCE_ID = "cli_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
       const seenAlertMessageIds = new Set();
       let hasInitializedAlertBaseline = false;
 
-      // --- Desbloqueo automático de AudioContext + Patrón repetitivo "ti-ti, ti-ti, ti-ti, ti-ti" ---
+      // --- Desbloqueo automático de AudioContext + Corte duro a los 3 segundos ---
+      const CHAT_ALERT_DURATION_MS = 3000;
       let audioCtxRef = null;
       let chatAlertActive = false;
       let chatTiTiTimer = null;
+      let chatAlertMaxTimer = null;
+      let activeScheduledNodes = [];
+
+      function registerScheduledNode(node) {
+        if (!node) return;
+        activeScheduledNodes.push(node);
+      }
+
+      function stopAllScheduledAudioNodes() {
+        const nodes = activeScheduledNodes.slice();
+        activeScheduledNodes = [];
+        nodes.forEach((n) => {
+          try {
+            if (typeof n.stop === "function") n.stop();
+          } catch (_) {}
+          try {
+            if (typeof n.disconnect === "function") n.disconnect();
+          } catch (_) {}
+        });
+      }
 
       function getAudioContext() {
         try {
@@ -1725,11 +1796,12 @@
         playToneSequence([783.99, 523.25], 95, "triangle", 0.16);
       }
 
-      // Patrón repetitivo "ti-ti, ti-ti, ti-ti, ti-ti"
       function playTiTiQuadPattern() {
+        if (!chatAlertActive) return;
         const ctx = getAudioContext();
         if (!ctx) return;
         const schedule = () => {
+          if (!chatAlertActive) return;
           try {
             const base = ctx.currentTime;
             const beepDur = 0.065;
@@ -1751,6 +1823,12 @@
                 gain.gain.exponentialRampToValueAtTime(0.0001, t0 + beepDur);
                 osc.connect(gain);
                 gain.connect(ctx.destination);
+                registerScheduledNode(osc);
+                registerScheduledNode(gain);
+                osc.onended = () => {
+                  try { osc.disconnect(); } catch (_) {}
+                  try { gain.disconnect(); } catch (_) {}
+                };
                 osc.start(t0);
                 osc.stop(t0 + beepDur + 0.015);
               }
@@ -1783,14 +1861,29 @@
         }
       }
 
+      function stopChatAlert() {
+        chatAlertActive = false;
+        if (chatTiTiTimer) {
+          clearInterval(chatTiTiTimer);
+          chatTiTiTimer = null;
+        }
+        if (chatAlertMaxTimer) {
+          clearTimeout(chatAlertMaxTimer);
+          chatAlertMaxTimer = null;
+        }
+        stopAllScheduledAudioNodes();
+        const empChatBtn = document.getElementById("empNavChatBtn");
+        const ownChatBtn = document.getElementById("ownerNavChatBtn");
+        if (empChatBtn) empChatBtn.classList.remove("chat-alert-blink");
+        if (ownChatBtn) ownChatBtn.classList.remove("chat-alert-blink");
+      }
+
       function startChatTiTiLoop() {
+        stopChatAlert();
         chatAlertActive = true;
         updateChatTabBlinkVisual();
         playTiTiQuadPattern();
 
-        if (chatTiTiTimer) {
-          clearInterval(chatTiTiTimer);
-        }
         chatTiTiTimer = setInterval(() => {
           if (!chatAlertActive) {
             clearInterval(chatTiTiTimer);
@@ -1799,18 +1892,10 @@
           }
           playTiTiQuadPattern();
         }, 1700);
-      }
 
-      function stopChatAlert() {
-        chatAlertActive = false;
-        if (chatTiTiTimer) {
-          clearInterval(chatTiTiTimer);
-          chatTiTiTimer = null;
-        }
-        const empChatBtn = document.getElementById("empNavChatBtn");
-        const ownChatBtn = document.getElementById("ownerNavChatBtn");
-        if (empChatBtn) empChatBtn.classList.remove("chat-alert-blink");
-        if (ownChatBtn) ownChatBtn.classList.remove("chat-alert-blink");
+        chatAlertMaxTimer = setTimeout(() => {
+          stopChatAlert();
+        }, CHAT_ALERT_DURATION_MS);
       }
 
       function getCurrentActorIdentity() {
@@ -1829,12 +1914,10 @@
         };
       }
 
-      // Reglas exactas de sonido y alerta por destinatario
       function shouldPlayBeepForMessage(msg, empChannelId) {
         if (!msg || typeof msg !== "object") return false;
         if (!sess.loggedIn || !sess.role) return false;
 
-        // Nunca sonar en la instancia/pestaña que originó el evento
         if (msg.actorClientId && String(msg.actorClientId) === CLIENT_INSTANCE_ID) {
           return false;
         }
@@ -1844,7 +1927,6 @@
           ? String((db.employees && db.employees[sess.employeeId] && db.employees[sess.employeeId].name) || "").trim().toLowerCase()
           : String(sess.ownerName || "").trim().toLowerCase();
 
-        // Si soy empleada, solo me conciernen mensajes del canal de mi propio empId
         if (myRole === "emp" && empChannelId && String(empChannelId) !== String(sess.employeeId)) {
           return false;
         }
@@ -2015,14 +2097,15 @@
         return upperAlias;
       }
 
-      let activeHomeCode = "MARTIN";
-      let userProfiles = loadUserProfiles();
-      let db = loadHomeState("MARTIN");
-
       const loadedSess = loadSession() || {};
+      let activeHomeCode = normalizeCode(loadedSess.homeCode || "MARTIN");
+      let userProfiles = loadUserProfiles();
+      let db = loadHomeState(activeHomeCode);
+
       let sess = {
-        loggedIn: false,
-        role: null,
+        loggedIn: Boolean(loadedSess.loggedIn && (loadedSess.role === "owner" || loadedSess.role === "employee")),
+        role: loadedSess.role === "owner" || loadedSess.role === "employee" ? loadedSess.role : null,
+        homeCode: activeHomeCode,
         ownerName: loadedSess.ownerName || "Fran",
         employeeId: loadedSess.employeeId || "emp_wendy",
         selectedEmpId: loadedSess.selectedEmpId || null,
@@ -2032,6 +2115,8 @@
         taskFilterISO: loadedSess.taskFilterISO || todayISO(),
         shiftSelectedDateISO: loadedSess.shiftSelectedDateISO || todayISO()
       };
+
+      let selectedOwnerProfileId = null;
 
       if (!sess.shiftSelectedDateISO) {
         sess.shiftSelectedDateISO = todayISO();
@@ -2172,20 +2257,30 @@
       }
 
       function saveSession() {
+        sess.homeCode = normalizeCode(db.homeCode || activeHomeCode || sess.homeCode || "MARTIN");
         try {
           const str = JSON.stringify(sess);
-          sessionStorage.setItem(SESSION_KEY, str);
           localStorage.setItem(SESSION_KEY, str);
+          sessionStorage.setItem(SESSION_KEY, str);
         } catch (_) {}
       }
 
       function loadSession() {
         try {
-          const raw = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
-          return raw ? JSON.parse(raw) : null;
-        } catch (_) {
-          return null;
-        }
+          const fromLocal = localStorage.getItem(SESSION_KEY);
+          if (fromLocal) {
+            const parsed = JSON.parse(fromLocal);
+            if (parsed && typeof parsed === "object") return parsed;
+          }
+        } catch (_) {}
+        try {
+          const fromSession = sessionStorage.getItem(SESSION_KEY);
+          if (fromSession) {
+            const parsed = JSON.parse(fromSession);
+            if (parsed && typeof parsed === "object") return parsed;
+          }
+        } catch (_) {}
+        return null;
       }
 
       function clearSession() {
@@ -2194,8 +2289,8 @@
         sess.role = null;
         sess.ownerTopOverlay = null;
         try {
-          sessionStorage.removeItem(SESSION_KEY);
           localStorage.removeItem(SESSION_KEY);
+          sessionStorage.removeItem(SESSION_KEY);
         } catch (_) {}
       }
 
@@ -2268,6 +2363,23 @@
         if (!root || isApplyingRemote) return;
         root.child("shifts/" + cleanShift.id).set(JSON.parse(JSON.stringify(cleanShift))).catch((err) => {
           console.warn("Atomic shift write error:", err);
+        });
+        fbWriteMeta(now);
+      }
+
+      function fbRemoveShiftAtomic(shiftId) {
+        if (!shiftId) return;
+        const now = Date.now();
+        if (db.shifts && !Array.isArray(db.shifts)) {
+          delete db.shifts[shiftId];
+        }
+        db.updatedAt = now;
+        persistHomeLocalOnly(db);
+
+        const root = fbHomeRef();
+        if (!root || isApplyingRemote) return;
+        root.child("shifts/" + shiftId).remove().catch((err) => {
+          console.warn("Atomic shift remove error:", err);
         });
         fbWriteMeta(now);
       }
@@ -2514,7 +2626,7 @@
       function applyViewMode() {
         const isTablet = localStorage.getItem(VIEW_KEY) === "tablet";
         document.body.classList.toggle("tablet-mode", isTablet);
-        document.getElementById("loginViewModeBtn").textContent = isTablet ? "Modo Tablet" : "Modo Móvil";
+        document.getElementById("loginViewModeBtn").textContent = isTablet ? "Tablet" : "Móvil";
         document.querySelectorAll(".view-toggle-btn").forEach((b) => {
           b.textContent = isTablet ? "Tablet" : "Móvil";
         });
@@ -2616,16 +2728,36 @@
         const chipsWrap = document.getElementById("savedOwnerChips");
         const currentName = document.getElementById("ownerNameInput").value.trim();
         const ownersOnly = userProfiles.filter((u) => u.role === "owner");
+
+        if (selectedOwnerProfileId && !ownersOnly.some((u) => u.id === selectedOwnerProfileId)) {
+          selectedOwnerProfileId = null;
+        }
+
         chipsWrap.innerHTML = ownersOnly.map((u) => {
-          const isSel = currentName.toLowerCase() === u.name.toLowerCase();
+          const isSel = selectedOwnerProfileId === u.id || (!selectedOwnerProfileId && currentName && currentName.toLowerCase() === u.name.toLowerCase());
           const dispHome = u.homeCode && u.homeCode.includes("__") ? u.homeCode.split("__")[0] : (u.homeCode || "");
-          return `<button type="button" class="profile-chip ${isSel ? "selected" : ""}" data-prof="${escapeHtml(u.name)}" data-prof-home="${escapeHtml(dispHome)}">👤 ${escapeHtml(u.name)}</button>`;
+          return `<button type="button" class="profile-chip ${isSel ? "selected" : ""}" data-prof-id="${escapeHtml(u.id)}" data-prof="${escapeHtml(u.name)}" data-prof-home="${escapeHtml(dispHome)}">👤 ${escapeHtml(u.name)}</button>`;
         }).join("");
+
+        const actionBar = document.getElementById("selectedOwnerActionBar");
+        const selLabel = document.getElementById("selectedOwnerLabel");
+        const chosenProfile = ownersOnly.find((u) => u.id === selectedOwnerProfileId) || null;
+        if (actionBar && selLabel) {
+          if (chosenProfile) {
+            selLabel.textContent = chosenProfile.name;
+            actionBar.classList.remove("hidden");
+          } else {
+            selLabel.textContent = "";
+            actionBar.classList.add("hidden");
+          }
+        }
 
         chipsWrap.querySelectorAll("[data-prof]").forEach((btn) => {
           btn.onclick = () => {
+            const pId = btn.getAttribute("data-prof-id");
             const pName = btn.getAttribute("data-prof");
             const pHome = btn.getAttribute("data-prof-home");
+            selectedOwnerProfileId = pId || null;
             document.getElementById("ownerNameInput").value = pName;
             if (pHome) {
               document.getElementById("homeCodeInput").value = pHome;
@@ -2633,6 +2765,39 @@
             renderLogin();
           };
         });
+      }
+
+      function openDeleteOwnerProfileModal(profileId) {
+        const prof = userProfiles.find((u) => u && u.role === "owner" && u.id === profileId);
+        if (!prof) return;
+
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+        box.innerHTML = `
+          <h3 style="margin:0 0 8px;">Eliminar perfil</h3>
+          <p style="margin:0 0 14px; font-size:14.5px;">¿Seguro que quieres eliminar el perfil de propietario <strong>${escapeHtml(prof.name)}</strong>?</p>
+          <div class="row-wrap" style="justify-content:flex-end; gap:10px;">
+            <button type="button" class="btn-soft btn-sm" id="mDelProfCancel">Cancelar</button>
+            <button type="button" class="btn-red btn-sm" id="mDelProfConfirm">Sí, eliminar</button>
+          </div>
+        `;
+        bg.classList.remove("hidden");
+
+        document.getElementById("mDelProfCancel").onclick = () => bg.classList.add("hidden");
+        document.getElementById("mDelProfConfirm").onclick = () => {
+          bg.classList.add("hidden");
+          const deletedName = prof.name;
+          deleteOwnerProfileById(profileId);
+          if (selectedOwnerProfileId === profileId) {
+            selectedOwnerProfileId = null;
+          }
+          const nameInp = document.getElementById("ownerNameInput");
+          if (nameInp && nameInp.value.trim().toLowerCase() === deletedName.toLowerCase()) {
+            nameInp.value = "";
+          }
+          renderLogin();
+          toast(`Perfil de ${deletedName} eliminado`);
+        };
       }
 
       function renderApp() {
@@ -2942,6 +3107,7 @@
                 <div class="row-wrap">
                   ${s.status === "pending" ? `<button type="button" class="btn-green btn-sm" data-confirm-sh="${escapeHtml(s.id)}">Confirmar</button>` : ""}
                   <button type="button" class="btn-soft btn-sm" data-edit-sh="${escapeHtml(s.id)}">Ajustar</button>
+                  <button type="button" class="btn-red btn-sm" data-del-sh="${escapeHtml(s.id)}">Eliminar</button>
                 </div>
               </div>
             `;
@@ -2980,6 +3146,10 @@
           listEl.querySelectorAll("[data-edit-sh]").forEach((btn) => {
             btn.onclick = () => openAdjustShiftModal(btn.getAttribute("data-edit-sh"));
           });
+
+          listEl.querySelectorAll("[data-del-sh]").forEach((btn) => {
+            btn.onclick = () => openDeleteShiftModal(btn.getAttribute("data-del-sh"));
+          });
         }
 
         renderCalendarGridAndKpis(
@@ -2991,6 +3161,57 @@
           targetISO,
           null
         );
+      }
+
+      function openDeleteShiftModal(shiftId) {
+        const sh = db.shifts && db.shifts[shiftId];
+        if (!sh) return;
+
+        const emp = db.employees && db.employees[sh.employeeId];
+        const empName = emp ? emp.name : "Empleada";
+        const dStr = formatDMY(sh.dateISO || todayISO());
+        const rangeStr = `${formatHHMM(sh.startTs)} – ${sh.status === "active" ? "Ahora" : formatHHMM(sh.endTs)}`;
+        const durStr = formatHM(shiftMinutes(sh));
+
+        const shYM = String(sh.dateISO || "").slice(0, 7);
+        const isClosedMonth = Boolean(shYM && db.closures && db.closures[`${sh.employeeId}_${shYM}`]);
+
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+        box.innerHTML = `
+          <h3 style="margin:0 0 8px;">Eliminar turno</h3>
+          <p style="margin:0 0 8px; font-size:14.5px;">¿Seguro que quieres eliminar este turno de <strong>${escapeHtml(empName)}</strong>?</p>
+          <div class="muted" style="margin-bottom:10px;">
+            Fecha: <strong>${escapeHtml(dStr)}</strong> · Tramo: <strong>${escapeHtml(rangeStr)}</strong> · Duración: <strong>${escapeHtml(durStr)}</strong>
+          </div>
+          ${sh.status === "active" ? `<div class="badge b-pending" style="margin-bottom:10px;">Este turno figura actualmente en curso</div>` : ""}
+          ${isClosedMonth ? `<div class="muted" style="color:#b45309; font-weight:700; margin-bottom:12px;">Aviso: este turno pertenece a un mes ya cerrado.</div>` : ""}
+          <div class="row-wrap" style="justify-content:flex-end; gap:10px; margin-top:10px;">
+            <button type="button" class="btn-soft btn-sm" id="mDelShCancel">Cancelar</button>
+            <button type="button" class="btn-red btn-sm" id="mDelShConfirm">Sí, eliminar</button>
+          </div>
+        `;
+        bg.classList.remove("hidden");
+
+        document.getElementById("mDelShCancel").onclick = () => bg.classList.add("hidden");
+        document.getElementById("mDelShConfirm").onclick = () => {
+          bg.classList.add("hidden");
+          const delBy = sess.ownerName || "Propietario";
+          fbRemoveShiftAtomic(shiftId);
+
+          const msg = createChatMessageObject(sh.employeeId, {
+            sender: "owner",
+            name: delBy,
+            text: `Turno eliminado (${dStr}) · ${rangeStr} (${durStr}) por ${delBy}`,
+            alertTarget: "all_except_sender",
+            actorRole: "owner",
+            actorName: delBy
+          });
+          fbWriteChatMsgAtomic(sh.employeeId, msg);
+
+          refreshNow();
+          toast("Turno eliminado");
+        };
       }
 
       function openDatePicker(inputEl) {
@@ -3130,7 +3351,6 @@
         }
       }
 
-      // Modal de confirmación con validación estricta de contraseña de administrador antes de eliminar empleada
       function openDeleteEmployeeStrictModal(empId) {
         const emp = empId && db.employees && db.employees[empId];
         if (!emp) return;
@@ -3594,6 +3814,37 @@
           document.getElementById("chooseEmpBtn").classList.remove("active-emp");
         };
 
+        const ownerNameInp = document.getElementById("ownerNameInput");
+        if (ownerNameInp) {
+          ownerNameInp.oninput = () => {
+            const typed = ownerNameInp.value.trim().toLowerCase();
+            const match = userProfiles.find((u) => u && u.role === "owner" && String(u.name || "").trim().toLowerCase() === typed);
+            selectedOwnerProfileId = match ? match.id : null;
+            const actionBar = document.getElementById("selectedOwnerActionBar");
+            const selLabel = document.getElementById("selectedOwnerLabel");
+            if (actionBar && selLabel) {
+              if (match) {
+                selLabel.textContent = match.name;
+                actionBar.classList.remove("hidden");
+              } else {
+                selLabel.textContent = "";
+                actionBar.classList.add("hidden");
+              }
+            }
+          };
+        }
+
+        const delSelectedOwnerBtn = document.getElementById("deleteSelectedOwnerProfileBtn");
+        if (delSelectedOwnerBtn) {
+          delSelectedOwnerBtn.onclick = () => {
+            if (!selectedOwnerProfileId) {
+              toast("Selecciona primero un perfil");
+              return;
+            }
+            openDeleteOwnerProfileModal(selectedOwnerProfileId);
+          };
+        }
+
         document.getElementById("saveOwnerProfileBtn").onclick = () => {
           const rawHome = (document.getElementById("homeCodeInput").value || activeHomeCode).trim();
           const code = resolveTargetHomeId(rawHome, false);
@@ -3608,7 +3859,8 @@
             document.getElementById("ownerPassInput").focus();
             return;
           }
-          upsertUserProfile({ name, role: "owner", homeCode: code, rawPass: pass });
+          const savedEntry = upsertUserProfile({ name, role: "owner", homeCode: code, rawPass: pass });
+          selectedOwnerProfileId = savedEntry ? savedEntry.id : null;
           document.getElementById("ownerPassInput").value = "";
           renderLogin();
           toast(`Perfil de ${name} guardado`);
@@ -3668,6 +3920,7 @@
 
           sess.loggedIn = true;
           sess.role = "owner";
+          sess.homeCode = code;
           sess.ownerName = name;
           sess.selectedEmpId = Object.keys(db.employees || {})[0] || null;
           sess.ownerTopOverlay = null;
@@ -3713,6 +3966,7 @@
 
           sess.loggedIn = true;
           sess.role = "employee";
+          sess.homeCode = code;
           sess.employeeId = emp.id;
           sess.empTab = "fichar";
           if (passInput) passInput.value = "";
@@ -3733,7 +3987,6 @@
           };
         });
 
-        // ENTRADA: tono local breve + escritura atómica del shift activo + mensaje al chat para propietarios
         document.getElementById("btnPunchIn").onclick = () => {
           const empId = sess.employeeId;
           if (!empId || getActiveShift(empId)) return;
@@ -3772,7 +4025,6 @@
           toast(`Entrada fichada (${formatHHMM(now)})`);
         };
 
-        // SALIDA: confirmación + escritura atómica del shift cerrado (pending) + mensaje al chat para propietarios
         function openConfirmPunchOutModal() {
           const empId = sess.employeeId;
           const active = getActiveShift(empId);
@@ -3851,7 +4103,6 @@
           renderEmployeeScreen();
         };
 
-        // Chat empleada -> suena a propietarios, no a sí misma
         document.getElementById("empChatForm").onsubmit = (e) => {
           e.preventDefault();
           const inp = document.getElementById("empChatInput");
@@ -3912,7 +4163,6 @@
           };
         });
 
-        // Tareas: escritura atómica únicamente en tasks/{taskId}, sin tocar jamás shifts
         document.getElementById("taskEmpSelect").onchange = (e) => {
           sess.selectedEmpId = e.target.value || null;
           saveSession();
@@ -4213,7 +4463,6 @@
           };
         };
 
-        // Chat propietario -> suena a demás propietarios y empleada, NO a sí mismo
         document.getElementById("ownerChatForm").onsubmit = (e) => {
           e.preventDefault();
           const empId = sess.selectedEmpId;
@@ -4258,12 +4507,18 @@
       initFirebaseCompat();
       bindEvents();
       const urlHome = new URLSearchParams(window.location.search).get("hogar");
-      const startHome = resolveTargetHomeId(urlHome || db.homeCode || "MARTIN", false);
-      sess.loggedIn = false;
-      sess.role = null;
-      renderLogin();
+      const startHome = resolveTargetHomeId(urlHome || sess.homeCode || db.homeCode || "MARTIN", false);
+      activeHomeCode = startHome;
+      db = loadHomeState(startHome);
+      if (sess.loggedIn && sess.role) {
+        renderApp();
+      } else {
+        sess.loggedIn = false;
+        sess.role = null;
+        renderLogin();
+      }
       subscribeHome(startHome, () => {
-        if (!sess.loggedIn) {
+        if (!sess.loggedIn || !sess.role) {
           renderLogin();
         } else {
           renderApp();

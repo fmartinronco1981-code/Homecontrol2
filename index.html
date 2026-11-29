@@ -89,10 +89,10 @@ width: 100%;
 max-width: 1280px;
 margin: 0 auto;
 min-height: 100dvh;
-padding: 12px 14px 92px;
+padding: 14px 16px 92px;
 display: flex;
 flex-direction: column;
-gap: 12px;
+gap: 14px;
 }
 ​.card {
 background: var(--surface);
@@ -143,19 +143,19 @@ min-width: 0;
 ​.btn-blue {
 background: var(--blue);
 color: #fff;
-padding: 10px 16px;
+padding: 11px 16px;
 }
 .btn-blue:hover:not(:disabled) { background: var(--blue-dark); }
 ​.btn-green {
 background: var(--green);
 color: #fff;
-padding: 10px 16px;
+padding: 11px 16px;
 }
 .btn-green:hover:not(:disabled) { background: var(--green-dark); }
 ​.btn-amber {
 background: var(--amber);
 color: #fff;
-padding: 10px 16px;
+padding: 11px 16px;
 }
 ​.btn-red {
 background: var(--red-soft);
@@ -199,7 +199,7 @@ pointer-events: none;
 }
 ​.welcome-hero {
 text-align: center;
-padding: 26px 18px;
+padding: 32px 20px;
 background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
 color: #fff;
 border-radius: var(--radius);
@@ -207,29 +207,30 @@ box-shadow: var(--shadow);
 }
 ​.welcome-hero h1 {
 margin: 0;
-font-size: clamp(28px, 6vw, 44px);
+font-size: clamp(30px, 6vw, 48px);
 font-weight: 900;
 letter-spacing: -0.02em;
 line-height: 1.1;
 }
 ​.welcome-hero p {
-margin: 8px 0 0;
+margin: 10px auto 0;
+max-width: 620px;
 color: #e0f2fe;
-font-size: 14.5px;
+font-size: 15px;
 }
 ​.welcome-paths {
 display: grid;
 grid-template-columns: 1fr 1fr;
-gap: 12px;
+gap: 14px;
 }
-​@media (max-width: 600px) {
+​@media (max-width: 640px) {
 .welcome-paths {
 grid-template-columns: 1fr;
 }
 }
 ​.welcome-path-btn {
-min-height: 88px;
-padding: 16px;
+min-height: 104px;
+padding: 18px;
 border-radius: var(--radius);
 border: 2px solid var(--border);
 background: var(--surface);
@@ -238,7 +239,7 @@ text-align: left;
 display: flex;
 flex-direction: column;
 justify-content: center;
-gap: 4px;
+gap: 6px;
 }
 ​.welcome-path-btn.primary-path {
 background: var(--blue);
@@ -410,11 +411,8 @@ display: grid;
 grid-template-columns: 1fr;
 gap: 14px;
 }
-​body.tablet-mode .emp-fichaje-layout {
-grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-align-items: start;
-}
-​@media (min-width: 760px) {
+​body.tablet-mode .emp-fichaje-layout,
+@media (min-width: 760px) {
 .emp-fichaje-layout {
 grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
 align-items: start;
@@ -906,8 +904,10 @@ width: 100%;
 max-width: 440px;
 background: var(--surface);
 border-radius: var(--radius);
-padding: 16px;
+padding: 18px;
 box-shadow: var(--shadow);
+max-height: 92dvh;
+overflow-y: auto;
 }
 ​.toast {
 position: fixed;
@@ -936,8 +936,8 @@ align-items: start;
 ​.field-lbl {
 display: flex;
 flex-direction: column;
-gap: 4px;
-font-size: 12px;
+gap: 5px;
+font-size: 12.5px;
 font-weight: 700;
 color: var(--muted);
 }
@@ -953,11 +953,11 @@ color: var(--muted);
 </div>
 ​<div class="welcome-paths">
 <button type="button" class="welcome-path-btn primary-path" id="welcomeCreateAdminBtn">
-<strong style="font-size:16px;">Crear nuevo administrador</strong>
+<strong style="font-size:17px;">Crear nuevo administrador</strong>
 <span class="muted">Abre tu propio espacio con clave, hogares y QR</span>
 </button>
 <button type="button" class="welcome-path-btn" id="welcomeScanQrBtn">
-<strong style="font-size:16px;">Escanear QR</strong>
+<strong style="font-size:17px;">Escanear QR</strong>
 <span class="muted">Entra con el QR asignado a tu hogar y rol</span>
 </button>
 </div>
@@ -1052,8 +1052,7 @@ Contraseña
 </div>
 <button type="button" class="btn-amber btn-sm" id="redeemOwnerCodeBtn">Canjear código propietario y entrar</button>
 </div>
-​<!-- Sección inferior filtrada estrictamente al hogar activo -->
-<div style="border-top:1px solid var(--border); padding-top:10px; margin-top:4px;" class="stack" id="loginHomeOwnersSection">
+​<div style="border-top:1px solid var(--border); padding-top:10px; margin-top:4px;" class="stack" id="loginHomeOwnersSection">
 <div class="section-kicker" id="loginHomeOwnersTitle" style="margin:0;">PROPIETARIOS ASIGNADOS A ESTE HOGAR</div>
 <div id="loginHomeOwnersList" class="stack"></div>
 </div>
@@ -1396,8 +1395,7 @@ Dar de alta nuevo hogar en este administrador
 </div>
 </div>
 </div>
-​<!-- Sección inferior: Perfil y acceso a propietario filtrada estrictamente a este hogar -->
-<div class="card stack" id="adminBottomOwnersCard">
+​<div class="card stack" id="adminBottomOwnersCard">
 <div class="section-kicker" id="adminBottomOwnersTitle" style="margin:0;">PERFIL Y ACCESO A PROPIETARIO · ESTE HOGAR</div>
 <div class="muted">Muestra únicamente los propietarios asignados a este hogar (nunca los de otros hogares).</div>
 <div id="adminBottomOwnersList" class="stack"></div>
@@ -1576,8 +1574,7 @@ h = Math.imul(h, 16777619);
 }
 return "h_" + (h >>> 0).toString(16);
 }
-​// Gestión multi-administrador independiente (administradores ilimitados con clave propia)
-function loadAdminAccounts() {
+​function loadAdminAccounts() {
 try {
 const raw = localStorage.getItem(ADMIN_ACCOUNTS_KEY);
 if (raw) {
@@ -2030,8 +2027,7 @@ return upperAlias;
 ​let activeHomeCode = "MARTIN";
 let userProfiles = loadUserProfiles();
 let db = loadHomeState("MARTIN");
-​// Estado exclusivo de entrada por QR sin casillas ni cambio de rol
-let lockedQrAccess = null; // { homeCode, homeName, role: "owner" | "employee", code }
+​let lockedQrAccess = null;
 let showWelcomeFlag = (() => {
 try {
 return localStorage.getItem(ONBOARDED_KEY) !== "1";
@@ -2431,7 +2427,7 @@ renderQrExclusiveScreen();
 renderApp();
 } else if (adminAuthenticated && !document.getElementById("adminScreen").classList.contains("hidden")) {
 renderAdminScreen();
-} else if (!showWelcomeFlag) {
+} else if (!showWelcomeFlag && !lockedQrAccess) {
 renderLogin();
 }
 } finally {
@@ -2534,15 +2530,17 @@ showWelcomeFlag = false;
 try { localStorage.setItem(ONBOARDED_KEY, "1"); } catch (_) {}
 }
 ​function renderWelcomeScreen() {
+lockedQrAccess = null;
+adminAuthenticated = false;
 hideAllScreens();
 document.getElementById("welcomeScreen").classList.remove("hidden");
 }
-​// Vista exclusiva para QR de propietario o empleada (sin casillas ni opción de otro rol)
-function renderQrExclusiveScreen() {
+​function renderQrExclusiveScreen() {
 if (!lockedQrAccess) {
 renderLogin();
 return;
 }
+adminAuthenticated = false;
 hideAllScreens();
 document.getElementById("qrExclusiveScreen").classList.remove("hidden");
 ​const isOwner = lockedQrAccess.role === "owner";
@@ -2585,8 +2583,7 @@ if (titleId) {
 const tEl = document.getElementById(titleId);
 if (tEl) tEl.textContent = PERFIL Y ACCESO A PROPIETARIO · ${homeLabel.toUpperCase()};
 }
-​// Filtrado estricto: solo propietarios asignados al hogar activo actual
-const currentHomeCode = normalizeCode(db.homeCode || activeHomeCode);
+​const currentHomeCode = normalizeCode(db.homeCode || activeHomeCode);
 const homeOwners = Object.values(db.owners || {}).filter((o) => {
 if (!o || typeof o !== "object") return false;
 if (o.homeCode && normalizeCode(o.homeCode) !== currentHomeCode) return false;
@@ -2620,6 +2617,8 @@ deleteOwnerById(oid);
 });
 }
 ​function renderLogin() {
+lockedQrAccess = null;
+adminAuthenticated = false;
 hideAllScreens();
 document.getElementById("loginScreen").classList.remove("hidden");
 ​const homeLabel = getDisplayHomeName(db);
@@ -3359,7 +3358,6 @@ toast(${name} añadida a empleadas registradas);
 };
 }
 ​function bindEvents() {
-// Portada Bienvenido a Home Control
 document.getElementById("welcomeCreateAdminBtn").onclick = () => {
 markWelcomeSeen();
 openCreateAdminAccountModal();
@@ -3376,8 +3374,7 @@ renderLogin();
 ​document.getElementById("loginWelcomeBtn").onclick = () => {
 renderWelcomeScreen();
 };
-​// Acceso exclusivo por QR (sin casillas ni cambio de rol)
-document.getElementById("qrExBackBtn").onclick = () => {
+​document.getElementById("qrExBackBtn").onclick = () => {
 lockedQrAccess = null;
 renderLogin();
 };
@@ -3398,6 +3395,7 @@ if (!matchedOwn || String(matchedOwn.pass || "") !== passVal) {
 toast("Nombre o contraseña de propietario incorrectos para este hogar");
 return;
 }
+lockedQrAccess = null;
 sess.loggedIn = true;
 sess.role = "owner";
 sess.lockedByQr = true;
@@ -3419,6 +3417,7 @@ if (!matchedEmp || !expectedPass || passVal !== expectedPass) {
 toast("Nombre o contraseña de empleada incorrectos para este hogar");
 return;
 }
+lockedQrAccess = null;
 sess.loggedIn = true;
 sess.role = "employee";
 sess.lockedByQr = true;
@@ -4286,11 +4285,6 @@ if (!stateObj.employees || typeof stateObj.employees !== "object") stateObj.empl
 if (!stateObj.adminId) stateObj.adminId = activeAdminAccountId;
 return stateObj;
 }
-​function getStoredAdminPassHash() {
-const acc = getActiveAdminAccount();
-if (acc && acc.passHash) return acc.passHash;
-return hashPass("admin1234");
-}
 ​function setStoredAdminPassHash(rawPass) {
 const acc = getActiveAdminAccount();
 if (!acc) return;
@@ -4917,8 +4911,7 @@ document.getElementById("empCodeInput").value = "";
 document.getElementById("empCodePassInput").value = "";
 }
 };
-​// Lectura QR: soporta BarcodeDetector nativo y fallback jsQR en cámara e imagen
-let qrCamStream = null;
+​let qrCamStream = null;
 let qrScanTimer = null;
 let qrTorchOn = false;
 const qrScanCanvas = document.createElement("canvas");
@@ -4973,80 +4966,85 @@ parsedHome = (url.searchParams.get("hogar") || "").trim();
 } catch (_) {
 const qIdx = clean.indexOf("?");
 if (qIdx >= 0) {
-const sp = new URLSearchParams(clean.slice(qIdx));
+const sp = new URLSearchParams(clean.slice(qIdx + 1));
 parsedCode = (sp.get("codigo") || "").trim().toUpperCase();
 parsedRole = (sp.get("rol") || "").trim().toLowerCase();
 parsedHome = (sp.get("hogar") || "").trim();
+} else {
+const match = clean.match(/\b((?:OWN|STF|RST)-[A-Z0-9]+)\b/i);
+if (match) parsedCode = match[1].toUpperCase();
 }
 }
-​if (!parsedCode) {
-const codeMatch = clean.toUpperCase().match(/\b(?:OWN|STF|RST)-[A-Z0-9]{4,10}\b/);
-if (codeMatch) parsedCode = codeMatch[0];
-}
-​if (!parsedRole && parsedCode) {
-if (parsedCode.startsWith("OWN-")) parsedRole = "owner";
-else if (parsedCode.startsWith("STF-")) parsedRole = "employee";
+​const effectiveCode = parsedCode || clean.toUpperCase();
+if (!effectiveCode) {
+toast("No se detectó un código QR válido");
+return;
 }
 ​stopQrScannerCamera();
 document.getElementById("qrScannerModal").classList.add("hidden");
-markWelcomeSeen();
-​const targetHome = parsedHome ? normalizeCode(parsedHome) : (db.homeCode || activeHomeCode || "MARTIN");
-activeHomeCode = targetHome;
-db = ensureAdminEngineFields(loadHomeState(targetHome));
-if (parsedHome && !parsedHome.includes("__")) {
-db.homeAlias = parsedHome.trim();
+​const finishApply = () => {
+ensureAdminEngineFields(db);
+​let resolvedRole = parsedRole === "employee" ? "employee" : (parsedRole === "owner" ? "owner" : "");
+if (!resolvedRole) {
+if (effectiveCode.startsWith("STF-")) {
+resolvedRole = "employee";
+} else if (effectiveCode.startsWith("OWN-")) {
+resolvedRole = "owner";
+} else {
+const rstMatch = Object.values(db.resets || {}).find((r) => r && r.code === effectiveCode);
+if (rstMatch && rstMatch.role) {
+resolvedRole = rstMatch.role === "employee" ? "employee" : "owner";
+} else {
+const invMatch = Object.values(db.invites || {}).find((i) => i && i.code === effectiveCode);
+if (invMatch && invMatch.role) {
+resolvedRole = invMatch.role === "employee" ? "employee" : "owner";
 }
-​subscribeHome(targetHome, () => {
-if (parsedRole === "owner" || parsedRole === "employee") {
+}
+}
+}
+​if (resolvedRole === "employee") {
 lockedQrAccess = {
 homeCode: db.homeCode,
 homeName: getDisplayHomeName(db),
-role: parsedRole,
-code: parsedCode
+role: "employee",
+code: effectiveCode
 };
+const empCodeInp = document.getElementById("empCodeInput");
+if (empCodeInp) empCodeInp.value = effectiveCode;
 renderQrExclusiveScreen();
-toast(QR leído: acceso ${parsedRole === "owner" ? "Propietario" : "Empleada"} en ${getDisplayHomeName(db)});
-return;
-}
-​if (parsedCode) {
-if (parsedCode.startsWith("OWN-")) {
-document.getElementById("chooseOwnerBtn").click();
-document.getElementById("ownerCodeInput").value = parsedCode;
-} else if (parsedCode.startsWith("STF-")) {
-document.getElementById("chooseEmpBtn").click();
-document.getElementById("empCodeInput").value = parsedCode;
-} else if (parsedCode.startsWith("RST-")) {
-const rstObj = Object.values(db.resets || {}).find((r) => r && r.code === parsedCode);
-if (rstObj && rstObj.role === "employee") {
-document.getElementById("chooseEmpBtn").click();
-document.getElementById("empCodeInput").value = parsedCode;
+toast(QR de empleada aplicado (${effectiveCode}));
+} else if (resolvedRole === "owner") {
+lockedQrAccess = {
+homeCode: db.homeCode,
+homeName: getDisplayHomeName(db),
+role: "owner",
+code: effectiveCode
+};
+const ownCodeInp = document.getElementById("ownerCodeInput");
+if (ownCodeInp) ownCodeInp.value = effectiveCode;
+renderQrExclusiveScreen();
+toast(QR de propietario aplicado (${effectiveCode}));
 } else {
-document.getElementById("chooseOwnerBtn").click();
-document.getElementById("ownerCodeInput").value = parsedCode;
-}
-}
-toast(Código QR detectado: ${parsedCode});
-} else {
-document.getElementById("homeCodeInput").value = getDisplayHomeName(db);
+lockedQrAccess = null;
 renderLogin();
-toast("QR leído");
+toast(Código QR ${effectiveCode} detectado);
 }
-});
+};
+​if (parsedHome) {
+const targetHomeId = resolveTargetHomeId(parsedHome, false);
+activeHomeCode = targetHomeId;
+db = loadHomeState(targetHomeId);
+db.homeCode = targetHomeId;
+if (!db.homeAlias) db.homeAlias = parsedHome.toUpperCase();
+subscribeHome(targetHomeId, finishApply);
+} else {
+finishApply();
+}
 }
 ​function stopQrScannerCamera() {
 if (qrScanTimer) {
 clearInterval(qrScanTimer);
 qrScanTimer = null;
-}
-if (qrCamStream) {
-try {
-qrCamStream.getTracks().forEach((t) => t.stop());
-} catch (_) {}
-qrCamStream = null;
-}
-const videoEl = document.getElementById("qrScannerVideo");
-if (videoEl) {
-videoEl.srcObject = null;
 }
 qrTorchOn = false;
 const torchBtn = document.getElementById("qrScannerTorchBtn");
@@ -5054,61 +5052,67 @@ if (torchBtn) {
 torchBtn.disabled = true;
 torchBtn.textContent = "Linterna";
 }
+if (qrCamStream) {
+try {
+qrCamStream.getTracks().forEach((t) => t.stop());
+} catch (_) {}
+qrCamStream = null;
+}
+const video = document.getElementById("qrScannerVideo");
+if (video) {
+video.srcObject = null;
+}
 }
 ​async function startQrScannerCamera() {
 stopQrScannerCamera();
 const statusEl = document.getElementById("qrScannerDetectorStatus");
-const videoEl = document.getElementById("qrScannerVideo");
+const video = document.getElementById("qrScannerVideo");
 const torchBtn = document.getElementById("qrScannerTorchBtn");
 ​const hasJsQr = typeof window.jsQR === "function";
-if (!qrDetector && !hasJsQr) {
-if (statusEl) {
-statusEl.textContent = "Lector automático no disponible: usa 'Leer QR desde imagen' o pega el código.";
-}
-return;
-}
+const hasNative = Boolean(qrDetector);
 ​if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
 if (statusEl) {
-statusEl.textContent = "Cámara no disponible en este contexto. Usa 'Leer QR desde imagen' o escribe el código.";
+statusEl.textContent = "Cámara no disponible aquí. Sube una imagen QR o pega el código abajo.";
 }
 return;
 }
+​if (statusEl) {
+statusEl.textContent = hasNative || hasJsQr
+? "Solicitando cámara trasera para leer QR..."
+: "Cámara activa · Si no lee automáticamente, sube imagen o pega código.";
+}
 ​try {
-if (statusEl) statusEl.textContent = "Abriendo cámara trasera...";
 qrCamStream = await navigator.mediaDevices.getUserMedia({
 video: { facingMode: { ideal: "environment" } },
 audio: false
 });
-if (videoEl) {
-videoEl.srcObject = qrCamStream;
-await videoEl.play().catch(() => {});
+if (video) {
+video.srcObject = qrCamStream;
+await video.play().catch(() => {});
 }
-​const track = qrCamStream.getVideoTracks && qrCamStream.getVideoTracks()[0];
-if (track && typeof track.getCapabilities === "function") {
-const caps = track.getCapabilities();
-if (caps && caps.torch && torchBtn) {
+​const track = qrCamStream.getVideoTracks()[0];
+const caps = track && typeof track.getCapabilities === "function" ? track.getCapabilities() : null;
+if (torchBtn && caps && caps.torch) {
 torchBtn.disabled = false;
-}
+torchBtn.textContent = "Linterna";
 }
 ​if (statusEl) {
-statusEl.textContent = "Apunta la cámara al código QR...";
+statusEl.textContent = hasNative || hasJsQr
+? "Apunta con la cámara al código QR..."
+: "Cámara lista · Sube imagen QR o pega el código abajo.";
 }
-​let busy = false;
+​if (hasNative || hasJsQr) {
 qrScanTimer = setInterval(async () => {
-if (busy || !videoEl || videoEl.readyState < 2) return;
-busy = true;
-try {
-const rawVal = await decodeQrFromImageSource(videoEl);
-if (rawVal) {
-applyScannedQrPayload(rawVal);
+if (!video || video.readyState < 2) return;
+const raw = await decodeQrFromImageSource(video);
+if (raw) {
+applyScannedQrPayload(raw);
 }
-} finally {
-busy = false;
+}, 350);
 }
-}, 260);
 } catch (_) {
 if (statusEl) {
-statusEl.textContent = "No se pudo abrir la cámara. Usa 'Leer QR desde imagen' o pega el código.";
+statusEl.textContent = "Permiso de cámara denegado o no disponible. Sube imagen QR o pega el código.";
 }
 }
 }
@@ -5125,12 +5129,13 @@ startQrScannerCamera();
 };
 ​document.getElementById("qrScannerTorchBtn").onclick = async () => {
 if (!qrCamStream) return;
-const track = qrCamStream.getVideoTracks && qrCamStream.getVideoTracks()[0];
+const track = qrCamStream.getVideoTracks()[0];
 if (!track || typeof track.applyConstraints !== "function") return;
 try {
 qrTorchOn = !qrTorchOn;
 await track.applyConstraints({ advanced: [{ torch: qrTorchOn }] });
-document.getElementById("qrScannerTorchBtn").textContent = qrTorchOn ? "Linterna ON" : "Linterna";
+const btn = document.getElementById("qrScannerTorchBtn");
+if (btn) btn.textContent = qrTorchOn ? "Apagar linterna" : "Linterna";
 } catch (_) {
 toast("Linterna no soportada en este dispositivo");
 }
@@ -5138,77 +5143,80 @@ toast("Linterna no soportada en este dispositivo");
 ​document.getElementById("qrScannerImageInput").onchange = (e) => {
 const file = e.target.files && e.target.files[0];
 if (!file) return;
+const reader = new FileReader();
+reader.onload = () => {
 const img = new Image();
-const objUrl = URL.createObjectURL(file);
 img.onload = async () => {
-const rawVal = await decodeQrFromImageSource(img);
-URL.revokeObjectURL(objUrl);
-if (rawVal) {
-applyScannedQrPayload(rawVal);
+const raw = await decodeQrFromImageSource(img);
+if (raw) {
+applyScannedQrPayload(raw);
 } else {
-toast("No se detectó un QR válido en esa imagen");
+toast("No se encontró un QR legible en esa imagen; pega el código manualmente");
 }
 };
-img.onerror = () => {
-URL.revokeObjectURL(objUrl);
-toast("No se pudo cargar la imagen");
+img.src = String(reader.result || "");
 };
-img.src = objUrl;
+reader.readAsDataURL(file);
 e.target.value = "";
 };
 ​document.getElementById("qrScannerManualApplyBtn").onclick = () => {
 const val = (document.getElementById("qrScannerManualInput").value || "").trim();
 if (!val) {
-toast("Escribe o pega un código o enlace");
+toast("Pega o escribe un código o enlace");
 return;
 }
 applyScannedQrPayload(val);
 };
-​function checkUrlQueryInvites() {
+​function checkUrlInviteParams() {
 try {
-const params = new URLSearchParams(window.location.search || "");
-const qHome = (params.get("hogar") || "").trim();
-const qRole = (params.get("rol") || "").trim().toLowerCase();
-const qCode = (params.get("codigo") || "").trim().toUpperCase();
-​if (qHome || qRole || qCode) {
+const sp = new URLSearchParams(window.location.search || "");
+const qCode = (sp.get("codigo") || "").trim().toUpperCase();
+const qRole = (sp.get("rol") || "").trim().toLowerCase();
+const qHome = (sp.get("hogar") || "").trim();
+if (qCode || qRole || qHome) {
 markWelcomeSeen();
-const targetH = qHome ? normalizeCode(qHome) : (db.homeCode || "MARTIN");
-activeHomeCode = targetH;
-db = ensureAdminEngineFields(loadHomeState(targetH));
-if (qHome && !qHome.includes("__")) {
-db.homeAlias = qHome.trim();
-}
-​if (qRole === "owner" || qRole === "employee") {
-lockedQrAccess = {
-homeCode: db.homeCode,
-homeName: getDisplayHomeName(db),
-role: qRole,
-code: qCode
-};
-} else if (qCode) {
-if (qCode.startsWith("OWN-")) {
-document.getElementById("ownerCodeInput").value = qCode;
-} else if (qCode.startsWith("STF-")) {
-document.getElementById("empCodeInput").value = qCode;
-}
-}
+const rawPayload = window.location.href;
+applyScannedQrPayload(rawPayload);
+return true;
 }
 } catch (_) {}
+return false;
 }
-​initFirebaseCompat();
+​function init() {
+initFirebaseCompat();
 unlockAudioOnFirstGesture();
-applyViewMode();
-checkUrlQueryInvites();
 bindEvents();
-​if (sess.loggedIn && sess.role) {
+applyViewMode();
+​if (checkUrlInviteParams()) {
+return;
+}
+​const savedSess = loadSession();
+if (savedSess && savedSess.loggedIn && savedSess.role) {
 markWelcomeSeen();
-activeHomeCode = normalizeCode(db.homeCode || activeHomeCode);
-subscribeHome(activeHomeCode, () => renderApp());
-} else if (lockedQrAccess) {
-subscribeHome(lockedQrAccess.homeCode, () => renderQrExclusiveScreen());
+const targetHome = normalizeCode(savedSess.homeCode || activeHomeCode || "MARTIN");
+activeHomeCode = targetHome;
+db = loadHomeState(targetHome);
+sess = {
+...sess,
+...savedSess,
+loggedIn: true
+};
+subscribeHome(targetHome, () => {
+renderApp();
+});
 } else {
-activeHomeCode = normalizeCode(db.homeCode || activeHomeCode);
-subscribeHome(activeHomeCode, () => renderApp());
+const initialHome = normalizeCode(activeHomeCode || "MARTIN");
+activeHomeCode = initialHome;
+db = loadHomeState(initialHome);
+subscribeHome(initialHome, () => {
+renderApp();
+});
+}
+}
+​if (document.readyState === "loading") {
+document.addEventListener("DOMContentLoaded", init);
+} else {
+init();
 }
 })();
 </script>

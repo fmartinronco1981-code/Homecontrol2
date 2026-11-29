@@ -1343,12 +1343,12 @@
         measurementId: "G-1CKQ3HCX9W"
       };
 
-      const STATE_KEY_PREFIX = "hc_home_v7_";
-      const SESSION_KEY = "hc_sess_v7";
-      const ADMIN_SESSION_KEY = "hc_admin_sess_v7";
-      const DEVICE_BIND_KEY = "hc_device_bind_v7";
+      const STATE_KEY_PREFIX = "hc_home_v8_";
+      const SESSION_KEY = "hc_sess_v8";
+      const ADMIN_SESSION_KEY = "hc_admin_sess_v8";
+      const DEVICE_BIND_KEY = "hc_device_bind_v8";
       const VIEW_KEY = "hc_view_mode_v2";
-      const ADMINS_KEY = "hc_admins_v7";
+      const ADMINS_KEY = "hc_admins_v8";
 
       function pad2(n) {
         return String(Math.floor(Math.abs(Number(n) || 0))).padStart(2, "0");
@@ -1473,7 +1473,7 @@
       }
 
       function getDeviceFingerprint() {
-        const k = "hc_dev_id_v7";
+        const k = "hc_dev_id_v8";
         try {
           let id = localStorage.getItem(k);
           if (!id) {
@@ -1559,7 +1559,7 @@
       function createEmptyHome(homeId, homeName, adminUsername) {
         return {
           homeId,
-          homeName: String(homeName || "Mi Hogar").trim() || "Mi Hogar",
+          homeName: String(homeName || "Hogar").trim() || "Hogar",
           adminUsername: String(adminUsername || "").trim().toLowerCase(),
           qrInvites: {},
           owners: {},
@@ -1679,9 +1679,11 @@
           });
         }
 
+        const cleanName = String(raw.homeName || "").trim();
+
         return {
           homeId: id,
-          homeName: String(raw.homeName || "Hogar").trim() || "Hogar",
+          homeName: cleanName || "Hogar",
           adminUsername: String(raw.adminUsername || "").trim().toLowerCase(),
           qrInvites: invitesObj,
           owners: ownersObj,
@@ -2097,6 +2099,18 @@
         applyViewMode();
       }
 
+      function renderActiveScreenNow() {
+        if (currentScreen === "qr_role" && deviceBinding) {
+          renderQrScreen();
+        } else if (currentScreen === "login") {
+          renderLoginScreen();
+        } else if (currentScreen === "admin" && activeAdminUser) {
+          renderAdminScreen();
+        } else if (currentScreen === "app" && sess.loggedIn) {
+          renderApp();
+        }
+      }
+
       function subscribeHome(homeId, onReady) {
         const cleanId = sanitizeHomeId(homeId);
         if (!cleanId) {
@@ -2106,7 +2120,7 @@
         const localData = loadHomeLocal(cleanId);
         if (localData) {
           db = localData;
-        } else {
+        } else if (db.homeId !== cleanId) {
           db = createEmptyHome(cleanId, "Hogar", "");
         }
 
@@ -2117,7 +2131,21 @@
         }
 
         if (fbRef && fbSubscribedId === cleanId) {
-          if (typeof onReady === "function") onReady(db);
+          rtdb.ref("hc_homes/" + cleanId).get().then((snap) => {
+            if (snap && snap.exists() && snap.val() && typeof snap.val() === "object") {
+              isApplyingRemote = true;
+              try {
+                db = normalizeHome(snap.val(), cleanId);
+                saveHomeLocal(db);
+                renderActiveScreenNow();
+              } finally {
+                isApplyingRemote = false;
+              }
+            }
+            if (typeof onReady === "function") onReady(db);
+          }).catch(() => {
+            if (typeof onReady === "function") onReady(db);
+          });
           return;
         }
 
@@ -2149,15 +2177,7 @@
               registerMsgBaseline(db.chats);
             }
 
-            if (currentScreen === "qr_role" && deviceBinding) {
-              renderQrScreen();
-            } else if (currentScreen === "login") {
-              renderLoginScreen();
-            } else if (currentScreen === "admin" && activeAdminUser) {
-              renderAdminScreen();
-            } else if (currentScreen === "app" && sess.loggedIn) {
-              renderApp();
-            }
+            renderActiveScreenNow();
           } finally {
             isApplyingRemote = false;
           }
@@ -2193,7 +2213,7 @@
       }
 
       const GRACE_MINUTES = 70;
-      const DISMISSED_KEY = "hc_dismissed_ot_v7";
+      const DISMISSED_KEY = "hc_dismissed_ot_v8";
       let dismissedOt = {};
       try { dismissedOt = JSON.parse(localStorage.getItem(DISMISSED_KEY) || "{}") || {}; } catch (_) {}
       function saveDismissedOt() {
@@ -2219,7 +2239,7 @@
         const isEmp = deviceBinding.role === "employee";
         const roleLabel = isEmp ? "EMPLEADA" : "PROPIETARIO";
         const homeReady = db.homeId === deviceBinding.homeId;
-        const homeTitle = homeReady ? db.homeName : "Hogar";
+        const homeTitle = homeReady && db.homeName ? db.homeName : "Hogar";
 
         document.getElementById("qrTopHomeName").textContent = homeTitle;
         document.getElementById("qrTopRoleBadge").textContent = roleLabel;
@@ -2243,7 +2263,7 @@
           document.getElementById("qrActSubtitle").textContent =
             "Crea tu nombre de usuario y contraseña. Este QR quedará vinculado y bloqueado para nuevos registros.";
           document.getElementById("qrActInfoBox").textContent =
-            `Hogar: ${homeTitle} · Rol asignado: ${roleLabel}`;
+            `Hogar vinculado: ${homeTitle} · Rol: ${roleLabel}`;
 
           const userInp = document.getElementById("qrActUserInput");
           if (!userInp.value && (invite.suggestedUser || deviceBinding.suggestedUser)) {
@@ -2261,14 +2281,14 @@
           document.getElementById("qrRoleSubtitle").textContent =
             "Por seguridad, cada QR de invitación solo permite crear un usuario una vez. Si ya tienes cuenta en este hogar, entra con tu usuario y contraseña.";
           document.getElementById("qrSyncStatusBox").textContent =
-            `Hogar: ${homeTitle} · Invitación consumida por: ${invite.usedByName || "otro dispositivo"}`;
+            `Hogar vinculado: ${homeTitle} · Invitación consumida por: ${invite.usedByName || "otro dispositivo"}`;
         } else {
-          // Caso 3: Dispositivo ya activado con su usuario -> pantalla de acceso normal con usuario y contraseña
+          // Caso 3: Dispositivo ya activado con su usuario o acceso directo al rol del hogar
           actCard.classList.add("hidden");
           loginCard.classList.remove("hidden");
           document.getElementById("qrRoleKicker").textContent = `DISPOSITIVO VINCULADO · ${roleLabel}`;
           document.getElementById("qrRoleTitle").textContent = isEmp ? "Entrar como Empleada" : "Entrar como Propietario";
-          document.getElementById("qrRoleSubtitle").textContent = `Hogar: ${homeTitle} · Rol fijado a ${roleLabel}`;
+          document.getElementById("qrRoleSubtitle").textContent = `Hogar vinculado: ${homeTitle} · Rol: ${roleLabel}`;
           document.getElementById("qrSyncStatusBox").textContent = `Hogar vinculado: ${homeTitle} · Rol: ${roleLabel}`;
         }
 
@@ -2279,9 +2299,15 @@
         if (!list.length) {
           sel.innerHTML = `<option value="">Sin usuarios dados de alta en este hogar todavía</option>`;
         } else {
-          const targetId = (invite && invite.usedByUserId && bucket[invite.usedByUserId])
-            ? invite.usedByUserId
-            : (deviceBinding.boundUserId && bucket[deviceBinding.boundUserId] ? deviceBinding.boundUserId : list[0].id);
+          let targetId = list[0].id;
+          if (invite && invite.usedByUserId && bucket[invite.usedByUserId]) {
+            targetId = invite.usedByUserId;
+          } else if (deviceBinding.boundUserId && bucket[deviceBinding.boundUserId]) {
+            targetId = deviceBinding.boundUserId;
+          } else if (deviceBinding.suggestedUser) {
+            const matchedByName = list.find((u) => u.name.toLowerCase() === deviceBinding.suggestedUser.toLowerCase());
+            if (matchedByName) targetId = matchedByName.id;
+          }
 
           sel.innerHTML = list.map((u) =>
             `<option value="${escapeHtml(u.id)}" ${u.id === targetId ? "selected" : ""}>${escapeHtml(u.name)}</option>`
@@ -2451,7 +2477,6 @@
         document.getElementById("ownerTopName").textContent = sess.ownerName || "Propietario";
         document.getElementById("ownerTopHome").textContent = db.homeName;
 
-        // Mostrar acceso a Administrador solo si el usuario tiene sesión de admin activa
         const adminBtn = document.getElementById("ownerTopAdminBtn");
         if (adminBtn) {
           adminBtn.classList.toggle("hidden", !(activeAdminUser && db.adminUsername === activeAdminUser.username));
@@ -2896,7 +2921,6 @@
         const roleSel = document.getElementById("adminQrRoleSelect");
         document.getElementById("adminQrEmpParams").classList.toggle("hidden", roleSel.value !== "employee");
 
-        // Mostrar QR seleccionado si existe y no ha sido consumido
         const qrBoxWrap = document.getElementById("adminQrDisplayBox");
         const activeInv = (adminSelectedInviteToken && db.qrInvites) ? db.qrInvites[adminSelectedInviteToken] : null;
         if (activeInv && !activeInv.used) {
@@ -2911,7 +2935,6 @@
           qrBoxWrap.classList.add("hidden");
         }
 
-        // Lista de invitaciones QR
         const invListEl = document.getElementById("adminQrInvitesList");
         const invitesArr = mapValuesSorted(db.qrInvites, (a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
         invListEl.innerHTML = invitesArr.length
@@ -2954,7 +2977,6 @@
           };
         });
 
-        // Listado de propietarios del hogar
         const ownListEl = document.getElementById("adminOwnersList");
         const ownersArr = Object.values(db.owners || {});
         ownListEl.innerHTML = ownersArr.length
@@ -2981,7 +3003,6 @@
           };
         });
 
-        // Listado de empleadas del hogar
         const empListEl = document.getElementById("adminEmpsList");
         const empsArr = Object.values(db.employees || {});
         empListEl.innerHTML = empsArr.length
@@ -3073,7 +3094,6 @@
               adminsStore.accounts[userRaw] = acc;
               pushAdminAccountToFirebase(acc);
 
-              // Crear hogar y dar de alta automáticamente el perfil de propietario del administrador
               const newHome = createEmptyHome(newHomeId, homeRaw, userRaw);
               const ownId = "own_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5);
               newHome.owners[ownId] = {
@@ -3284,12 +3304,16 @@
         document.getElementById("qrScannerModal").classList.add("hidden");
         clearSession();
 
+        const keepSameBoundUser = (deviceBinding && deviceBinding.homeId === parsedHome && deviceBinding.token === parsedToken)
+          ? deviceBinding.boundUserId
+          : "";
+
         deviceBinding = {
           homeId: parsedHome,
           role,
           token: parsedToken,
           suggestedUser: parsedUser,
-          boundUserId: ""
+          boundUserId: keepSameBoundUser
         };
         saveDeviceBinding(deviceBinding);
 
@@ -3302,7 +3326,7 @@
         renderQrScreen();
         subscribeHome(parsedHome, () => {
           renderQrScreen();
-          toast(`Dispositivo vinculado a ${db.homeName} (${role === "employee" ? "Empleada" : "Propietario"})`);
+          toast(`Hogar vinculado: ${db.homeName}`);
         });
       }
 
@@ -3418,7 +3442,6 @@
           renderApp();
         };
 
-        /* Eventos pantalla QR (Activación 1 uso + Acceso) */
         document.getElementById("qrChangeQrBtn").onclick = () => {
           document.getElementById("qrScannerModal").classList.remove("hidden");
           startQrCamera();
@@ -3443,7 +3466,6 @@
 
           const tok = deviceBinding.token;
 
-          // Verificación remota en tiempo real para bloquear doble uso del QR
           if (rtdb) {
             try {
               const snap = await rtdb.ref(`hc_homes/${deviceBinding.homeId}/qrInvites/${tok}`).get();
@@ -3503,7 +3525,6 @@
             patchHomeNode(`owners/${createdUserId}`, db.owners[createdUserId]);
           }
 
-          // Marcar el QR como consumido y bloqueado para nuevos registros
           inv.used = true;
           inv.usedByUserId = createdUserId;
           inv.usedByName = userName;
@@ -3513,14 +3534,12 @@
           db.qrInvites[tok] = inv;
           patchHomeNode(`qrInvites/${tok}`, inv);
 
-          // Vincular este dispositivo definitivamente al usuario creado
           deviceBinding.boundUserId = createdUserId;
           saveDeviceBinding(deviceBinding);
 
           document.getElementById("qrActPassInput").value = "";
           document.getElementById("qrActPassConfirmInput").value = "";
 
-          // Iniciar sesión directa en su rol correspondiente
           sess.loggedIn = true;
           sess.homeId = db.homeId;
           if (inv.role === "employee") {

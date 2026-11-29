@@ -1343,12 +1343,12 @@
         measurementId: "G-1CKQ3HCX9W"
       };
 
-      const STATE_KEY_PREFIX = "hc_home_v8_";
-      const SESSION_KEY = "hc_sess_v8";
-      const ADMIN_SESSION_KEY = "hc_admin_sess_v8";
-      const DEVICE_BIND_KEY = "hc_device_bind_v8";
+      const STATE_KEY_PREFIX = "hc_home_v9_";
+      const SESSION_KEY = "hc_sess_v9";
+      const ADMIN_SESSION_KEY = "hc_admin_sess_v9";
+      const DEVICE_BIND_KEY = "hc_device_bind_v9";
       const VIEW_KEY = "hc_view_mode_v2";
-      const ADMINS_KEY = "hc_admins_v8";
+      const ADMINS_KEY = "hc_admins_v9";
 
       function pad2(n) {
         return String(Math.floor(Math.abs(Number(n) || 0))).padStart(2, "0");
@@ -1473,7 +1473,7 @@
       }
 
       function getDeviceFingerprint() {
-        const k = "hc_dev_id_v8";
+        const k = "hc_dev_id_v9";
         try {
           let id = localStorage.getItem(k);
           if (!id) {
@@ -2111,6 +2111,33 @@
         }
       }
 
+      async function fetchHomeSnapshotOnce(homeId) {
+        const cleanId = sanitizeHomeId(homeId);
+        if (!cleanId) return null;
+        if (rtdb) {
+          try {
+            const snap = await rtdb.ref("hc_homes/" + cleanId).get();
+            if (snap && snap.exists() && snap.val() && typeof snap.val() === "object") {
+              isApplyingRemote = true;
+              try {
+                db = normalizeHome(snap.val(), cleanId);
+                saveHomeLocal(db);
+                renderActiveScreenNow();
+              } finally {
+                isApplyingRemote = false;
+              }
+              return db;
+            }
+          } catch (_) {}
+        }
+        const local = loadHomeLocal(cleanId);
+        if (local) {
+          db = local;
+          renderActiveScreenNow();
+        }
+        return db;
+      }
+
       function subscribeHome(homeId, onReady) {
         const cleanId = sanitizeHomeId(homeId);
         if (!cleanId) {
@@ -2131,19 +2158,7 @@
         }
 
         if (fbRef && fbSubscribedId === cleanId) {
-          rtdb.ref("hc_homes/" + cleanId).get().then((snap) => {
-            if (snap && snap.exists() && snap.val() && typeof snap.val() === "object") {
-              isApplyingRemote = true;
-              try {
-                db = normalizeHome(snap.val(), cleanId);
-                saveHomeLocal(db);
-                renderActiveScreenNow();
-              } finally {
-                isApplyingRemote = false;
-              }
-            }
-            if (typeof onReady === "function") onReady(db);
-          }).catch(() => {
+          fetchHomeSnapshotOnce(cleanId).finally(() => {
             if (typeof onReady === "function") onReady(db);
           });
           return;
@@ -2213,7 +2228,7 @@
       }
 
       const GRACE_MINUTES = 70;
-      const DISMISSED_KEY = "hc_dismissed_ot_v8";
+      const DISMISSED_KEY = "hc_dismissed_ot_v9";
       let dismissedOt = {};
       try { dismissedOt = JSON.parse(localStorage.getItem(DISMISSED_KEY) || "{}") || {}; } catch (_) {}
       function saveDismissedOt() {
@@ -2251,8 +2266,13 @@
         const actCard = document.getElementById("qrActivateCard");
         const loginCard = document.getElementById("qrLoginCard");
 
-        // Caso 1: Invitación válida y aún NO consumida -> primera vez que se escanea este QR
-        if (invite && !invite.used) {
+        const hasInviteAndUnused = Boolean(invite && !invite.used);
+        const hasTokenNotYetUsedByOther = Boolean(
+          deviceBinding.token &&
+          (!invite || (!invite.used && (!invite.usedByDeviceId || invite.usedByDeviceId === THIS_DEVICE_ID)))
+        );
+
+        if (hasInviteAndUnused || (hasTokenNotYetUsedByOther && !deviceBinding.boundUserId)) {
           actCard.classList.remove("hidden");
           loginCard.classList.add("hidden");
 
@@ -2266,13 +2286,12 @@
             `Hogar vinculado: ${homeTitle} · Rol: ${roleLabel}`;
 
           const userInp = document.getElementById("qrActUserInput");
-          if (!userInp.value && (invite.suggestedUser || deviceBinding.suggestedUser)) {
-            userInp.value = invite.suggestedUser || deviceBinding.suggestedUser;
+          if (!userInp.value && ((invite && invite.suggestedUser) || deviceBinding.suggestedUser)) {
+            userInp.value = (invite && invite.suggestedUser) || deviceBinding.suggestedUser;
           }
           return;
         }
 
-        // Caso 2: Invitación ya consumida por OTRO dispositivo y este dispositivo no tiene usuario vinculado
         if (invite && invite.used && invite.usedByDeviceId && invite.usedByDeviceId !== THIS_DEVICE_ID && !deviceBinding.boundUserId) {
           actCard.classList.add("hidden");
           loginCard.classList.remove("hidden");
@@ -2283,7 +2302,6 @@
           document.getElementById("qrSyncStatusBox").textContent =
             `Hogar vinculado: ${homeTitle} · Invitación consumida por: ${invite.usedByName || "otro dispositivo"}`;
         } else {
-          // Caso 3: Dispositivo ya activado con su usuario o acceso directo al rol del hogar
           actCard.classList.add("hidden");
           loginCard.classList.remove("hidden");
           document.getElementById("qrRoleKicker").textContent = `DISPOSITIVO VINCULADO · ${roleLabel}`;
@@ -2867,13 +2885,14 @@
         try {
           const u = new URL(window.location.href);
           u.search = "";
+          u.hash = "";
           u.searchParams.set("hogar", homeId);
           u.searchParams.set("rol", role === "employee" ? "employee" : "owner");
           if (token) u.searchParams.set("t", token);
           if (suggestedUser) u.searchParams.set("u", suggestedUser);
           return u.toString();
         } catch (_) {
-          const base = (window.location.href || "").split("?")[0] || "index.html";
+          const base = (window.location.href || "").split("?")[0].split("#")[0] || "index.html";
           return `${base}?hogar=${encodeURIComponent(homeId)}&rol=${encodeURIComponent(role)}&t=${encodeURIComponent(token || "")}&u=${encodeURIComponent(suggestedUser || "")}`;
         }
       }
@@ -3263,7 +3282,7 @@
         }
       }
 
-      function applyScannedQrString(rawText) {
+      async function applyScannedQrString(rawText) {
         const clean = String(rawText || "").trim();
         if (!clean) { toast("QR vacío"); return; }
 
@@ -3274,18 +3293,18 @@
 
         try {
           const u = new URL(clean);
-          parsedHome = sanitizeHomeId(u.searchParams.get("hogar") || "");
-          parsedRole = (u.searchParams.get("rol") || "").trim().toLowerCase();
-          parsedToken = (u.searchParams.get("t") || "").trim();
-          parsedUser = (u.searchParams.get("u") || "").trim();
+          parsedHome = sanitizeHomeId(u.searchParams.get("hogar") || u.searchParams.get("homeId") || "");
+          parsedRole = (u.searchParams.get("rol") || u.searchParams.get("role") || "").trim().toLowerCase();
+          parsedToken = (u.searchParams.get("t") || u.searchParams.get("token") || "").trim();
+          parsedUser = (u.searchParams.get("u") || u.searchParams.get("user") || "").trim();
         } catch (_) {
-          const mHome = clean.match(/[?&]hogar=([A-Za-z0-9_-]+)/i) || clean.match(/hogar[:=|]\s*([A-Za-z0-9_-]+)/i);
+          const mHome = clean.match(/[?&](?:hogar|homeId)=([A-Za-z0-9_-]+)/i) || clean.match(/(?:hogar|homeId)[:=|]\s*([A-Za-z0-9_-]+)/i);
           if (mHome) parsedHome = sanitizeHomeId(mHome[1]);
-          const mRole = clean.match(/[?&]rol=(owner|employee|propietario|empleado|empleada)/i) || clean.match(/rol[:=|]\s*(owner|employee|propietario|empleado|empleada)/i);
+          const mRole = clean.match(/[?&](?:rol|role)=(owner|employee|propietario|empleado|empleada)/i) || clean.match(/(?:rol|role)[:=|]\s*(owner|employee|propietario|empleado|empleada)/i);
           if (mRole) parsedRole = mRole[1].toLowerCase();
-          const mTok = clean.match(/[?&]t=([A-Za-z0-9_-]+)/i);
+          const mTok = clean.match(/[?&](?:t|token)=([A-Za-z0-9_-]+)/i);
           if (mTok) parsedToken = mTok[1];
-          const mUsr = clean.match(/[?&]u=([^&#]+)/i);
+          const mUsr = clean.match(/[?&](?:u|user)=([^&#]+)/i);
           if (mUsr) {
             try { parsedUser = decodeURIComponent(mUsr[1]); } catch (_) { parsedUser = mUsr[1]; }
           }
@@ -3324,6 +3343,8 @@
 
         showScreen("qr_role");
         renderQrScreen();
+
+        await fetchHomeSnapshotOnce(parsedHome);
         subscribeHome(parsedHome, () => {
           renderQrScreen();
           toast(`Hogar vinculado: ${db.homeName}`);
@@ -3455,7 +3476,7 @@
         };
 
         document.getElementById("qrActivateBtn").onclick = async () => {
-          if (!deviceBinding || !deviceBinding.token) return;
+          if (!deviceBinding || !deviceBinding.homeId) return;
           const userName = (document.getElementById("qrActUserInput").value || "").trim();
           const pass1 = (document.getElementById("qrActPassInput").value || "").trim();
           const pass2 = (document.getElementById("qrActPassConfirmInput").value || "").trim();
@@ -3464,24 +3485,9 @@
           if (pass1.length < 4) { toast("La contraseña debe tener al menos 4 caracteres"); return; }
           if (pass1 !== pass2) { toast("Las contraseñas no coinciden"); return; }
 
-          const tok = deviceBinding.token;
+          await fetchHomeSnapshotOnce(deviceBinding.homeId);
 
-          if (rtdb) {
-            try {
-              const snap = await rtdb.ref(`hc_homes/${deviceBinding.homeId}/qrInvites/${tok}`).get();
-              if (!snap || !snap.exists()) {
-                toast("Esta invitación QR no existe o fue revocada");
-                return;
-              }
-              const remoteInv = snap.val();
-              if (remoteInv && remoteInv.used) {
-                toast("Este QR ya fue utilizado anteriormente");
-                renderQrScreen();
-                return;
-              }
-            } catch (_) {}
-          }
-
+          const tok = deviceBinding.token || ("qr_auto_" + Date.now().toString(36));
           const inv = (db.qrInvites && db.qrInvites[tok]) || {
             token: tok,
             role: deviceBinding.role,
@@ -3490,7 +3496,7 @@
             dailyHours: 4
           };
 
-          if (inv.used) {
+          if (inv.used && inv.usedByDeviceId && inv.usedByDeviceId !== THIS_DEVICE_ID) {
             toast("Este QR ya fue utilizado anteriormente");
             renderQrScreen();
             return;
@@ -3534,6 +3540,7 @@
           db.qrInvites[tok] = inv;
           patchHomeNode(`qrInvites/${tok}`, inv);
 
+          deviceBinding.token = tok;
           deviceBinding.boundUserId = createdUserId;
           saveDeviceBinding(deviceBinding);
 
@@ -3562,8 +3569,9 @@
           toast(`Cuenta de ${userName} activada`);
         };
 
-        document.getElementById("qrDirectEnterBtn").onclick = () => {
+        document.getElementById("qrDirectEnterBtn").onclick = async () => {
           if (!deviceBinding) return;
+          await fetchHomeSnapshotOnce(deviceBinding.homeId);
           const userId = document.getElementById("qrUserSelect").value;
           const pass = (document.getElementById("qrDirectPassInput").value || "").trim();
           if (!userId) { toast("No hay usuarios disponibles en este hogar"); return; }
@@ -4008,14 +4016,14 @@
                 const det = new window.BarcodeDetector({ formats: ["qr_code"] });
                 const hits = await det.detect(bmp);
                 if (hits && hits.length > 0 && hits[0].rawValue) {
-                  applyScannedQrString(hits[0].rawValue);
+                  await applyScannedQrString(hits[0].rawValue);
                   e.target.value = "";
                   return;
                 }
               } catch (_) {}
             }
             const decoded = decodeQrFromSource(bmp);
-            if (decoded) applyScannedQrString(decoded);
+            if (decoded) await applyScannedQrString(decoded);
             else toast("No se detectó ningún QR en la imagen");
           } catch (_) {
             toast("No se pudo leer la imagen");
@@ -4024,11 +4032,11 @@
           }
         };
 
-        document.getElementById("qrScannerManualApplyBtn").onclick = () => {
+        document.getElementById("qrScannerManualApplyBtn").onclick = async () => {
           const inp = document.getElementById("qrScannerManualInput");
           const val = inp.value.trim();
           if (!val) return;
-          applyScannedQrString(val);
+          await applyScannedQrString(val);
           inp.value = "";
         };
 
@@ -4048,10 +4056,10 @@
       bindEvents();
 
       const params = new URLSearchParams(window.location.search);
-      const qHome = sanitizeHomeId(params.get("hogar") || "");
-      const qRoleRaw = (params.get("rol") || "").trim().toLowerCase();
-      const qToken = (params.get("t") || "").trim();
-      const qUser = (params.get("u") || "").trim();
+      const qHome = sanitizeHomeId(params.get("hogar") || params.get("homeId") || "");
+      const qRoleRaw = (params.get("rol") || params.get("role") || "").trim().toLowerCase();
+      const qToken = (params.get("t") || params.get("token") || "").trim();
+      const qUser = (params.get("u") || params.get("user") || "").trim();
 
       if (qHome) {
         const role = (qRoleRaw === "employee" || qRoleRaw === "empleado" || qRoleRaw === "empleada") ? "employee" : "owner";
@@ -4069,6 +4077,7 @@
         clearSession();
         showScreen("qr_role");
         renderQrScreen();
+        fetchHomeSnapshotOnce(qHome).finally(() => renderQrScreen());
         subscribeHome(qHome, () => renderQrScreen());
       } else if (activeAdminUser && activeAdminUser.homeIds && activeAdminUser.homeIds.length && !sess.loggedIn && !deviceBinding) {
         subscribeHome(activeAdminUser.homeIds[0], () => renderAdminScreen());

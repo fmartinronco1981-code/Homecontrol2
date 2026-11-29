@@ -199,7 +199,6 @@
       border-radius: 10px;
     }
 
-    /* Selector de fecha para tareas especiales */
     .date-picker-box {
       display: flex;
       align-items: center;
@@ -225,7 +224,6 @@
       pointer-events: none;
     }
 
-    /* Login / Acceso */
     .login-header {
       display: flex;
       align-items: center;
@@ -331,7 +329,6 @@
       padding-top: 8px;
     }
 
-    /* Top bar en sesión */
     .session-bar {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -391,7 +388,6 @@
       color: var(--red);
     }
 
-    /* Vista empleada: Fichar / Tareas */
     .emp-fichaje-layout {
       display: grid;
       grid-template-columns: 1fr;
@@ -410,7 +406,6 @@
       }
     }
 
-    /* Vista propietario: Turnos y Mes/Pago */
     .owner-shifts-layout,
     .owner-pay-layout {
       display: grid;
@@ -439,7 +434,6 @@
       }
     }
 
-    /* Compactación vertical en tablet / apaisado */
     body.tablet-mode .app-shell {
       padding-top: 8px;
       padding-bottom: 68px;
@@ -634,7 +628,6 @@
       color: #fff;
     }
 
-    /* Calendario */
     .cal-legend {
       display: flex;
       flex-wrap: wrap;
@@ -749,7 +742,6 @@
       white-space: nowrap;
     }
 
-    /* Tareas y Turnos */
     .task-row {
       display: flex;
       align-items: center;
@@ -821,7 +813,6 @@
     .b-pending { background: var(--amber-soft); color: #92400e; }
     .b-active { background: var(--blue-soft); color: #075985; }
 
-    /* Chat */
     .chat-wrap {
       display: flex;
       flex-direction: column;
@@ -884,7 +875,6 @@
       border-top: 1px solid var(--border);
     }
 
-    /* Bottom nav fija */
     .bottom-dock {
       position: fixed;
       left: 50%;
@@ -917,7 +907,6 @@
       color: #fff;
     }
 
-    /* Parpadeo naranja repetitivo en pestaña Chat mientras suena ti-ti */
     @keyframes chatOrangePulse {
       0%, 100% {
         background-color: #f97316;
@@ -936,7 +925,6 @@
       border: 1px solid #c2410c;
     }
 
-    /* Modal y Toast */
     .modal-bg {
       position: fixed;
       inset: 0;
@@ -996,7 +984,6 @@
 <body>
   <div id="toast" class="toast hidden"></div>
 
-  <!-- PANTALLA DE ACCESO -->
   <div id="loginScreen" class="app-shell">
     <div class="card">
       <div class="login-header">
@@ -1008,6 +995,7 @@
           </div>
         </div>
         <div class="row-wrap" style="gap:6px;">
+          <button type="button" class="top-pill" id="loginScanQrBtn" style="background:var(--blue-soft); border-color:#7dd3fc; color:var(--blue-dark);">Escanear QR</button>
           <button type="button" class="top-pill" id="loginAdminBtn" style="background:var(--amber-soft); border-color:#fcd34d; color:#92400e;">Administrador</button>
           <button type="button" class="top-pill" id="loginViewModeBtn">Modo Móvil</button>
         </div>
@@ -1032,7 +1020,6 @@
       </button>
     </div>
 
-    <!-- Panel Acceso / Crear Perfil Propietario -->
     <div id="ownerLoginPanel" class="card stack hidden">
       <div style="display:flex; justify-content:space-between; align-items:center;">
         <span class="section-kicker" style="margin:0;">Perfil y acceso propietario</span>
@@ -1059,7 +1046,6 @@
       </div>
     </div>
 
-    <!-- Panel Acceso Empleada -->
     <div id="empLoginPanel" class="card stack hidden">
       <div style="display:flex; justify-content:space-between; align-items:center;">
         <span class="section-kicker" style="margin:0;">Acceso empleada</span>
@@ -1083,7 +1069,6 @@
     <div class="login-footer">HomeControl · Conectado a Firebase Realtime Database</div>
   </div>
 
-  <!-- VISTA EMPLEADA -->
   <div id="empScreen" class="app-shell hidden">
     <div class="session-bar">
       <div class="session-identity">
@@ -1098,7 +1083,6 @@
 
     <div id="empTopAlertBanner" class="over1h-banner hidden"></div>
 
-    <!-- Pestaña 1: Fichar / Tareas (Izquierda fichaje, Derecha tareas) -->
     <div id="empViewFichar" class="emp-fichaje-layout">
       <div class="card">
         <div class="chrono-top">
@@ -1122,7 +1106,6 @@
       </div>
     </div>
 
-    <!-- Pestaña 2: Calendario Empleada -->
     <div id="empViewCal" class="card cal-card hidden">
       <div class="cal-legend">
         <span><span class="badge b-active">En curso</span></span>
@@ -1144,7 +1127,6 @@
       <div class="cal-days" id="empCalGrid"></div>
     </div>
 
-    <!-- Pestaña 3: Chat Empleada -->
     <div id="empViewChat" class="card hidden">
       <div class="card-title">
         <span id="empChatHeader">Chat</span>
@@ -1166,7 +1148,6 @@
     </div>
   </div>
 
-  <!-- VISTA PROPIETARIO -->
   <div id="ownerScreen" class="app-shell hidden">
     <div class="session-bar">
       <div class="session-identity">
@@ -1194,7 +1175,6 @@
       </div>
     </div>
 
-    <!-- Vistas superiores (mutuamente excluyentes con las inferiores) -->
     <div id="ownerTopEmployeesView" class="grid-2 hidden">
       <div class="card stack">
         <div class="section-kicker" style="margin:0;">Empleadas registradas</div>
@@ -1277,8 +1257,6 @@
       </div>
     </div>
 
-    <!-- Vistas inferiores (Turnos, Tareas, Chat) -->
-    <!-- Turnos: Izquierda turnos de hoy, Derecha calendario -->
     <div id="ownerBotShiftsView" class="owner-shifts-layout">
       <div class="card">
         <div class="card-title">
@@ -1361,7 +1339,6 @@
     </div>
   </div>
 
-    <!-- CONSOLA DE ADMINISTRADOR -->
   <div id="adminScreen" class="app-shell hidden">
     <div class="session-bar">
       <div class="session-identity">
@@ -1436,6 +1413,34 @@
     </div>
   </div>
 
+  <div id="qrScannerModal" class="modal-bg hidden" role="dialog" aria-modal="true" aria-label="Escanear código QR">
+    <div class="modal-box stack" style="max-width:480px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <h3 style="margin:0;">Escanear código QR</h3>
+        <button type="button" class="btn-soft btn-sm" id="closeQrScannerModalBtn">Cerrar</button>
+      </div>
+      <div id="qrScannerDetectorStatus" class="muted">Comprobando cámara y lector...</div>
+      <div style="position:relative; width:100%; aspect-ratio:4/3; background:#0f172a; border-radius:12px; overflow:hidden; display:flex; align-items:center; justify-content:center;">
+        <video id="qrScannerVideo" playsinline autoplay muted style="width:100%; height:100%; object-fit:cover; display:block;"></video>
+        <div style="position:absolute; width:56%; aspect-ratio:1/1; border:2px solid #38bdf8; border-radius:14px; box-shadow:0 0 0 999px rgba(15,23,42,0.38); pointer-events:none;"></div>
+      </div>
+      <div class="row-wrap" style="justify-content:space-between; gap:8px;">
+        <button type="button" class="btn-soft btn-sm" id="qrScannerTorchBtn" disabled>Linterna</button>
+        <button type="button" class="btn-soft btn-sm" id="qrScannerRetryBtn">Reintentar cámara</button>
+      </div>
+      <label class="field-lbl">
+        Leer QR desde imagen o captura
+        <input type="file" id="qrScannerImageInput" accept="image/*" />
+      </label>
+      <div class="field-lbl">
+        Pegar o escribir código / enlace manualmente
+        <div class="row-wrap" style="gap:6px;">
+          <input type="text" id="qrScannerManualInput" placeholder="Ej: OWN-1234, STF-1234, RST-1234 o enlace" style="flex:1;" />
+          <button type="button" class="btn-blue btn-sm" id="qrScannerManualApplyBtn">Aplicar</button>
+        </div>
+      </div>
+    </div>
+  </div>
   <div id="modalBg" class="modal-bg hidden">
     <div class="modal-box" id="modalBox"></div>
   </div>
@@ -1556,7 +1561,6 @@
         return STATE_KEY_PREFIX + normalizeCode(code);
       }
 
-      // Conversión automática de arrays antiguos o diccionarios a mapa normalizado por ID
       function toIdMap(val, idPrefix = "item") {
         const out = {};
         if (!val) return out;
@@ -1669,12 +1673,10 @@
         return entered === fallbackMaster || hashPass(entered) === hashPass(fallbackMaster);
       }
 
-      // Identificador único de pestaña/dispositivo para evitar eco sonoro en el emisor
       const CLIENT_INSTANCE_ID = "cli_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
       const seenAlertMessageIds = new Set();
       let hasInitializedAlertBaseline = false;
 
-      // --- Desbloqueo automático de AudioContext + Patrón repetitivo "ti-ti, ti-ti, ti-ti, ti-ti" ---
       let audioCtxRef = null;
       let chatAlertActive = false;
       let chatTiTiTimer = null;
@@ -1750,7 +1752,6 @@
         playToneSequence([783.99, 523.25], 95, "triangle", 0.16);
       }
 
-      // Patrón repetitivo "ti-ti, ti-ti, ti-ti, ti-ti"
       function playTiTiQuadPattern() {
         const ctx = getAudioContext();
         if (!ctx) return;
@@ -1854,12 +1855,10 @@
         };
       }
 
-      // Reglas exactas de sonido y alerta por destinatario
       function shouldPlayBeepForMessage(msg, empChannelId) {
         if (!msg || typeof msg !== "object") return false;
         if (!sess.loggedIn || !sess.role) return false;
 
-        // Nunca sonar en la instancia/pestaña que originó el evento
         if (msg.actorClientId && String(msg.actorClientId) === CLIENT_INSTANCE_ID) {
           return false;
         }
@@ -1869,7 +1868,6 @@
           ? String((db.employees && db.employees[sess.employeeId] && db.employees[sess.employeeId].name) || "").trim().toLowerCase()
           : String(sess.ownerName || "").trim().toLowerCase();
 
-        // Si soy empleada, solo me conciernen mensajes del canal de mi propio empId
         if (myRole === "emp" && empChannelId && String(empChannelId) !== String(sess.employeeId)) {
           return false;
         }
@@ -1972,7 +1970,6 @@
         return msg;
       }
 
-      // --- Aislamiento multi-casa con ID único aleatorio en Firebase + Alias visible ---
       let homeAliasMap = {};
       try {
         homeAliasMap = JSON.parse(localStorage.getItem(HOME_ALIAS_MAP_KEY) || "{}") || {};
@@ -2237,7 +2234,6 @@
         renderApp();
       }
 
-      // --- Escrituras atómicas en Firebase Realtime Database ---
       const FIREBASE_CONFIG = {
         apiKey: "AIzaSyDYZFEZOYVwZmRnP9GYlYHz-vuEceD3O84",
         authDomain: "homecontrol-casa.firebaseapp.com",
@@ -3123,7 +3119,6 @@
         }
       }
 
-      // Modal de confirmación simple para dar de baja una empleada conservando su histórico
       function openDeleteEmployeeStrictModal(empId) {
         const emp = empId && db.employees && db.employees[empId];
         if (!emp) return;
@@ -3198,7 +3193,6 @@
               });
             }
 
-            // También limpiamos en Firebase todos los nodos coincidenes con remove() y actualizamos updatedAt
             db.updatedAt = now;
             persistHomeLocalOnly(db);
 
@@ -3767,7 +3761,6 @@
           };
         });
 
-        // ENTRADA: tono local breve + escritura atómica del shift activo + mensaje al chat para propietarios
         document.getElementById("btnPunchIn").onclick = () => {
           const empId = sess.employeeId;
           if (!empId || getActiveShift(empId)) return;
@@ -3806,7 +3799,6 @@
           toast(`Entrada fichada (${formatHHMM(now)})`);
         };
 
-        // SALIDA: confirmación + escritura atómica del shift cerrado (pending) + mensaje al chat para propietarios
         function openConfirmPunchOutModal() {
           const empId = sess.employeeId;
           const active = getActiveShift(empId);
@@ -3885,7 +3877,6 @@
           renderEmployeeScreen();
         };
 
-        // Chat empleada -> suena a propietarios, no a sí misma
         document.getElementById("empChatForm").onsubmit = (e) => {
           e.preventDefault();
           const inp = document.getElementById("empChatInput");
@@ -3946,7 +3937,6 @@
           };
         });
 
-        // Tareas: escritura atómica únicamente en tasks/{taskId}, sin tocar jamás shifts
         document.getElementById("taskEmpSelect").onchange = (e) => {
           sess.selectedEmpId = e.target.value || null;
           saveSession();
@@ -4247,7 +4237,6 @@
           };
         };
 
-        // Chat propietario -> suena a demás propietarios y empleada, NO a sí mismo
         document.getElementById("ownerChatForm").onsubmit = (e) => {
           e.preventDefault();
           const empId = sess.selectedEmpId;
@@ -4288,14 +4277,10 @@
         });
       }
 
-
-      // --- Motor de Administrador, Códigos de 1 Solo Uso y Reactivación (Opción A) ---
       const ADMIN_PASS_KEY = "hc_admin_pass_hash_v1";
       let adminAuthenticated = false;
-      let adminActiveTab = "owner"; // "owner" | "employee"
+      let adminActiveTab = "owner";
 
-      // --- Generador local de código QR en Canvas (sin dependencias externas) ---
-      // Codifica la URL/texto de invitación de forma compacta y dibujable en matriz con zona silenciosa
       function buildInviteUrl(code, role) {
         const cleanHome = String((db && db.homeCode) || activeHomeCode || "MARTIN");
         const cleanRole = role === "employee" ? "employee" : "owner";
@@ -4324,122 +4309,172 @@
         const ctx = canvasEl.getContext("2d");
         if (!ctx) return;
 
-        // Generador determinista de matriz QR estilo Version 4 (33x33) con patrones de alineación/finder y bits del payload
-        const size = 33;
-        const matrix = Array.from({ length: size }, () => Array(size).fill(null));
-        const reserved = Array.from({ length: size }, () => Array(size).fill(false));
+        const EXP = new Uint8Array(512);
+        const LOG = new Uint8Array(256);
+        let gx = 1;
+        for (let i = 0; i < 255; i++) {
+          EXP[i] = gx;
+          LOG[gx] = i;
+          gx <<= 1;
+          if (gx & 0x100) gx ^= 0x11d;
+        }
+        for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
 
-        function placeFinder(r0, c0) {
-          for (let r = -1; r <= 7; r++) {
-            for (let c = -1; c <= 7; c++) {
-              const rr = r0 + r;
-              const cc = c0 + c;
-              if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
-              const inBox = r >= 0 && r <= 6 && c >= 0 && c <= 6;
-              const border = r === 0 || r === 6 || c === 0 || c === 6;
-              const center = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-              matrix[rr][cc] = inBox && (border || center) ? 1 : 0;
-              reserved[rr][cc] = true;
-            }
+        function gfMul(a, b) {
+          return (a === 0 || b === 0) ? 0 : EXP[LOG[a] + LOG[b]];
+        }
+        function polyMul(p, q) {
+          const res = new Uint8Array(p.length + q.length - 1);
+          for (let i = 0; i < p.length; i++) {
+            for (let j = 0; j < q.length; j++) res[i + j] ^= gfMul(p[i], q[j]);
           }
+          return res;
+        }
+        function rsComputeEC(data, ecLen) {
+          let gen = new Uint8Array([1]);
+          for (let i = 0; i < ecLen; i++) gen = polyMul(gen, new Uint8Array([1, EXP[i]]));
+          const ecc = new Uint8Array(ecLen);
+          for (let i = 0; i < data.length; i++) {
+            const factor = data[i] ^ ecc[0];
+            for (let j = 0; j < ecLen - 1; j++) ecc[j] = ecc[j + 1];
+            ecc[ecLen - 1] = 0;
+            for (let j = 0; j < ecLen; j++) ecc[j] ^= gfMul(gen[j + 1], factor);
+          }
+          return ecc;
         }
 
-        function placeAlign(r0, c0) {
-          for (let r = -2; r <= 2; r++) {
-            for (let c = -2; c <= 2; c++) {
-              const rr = r0 + r;
-              const cc = c0 + c;
-              if (rr < 0 || rr >= size || cc < 0 || cc >= size || reserved[rr][cc]) continue;
-              const ring = Math.abs(r) === 2 || Math.abs(c) === 2;
-              const dot = r === 0 && c === 0;
-              matrix[rr][cc] = (ring || dot) ? 1 : 0;
-              reserved[rr][cc] = true;
-            }
-          }
-        }
-
-        placeFinder(0, 0);
-        placeFinder(0, size - 7);
-        placeFinder(size - 7, 0);
-        placeAlign(size - 9, size - 9);
-
-        for (let i = 8; i < size - 8; i++) {
-          if (!reserved[6][i]) {
-            matrix[6][i] = i % 2 === 0 ? 1 : 0;
-            reserved[6][i] = true;
-          }
-          if (!reserved[i][6]) {
-            matrix[i][6] = i % 2 === 0 ? 1 : 0;
-            reserved[i][6] = true;
-          }
-        }
-
-        // Reservar áreas de formato
-        for (let i = 0; i < 9; i++) {
-          if (i < size) {
-            reserved[8][i] = true;
-            reserved[i][8] = true;
-          }
-          if (size - 1 - i >= 0) {
-            reserved[8][size - 1 - i] = true;
-            reserved[size - 1 - i][8] = true;
-          }
-        }
-        matrix[size - 8][8] = 1;
-        reserved[size - 8][8] = true;
-
-        // Expandir payload con hash CRC/FNV para alta densidad y distribución uniforme
-        const bytes = [];
-        const s = String(textPayload || "");
-        let h1 = 2166136261;
-        let h2 = 0x9e3779b9;
-        for (let i = 0; i < s.length; i++) {
-          const ch = s.charCodeAt(i);
-          bytes.push(ch & 0xff);
-          h1 = Math.imul(h1 ^ ch, 16777619) >>> 0;
-          h2 = Math.imul(h2 ^ (ch + i), 2246822519) >>> 0;
-        }
-        for (let i = 0; i < 64; i++) {
-          const mix = ((h1 >>> (i % 24)) ^ (h2 >>> ((i * 3) % 24)) ^ (i * 29)) & 0xff;
-          bytes.push(mix);
-        }
+        const SIZE = 29;
+        const TOTAL_DATA_CW = 44;
+        const BLOCKS = [{ dataLen: 22, ecLen: 13 }, { dataLen: 22, ecLen: 13 }];
+        const bytes = new TextEncoder().encode(String(textPayload || "HOMECONTROL"));
+        const safeBytes = bytes.length <= TOTAL_DATA_CW - 2 ? bytes : bytes.slice(0, TOTAL_DATA_CW - 2);
 
         const bits = [];
-        for (let i = 0; i < bytes.length; i++) {
-          for (let b = 7; b >= 0; b--) {
-            bits.push((bytes[i] >> b) & 1);
-          }
+        const pushBits = (val, len) => {
+          for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1);
+        };
+        pushBits(0b0100, 4);
+        pushBits(safeBytes.length, 8);
+        for (const b of safeBytes) pushBits(b, 8);
+        const capBits = TOTAL_DATA_CW * 8;
+        const termLen = Math.min(4, capBits - bits.length);
+        for (let i = 0; i < termLen; i++) bits.push(0);
+        while (bits.length % 8 !== 0) bits.push(0);
+
+        const cw = [];
+        for (let i = 0; i < bits.length; i += 8) {
+          let byte = 0;
+          for (let j = 0; j < 8; j++) byte = (byte << 1) | bits[i + j];
+          cw.push(byte);
+        }
+        const pads = [0xec, 0x11];
+        let pIdx = 0;
+        while (cw.length < TOTAL_DATA_CW) cw.push(pads[(pIdx++) % 2]);
+
+        const dataBlocks = [];
+        const ecBlocks = [];
+        let off = 0;
+        for (const blk of BLOCKS) {
+          const sl = new Uint8Array(cw.slice(off, off + blk.dataLen));
+          off += blk.dataLen;
+          dataBlocks.push(sl);
+          ecBlocks.push(rsComputeEC(sl, blk.ecLen));
         }
 
-        let bitIdx = 0;
-        for (let r = 0; r < size; r++) {
-          for (let c = 0; c < size; c++) {
-            if (reserved[r][c]) continue;
-            const bit = bits[bitIdx % bits.length];
-            bitIdx++;
-            const mask = ((r + c) % 2 === 0) ? 1 : 0;
-            matrix[r][c] = bit ^ mask;
+        const interleaved = [];
+        for (let i = 0; i < 22; i++) for (const b of dataBlocks) interleaved.push(b[i]);
+        for (let i = 0; i < 13; i++) for (const e of ecBlocks) interleaved.push(e[i]);
+
+        const matrix = Array.from({ length: SIZE }, () => new Int8Array(SIZE));
+        const reserved = Array.from({ length: SIZE }, () => new Uint8Array(SIZE));
+        const setMod = (r, c, dark) => {
+          if (r < 0 || c < 0 || r >= SIZE || c >= SIZE) return;
+          matrix[r][c] = dark ? 1 : -1;
+          reserved[r][c] = 1;
+        };
+        const drawFinder = (r0, c0) => {
+          for (let r = -1; r <= 7; r++) {
+            for (let c = -1; c <= 7; c++) {
+              const rr = r0 + r, cc = c0 + c;
+              if (rr < 0 || cc < 0 || rr >= SIZE || cc >= SIZE) continue;
+              const inBox = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+              const dark = inBox && (r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4));
+              setMod(rr, cc, dark);
+            }
+          }
+        };
+        drawFinder(0, 0);
+        drawFinder(0, SIZE - 7);
+        drawFinder(SIZE - 7, 0);
+        for (let dr = -2; dr <= 2; dr++) {
+          for (let dc = -2; dc <= 2; dc++) {
+            const dist = Math.max(Math.abs(dr), Math.abs(dc));
+            setMod(22 + dr, 22 + dc, dist === 2 || dist === 0);
           }
         }
+        for (let i = 8; i < SIZE - 8; i++) {
+          if (!reserved[6][i]) setMod(6, i, i % 2 === 0);
+          if (!reserved[i][6]) setMod(i, 6, i % 2 === 0);
+        }
+        setMod(21, 8, true);
+        for (let i = 0; i < 9; i++) {
+          if (i < SIZE) { reserved[8][i] = 1; reserved[i][8] = 1; }
+        }
+        for (let i = 0; i < 8; i++) {
+          reserved[8][SIZE - 1 - i] = 1;
+          reserved[SIZE - 1 - i][8] = 1;
+        }
+
+        const bitStream = [];
+        for (const cVal of interleaved) for (let b = 7; b >= 0; b--) bitStream.push((cVal >> b) & 1);
+        let bIdx = 0;
+        let upward = true;
+        for (let col = SIZE - 1; col >= 1; col -= 2) {
+          if (col === 6) col = 5;
+          for (let step = 0; step < SIZE; step++) {
+            const row = upward ? (SIZE - 1 - step) : step;
+            for (const c of [col, col - 1]) {
+              if (!reserved[row][c]) {
+                const bit = bIdx < bitStream.length ? bitStream[bIdx++] : 0;
+                const masked = ((row + c) % 2 === 0) ? (bit ^ 1) : bit;
+                matrix[row][c] = masked === 1 ? 1 : -1;
+              }
+            }
+          }
+          upward = !upward;
+        }
+
+        const formatBits = 0x5412;
+        const bitAt = (idx) => ((formatBits >> (14 - idx)) & 1) === 1 ? 1 : -1;
+        const coordsA = [
+          [0, 8], [1, 8], [2, 8], [3, 8], [4, 8], [5, 8], [7, 8], [8, 8],
+          [8, 7], [8, 5], [8, 4], [8, 3], [8, 2], [8, 1], [8, 0]
+        ];
+        coordsA.forEach(([r, c], idx) => { matrix[r][c] = bitAt(idx); });
+        const coordsB = [
+          [8, SIZE - 1], [8, SIZE - 2], [8, SIZE - 3], [8, SIZE - 4],
+          [8, SIZE - 5], [8, SIZE - 6], [8, SIZE - 7],
+          [SIZE - 7, 8], [SIZE - 6, 8], [SIZE - 5, 8], [SIZE - 4, 8],
+          [SIZE - 3, 8], [SIZE - 2, 8], [SIZE - 1, 8]
+        ];
+        coordsB.forEach(([r, c], idx) => { matrix[r][c] = bitAt(idx); });
 
         const pxSize = 156;
-        const quiet = 10;
+        const quiet = 4;
         canvasEl.width = pxSize;
         canvasEl.height = pxSize;
-        const cellPx = (pxSize - quiet * 2) / size;
+        const cellPx = Math.floor(pxSize / (SIZE + quiet * 2));
+        const drawSize = cellPx * (SIZE + quiet * 2);
+        const ox = Math.floor((pxSize - drawSize) / 2);
+        const oy = Math.floor((pxSize - drawSize) / 2);
 
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, pxSize, pxSize);
         ctx.fillStyle = "#0f172a";
-
-        for (let r = 0; r < size; r++) {
-          for (let c = 0; c < size; c++) {
+        for (let r = 0; r < SIZE; r++) {
+          for (let c = 0; c < SIZE; c++) {
             if (matrix[r][c] === 1) {
-              const x = Math.round(quiet + c * cellPx);
-              const y = Math.round(quiet + r * cellPx);
-              const w = Math.max(1, Math.round(quiet + (c + 1) * cellPx) - x);
-              const h = Math.max(1, Math.round(quiet + (r + 1) * cellPx) - y);
-              ctx.fillRect(x, y, w, h);
+              ctx.fillRect(ox + (c + quiet) * cellPx, oy + (r + quiet) * cellPx, cellPx, cellPx);
             }
           }
         }
@@ -4606,7 +4641,6 @@
 
         document.getElementById("adminTopHome").textContent = getDisplayHomeName(db);
 
-        // Populate known homes selector
         const knownCodes = new Set([normalizeCode(db.homeCode || activeHomeCode || "MARTIN"), "MARTIN"]);
         Object.values(homeAliasMap || {}).forEach((hc) => {
           if (hc) knownCodes.add(normalizeCode(hc));
@@ -4640,7 +4674,6 @@
 
         renderLatestInviteCard();
 
-        // Render invites for active tab
         const invitesArr = Object.values(db.invites || {})
           .filter((inv) => inv && inv.role === adminActiveTab)
           .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
@@ -4684,7 +4717,6 @@
           });
         }
 
-        // Render members (owners or employees) + Option A reset issuance
         const peopleArr = isOwners
           ? Object.values(db.owners || {})
           : Object.values(db.employees || {});
@@ -4726,14 +4758,12 @@
               const targetPerson = isOwners ? db.owners[targetId] : db.employees[targetId];
               if (!targetPerson) return;
 
-              // Revoke any previous unused reset codes for this target
               Object.values(db.resets || {}).forEach((r) => {
                 if (r && r.targetId === targetId && r.status === "unused") {
                   r.status = "revoked";
                 }
               });
 
-              // Immediately invalidate previous password and cut active session
               targetPerson.status = "reset_pending";
               targetPerson.pass = null;
 
@@ -4777,7 +4807,6 @@
           return false;
         }
 
-        // 1. Check single-use reactivation code (RST-)
         const rstEntry = Object.values(db.resets || {}).find((r) => r && r.code === code);
         if (rstEntry) {
           if (rstEntry.status !== "unused") {
@@ -4825,7 +4854,6 @@
           return true;
         }
 
-        // 2. Check single-use invite code (OWN- / STF-)
         const invEntry = Object.values(db.invites || {}).find((i) => i && i.code === code);
         if (!invEntry) {
           toast("Código no válido");
@@ -4898,7 +4926,6 @@
         return true;
       }
 
-      // Enforce reset_pending & disabled status on standard login
       const origEnterOwnerHandler = document.getElementById("enterOwnerBtn").onclick;
       document.getElementById("enterOwnerBtn").onclick = () => {
         ensureAdminEngineFields(db);
@@ -4923,7 +4950,6 @@
         if (typeof origEnterEmpHandler === "function") origEnterEmpHandler();
       };
 
-      // Bind Admin & Code UI listeners
       document.getElementById("loginAdminBtn").onclick = () => {
         if (adminAuthenticated) {
           renderAdminScreen();
@@ -5219,7 +5245,185 @@
         }
       };
 
-            unlockAudioOnFirstGesture();
+      let qrCamStream = null;
+      let qrScanTimer = null;
+      let qrTorchOn = false;
+      const qrDetector = ("BarcodeDetector" in window)
+        ? (() => { try { return new window.BarcodeDetector({ formats: ["qr_code"] }); } catch (_) { return null; } })()
+        : null;
+
+      function applyScannedQrPayload(rawPayload) {
+        const clean = String(rawPayload || "").trim();
+        if (!clean) return;
+
+        let parsedCode = "";
+        let parsedRole = "";
+        let parsedHome = "";
+
+        try {
+          const urlObj = new URL(clean);
+          parsedCode = (urlObj.searchParams.get("codigo") || "").trim().toUpperCase();
+          parsedRole = (urlObj.searchParams.get("rol") || "").trim().toLowerCase();
+          parsedHome = (urlObj.searchParams.get("hogar") || "").trim();
+        } catch (_) {
+          const codeMatch = clean.match(/\b(OWN|STF|RST)-[A-Z0-9_-]+\b/i);
+          if (codeMatch) parsedCode = codeMatch[0].toUpperCase();
+          const homeMatch = clean.match(/(?:hogar|home)[:=|]\s*([A-Za-z0-9_.-]+)/i);
+          if (homeMatch) parsedHome = homeMatch[1];
+        }
+
+        if (parsedHome) {
+          const hInp = document.getElementById("homeCodeInput");
+          const aliasName = parsedHome.includes("__") ? parsedHome.split("__")[0].toUpperCase() : parsedHome.toUpperCase();
+          if (hInp) hInp.value = aliasName;
+          const resolved = resolveTargetHomeId(parsedHome, false);
+          activeHomeCode = resolved;
+          db = loadHomeState(resolved);
+          subscribeHome(resolved, () => renderLogin());
+        }
+
+        if (parsedRole === "employee" || parsedCode.startsWith("STF-")) {
+          document.getElementById("chooseEmpBtn").click();
+          if (parsedCode) document.getElementById("empCodeInput").value = parsedCode;
+        } else {
+          document.getElementById("chooseOwnerBtn").click();
+          if (parsedCode) document.getElementById("ownerCodeInput").value = parsedCode;
+        }
+
+        stopQrScannerCamera();
+        document.getElementById("qrScannerModal").classList.add("hidden");
+        toast(parsedCode ? `Código ${parsedCode} cargado` : "QR aplicado");
+      }
+
+      function stopQrScannerCamera() {
+        if (qrScanTimer) {
+          clearInterval(qrScanTimer);
+          qrScanTimer = null;
+        }
+        if (qrCamStream) {
+          qrCamStream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+          qrCamStream = null;
+        }
+        const vid = document.getElementById("qrScannerVideo");
+        if (vid) vid.srcObject = null;
+        qrTorchOn = false;
+        const torchBtn = document.getElementById("qrScannerTorchBtn");
+        if (torchBtn) torchBtn.disabled = true;
+      }
+
+      async function startQrScannerCamera() {
+        stopQrScannerCamera();
+        const statusEl = document.getElementById("qrScannerDetectorStatus");
+        const vid = document.getElementById("qrScannerVideo");
+        const torchBtn = document.getElementById("qrScannerTorchBtn");
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          if (statusEl) statusEl.textContent = "Cámara no disponible aquí. Usa imagen o pega el código.";
+          return;
+        }
+
+        if (statusEl) statusEl.textContent = "Abriendo cámara...";
+        try {
+          qrCamStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "environment" } },
+            audio: false
+          });
+          if (vid) {
+            vid.srcObject = qrCamStream;
+            await vid.play();
+          }
+
+          const track = qrCamStream.getVideoTracks()[0];
+          const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+          if (caps && caps.torch && torchBtn) {
+            torchBtn.disabled = false;
+          }
+
+          if (!qrDetector) {
+            if (statusEl) statusEl.textContent = "Cámara activa. Si no autodetecta, usa foto o código manual.";
+            return;
+          }
+
+          if (statusEl) statusEl.textContent = "Apunta al código QR...";
+          qrScanTimer = setInterval(async () => {
+            if (!qrCamStream || !vid || vid.readyState < 2) return;
+            try {
+              const found = await qrDetector.detect(vid);
+              if (found && found.length > 0 && found[0].rawValue) {
+                applyScannedQrPayload(found[0].rawValue);
+              }
+            } catch (_) {}
+          }, 260);
+        } catch (err) {
+          if (statusEl) {
+            statusEl.textContent = "Sin acceso a cámara (" + (err && err.message ? err.message : "permiso") + "). Usa foto o manual.";
+          }
+        }
+      }
+
+      const loginScanQrBtnEl = document.getElementById("loginScanQrBtn");
+      if (loginScanQrBtnEl) {
+        loginScanQrBtnEl.onclick = () => {
+          document.getElementById("qrScannerModal").classList.remove("hidden");
+          startQrScannerCamera();
+        };
+      }
+
+      document.getElementById("closeQrScannerModalBtn").onclick = () => {
+        stopQrScannerCamera();
+        document.getElementById("qrScannerModal").classList.add("hidden");
+      };
+
+      document.getElementById("qrScannerRetryBtn").onclick = () => {
+        startQrScannerCamera();
+      };
+
+      document.getElementById("qrScannerTorchBtn").onclick = async () => {
+        if (!qrCamStream) return;
+        const track = qrCamStream.getVideoTracks()[0];
+        if (!track || !track.applyConstraints) return;
+        try {
+          qrTorchOn = !qrTorchOn;
+          await track.applyConstraints({ advanced: [{ torch: qrTorchOn }] });
+        } catch (_) {}
+      };
+
+      document.getElementById("qrScannerImageInput").onchange = async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const statusEl = document.getElementById("qrScannerDetectorStatus");
+        if (!qrDetector) {
+          if (statusEl) statusEl.textContent = "Este navegador no lee QR desde imagen; pega o escribe el código abajo.";
+          e.target.value = "";
+          return;
+        }
+        try {
+          const bmp = await createImageBitmap(file);
+          const found = await qrDetector.detect(bmp);
+          if (found && found.length > 0 && found[0].rawValue) {
+            applyScannedQrPayload(found[0].rawValue);
+          } else if (statusEl) {
+            statusEl.textContent = "No se detectó ningún QR en la imagen.";
+          }
+        } catch (_) {
+          if (statusEl) statusEl.textContent = "No se pudo procesar la imagen.";
+        } finally {
+          e.target.value = "";
+        }
+      };
+
+      document.getElementById("qrScannerManualApplyBtn").onclick = () => {
+        const inp = document.getElementById("qrScannerManualInput");
+        const val = inp ? inp.value.trim() : "";
+        if (!val) {
+          toast("Escribe o pega un código o enlace");
+          return;
+        }
+        applyScannedQrPayload(val);
+        if (inp) inp.value = "";
+      };
+
+      unlockAudioOnFirstGesture();
       initFirebaseCompat();
       bindEvents();
       const urlParams = new URLSearchParams(window.location.search);

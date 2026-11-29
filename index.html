@@ -2,4338 +2,788 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>HomeControl</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gestión de Hogar — Códigos y Accesos</title>
   <style>
     :root {
-      --bg: #eef4fb;
-      --bg-grad: linear-gradient(180deg, #e7f0fa 0%, #f5f8fc 55%, #eef4fb 100%);
-      --surface: #ffffff;
-      --surface-soft: #f8fbff;
-      --text: #0f172a;
-      --muted: #64748b;
-      --border: #dbe5f0;
-      --blue: #0284c7;
-      --blue-dark: #0369a1;
-      --blue-soft: #e0f2fe;
-      --green: #059669;
-      --green-dark: #047857;
-      --green-soft: #d1fae5;
-      --amber: #d97706;
-      --amber-soft: #fef3c7;
-      --orange: #f97316;
-      --red: #dc2626;
-      --red-soft: #fee2e2;
-      --radius: 18px;
-      --radius-sm: 12px;
-      --shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
-      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.04);
-      --tap: 44px;
-    }
-
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      max-width: 100vw;
-      min-height: 100dvh;
-      overflow-x: hidden;
-      background: var(--bg-grad);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
-      font-size: 15px;
-      line-height: 1.4;
-    }
-
-    button, input, select, textarea {
-      font-family: inherit;
-      font-size: 15px;
-      color: var(--text);
-    }
-
-    button {
-      cursor: pointer;
-      border: none;
-      background: transparent;
-      min-height: var(--tap);
-      border-radius: var(--radius-sm);
-      font-weight: 700;
-      transition: transform 0.08s ease, background-color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
-    }
-
-    button:active:not(:disabled) {
-      transform: scale(0.98);
-    }
-
-    button:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-
-    input, select, textarea {
-      width: 100%;
-      min-width: 0;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      border-radius: var(--radius-sm);
-      padding: 10px 12px;
-      outline: none;
-    }
-
-    input:focus, select:focus, textarea:focus {
-      border-color: var(--blue);
-      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
-    }
-
-    .hidden {
-      display: none !important;
-    }
-
-    .app-shell {
-      width: 100%;
-      max-width: 1280px;
-      margin: 0 auto;
-      min-height: 100dvh;
-      padding: 12px 14px 92px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px;
-      box-shadow: var(--shadow);
-      min-width: 0;
-    }
-
-    .card-compact {
-      padding: 12px 14px;
-    }
-
-    .section-kicker {
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-
-    .card-title {
-      font-size: 16px;
-      font-weight: 800;
-      margin: 0 0 8px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .muted {
-      color: var(--muted);
-      font-size: 13px;
-    }
-
-    .stack {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      min-width: 0;
-    }
-
-    .row-wrap {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-      min-width: 0;
-    }
-
-    .btn-blue {
-      background: var(--blue);
-      color: #fff;
-      padding: 10px 16px;
-    }
-    .btn-blue:hover:not(:disabled) { background: var(--blue-dark); }
-
-    .btn-green {
-      background: var(--green);
-      color: #fff;
-      padding: 10px 16px;
-    }
-    .btn-green:hover:not(:disabled) { background: var(--green-dark); }
-
-    .btn-amber {
-      background: var(--amber);
-      color: #fff;
-      padding: 10px 16px;
-    }
-
-    .btn-red {
-      background: var(--red-soft);
-      color: var(--red);
-      border: 1px solid #fecaca;
-      padding: 8px 12px;
-    }
-
-    .btn-soft {
-      background: var(--surface-soft);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 8px 12px;
-    }
-
-    .btn-sm {
-      min-height: 36px;
-      padding: 6px 12px;
-      font-size: 12.5px;
-      border-radius: 10px;
-    }
-
-    /* Selector de fecha para tareas especiales */
-    .date-picker-box {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface-soft);
-      border-radius: var(--radius-sm);
-      padding: 8px 12px;
-      cursor: pointer;
-    }
-
-    .date-picker-box:focus-within {
-      border-color: var(--blue);
-      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
-    }
-
-    .date-picker-box input[type="date"] {
-      position: absolute;
-      opacity: 0;
-      width: 1px;
-      height: 1px;
-      pointer-events: none;
-    }
-
-    /* Login / Acceso */
-    .login-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .brand-box {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .hc-logo {
-      width: 44px;
-      height: 44px;
-      border-radius: 12px;
-      background: var(--blue);
-      color: #fff;
-      font-weight: 900;
-      font-size: 17px;
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
-    }
-
-    .hc-title {
-      font-size: 20px;
-      font-weight: 900;
-      line-height: 1.15;
-    }
-
-    .hc-sub {
-      font-size: 13px;
-      color: var(--muted);
-    }
-
-    .home-code-row {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-    }
-
-    .role-selector {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-
-    .role-tile {
-      border: 2px solid var(--border);
-      background: var(--surface);
-      border-radius: var(--radius);
-      padding: 16px;
-      text-align: left;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      min-height: 92px;
-    }
-
-    .role-tile strong {
-      font-size: 15px;
-      letter-spacing: 0.02em;
-    }
-
-    .role-tile.active-owner {
-      background: var(--blue);
-      border-color: var(--blue);
-      color: #fff;
-    }
-    .role-tile.active-owner .muted { color: #e0f2fe; }
-
-    .role-tile.active-emp {
-      background: var(--green);
-      border-color: var(--green);
-      color: #fff;
-    }
-    .role-tile.active-emp .muted { color: #d1fae5; }
-
-    .profile-chip {
-      min-height: 34px;
-      padding: 6px 12px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 700;
-      border: 1px solid var(--border);
-      background: var(--surface-soft);
-      color: var(--text);
-    }
-
-    .profile-chip.selected {
-      background: var(--blue-soft);
-      border-color: var(--blue);
-      color: var(--blue-dark);
-    }
-
-    .login-footer {
-      text-align: center;
-      font-size: 12px;
-      color: var(--muted);
-      margin-top: auto;
-      padding-top: 8px;
-    }
-
-    /* Top bar en sesión */
-    .session-bar {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 10px 14px;
-      box-shadow: var(--shadow-sm);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .session-identity {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-weight: 800;
-      font-size: 15px;
-    }
-
-    .status-dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 999px;
-      background: var(--green);
-      flex-shrink: 0;
-    }
-
-    .top-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-
-    .top-pill {
-      min-height: 34px;
-      padding: 5px 11px;
-      border-radius: 10px;
-      font-size: 12.5px;
-      font-weight: 700;
-      border: 1px solid var(--border);
-      background: var(--surface-soft);
-      color: var(--text);
-    }
-
-    .top-pill.active-pill {
-      background: var(--blue);
-      border-color: var(--blue);
-      color: #fff;
-    }
-
-    .top-pill.exit-pill {
-      background: var(--red-soft);
-      border-color: #fecaca;
-      color: var(--red);
-    }
-
-    /* Vista empleada: Fichar / Tareas */
-    .emp-fichaje-layout {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 14px;
-    }
-
-    body.tablet-mode .emp-fichaje-layout {
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-      align-items: start;
-    }
-
-    @media (min-width: 760px) {
-      .emp-fichaje-layout {
-        grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-        align-items: start;
-      }
-    }
-
-    /* Vista propietario: Turnos y Mes/Pago */
-    .owner-shifts-layout,
-    .owner-pay-layout {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 14px;
-    }
-
-    body.tablet-mode .owner-shifts-layout {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
-      align-items: start;
-    }
-
-    body.tablet-mode .owner-pay-layout {
-      grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
-      align-items: start;
-    }
-
-    @media (min-width: 760px) and (orientation: landscape) {
-      .owner-shifts-layout {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
-        align-items: start;
-      }
-      .owner-pay-layout {
-        grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
-        align-items: start;
-      }
-    }
-
-    /* Compactación vertical en tablet / apaisado */
-    body.tablet-mode .app-shell {
-      padding-top: 8px;
-      padding-bottom: 68px;
-      gap: 8px;
-    }
-
-    body.tablet-mode .cal-card {
-      padding: 10px 12px;
-    }
-    body.tablet-mode .cal-card .card-title {
-      margin-bottom: 4px;
-      font-size: 14.5px;
-    }
-    body.tablet-mode .cal-card .cal-legend {
-      margin-bottom: 5px;
-      gap: 6px;
-      font-size: 11px;
-    }
-    body.tablet-mode .cal-card .cal-legend .badge {
-      padding: 2px 7px;
-      font-size: 10px;
-    }
-    body.tablet-mode .cal-card .cal-nav {
-      padding: 3px 8px;
-      margin-bottom: 6px;
-    }
-    body.tablet-mode .cal-card .cal-nav .btn-sm {
-      min-height: 28px;
-      padding: 2px 9px;
-    }
-    body.tablet-mode .cal-card .kpi-2x2 {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 5px;
-      margin-bottom: 6px;
-    }
-    body.tablet-mode .cal-card .kpi-box {
-      padding: 5px 6px;
-      border-radius: 9px;
-    }
-    body.tablet-mode .cal-card .kpi-box .lbl {
-      font-size: 10px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    body.tablet-mode .cal-card .kpi-box .val {
-      font-size: 13px;
-      margin-top: 1px;
-    }
-    body.tablet-mode .cal-card .cal-dow {
-      margin-bottom: 3px;
-      gap: 3px;
-      font-size: 11px;
-    }
-    body.tablet-mode .cal-card .cal-days {
-      gap: 3px;
-    }
-    body.tablet-mode .cal-card .cal-cell {
-      min-height: 36px;
-      padding: 2px 2px;
-      border-radius: 7px;
-    }
-    body.tablet-mode .cal-card .cal-num {
-      font-size: 11.5px;
-      line-height: 1.05;
-    }
-    body.tablet-mode .cal-card .cal-sub {
-      font-size: 8.5px;
-      line-height: 1;
-    }
-
-    @media (min-width: 760px) and (orientation: landscape) {
-      .app-shell {
-        padding-top: 8px;
-        padding-bottom: 68px;
-        gap: 8px;
-      }
-      .session-bar {
-        padding: 7px 12px;
-      }
-      #ownerEmpSelectorCard {
-        padding: 7px 12px;
-      }
-      .cal-card {
-        padding: 10px 12px;
-      }
-      .cal-card .card-title {
-        margin-bottom: 4px;
-        font-size: 14.5px;
-      }
-      .cal-card .cal-legend {
-        margin-bottom: 5px;
-        gap: 6px;
-        font-size: 11px;
-      }
-      .cal-card .cal-legend .badge {
-        padding: 2px 7px;
-        font-size: 10px;
-      }
-      .cal-card .cal-nav {
-        padding: 3px 8px;
-        margin-bottom: 6px;
-      }
-      .cal-card .cal-nav .btn-sm {
-        min-height: 28px;
-        padding: 2px 9px;
-      }
-      .cal-card .kpi-2x2 {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 5px;
-        margin-bottom: 6px;
-      }
-      .cal-card .kpi-box {
-        padding: 5px 6px;
-        border-radius: 9px;
-      }
-      .cal-card .kpi-box .lbl {
-        font-size: 10px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .cal-card .kpi-box .val {
-        font-size: 13px;
-        margin-top: 1px;
-      }
-      .cal-card .cal-dow {
-        margin-bottom: 3px;
-        gap: 3px;
-        font-size: 11px;
-      }
-      .cal-card .cal-days {
-        gap: 3px;
-      }
-      .cal-card .cal-cell {
-        min-height: 36px;
-        padding: 2px 2px;
-        border-radius: 7px;
-      }
-      .cal-card .cal-num {
-        font-size: 11.5px;
-        line-height: 1.05;
-      }
-      .cal-card .cal-sub {
-        font-size: 8.5px;
-        line-height: 1;
-      }
-    }
-
-    .chrono-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 6px;
-    }
-
-    .chrono-big {
-      text-align: center;
-      font-size: 42px;
-      font-weight: 900;
-      font-variant-numeric: tabular-nums;
-      padding: 10px 0 14px;
-      line-height: 1.1;
-    }
-
-    .punch-pair {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-
-    .punch-btn {
-      min-height: 58px;
-      border-radius: 14px;
-      font-size: 14px;
-      font-weight: 900;
-      letter-spacing: 0.04em;
-    }
-
-    .punch-in {
-      background: #e2e8f0;
-      color: #334155;
-    }
-    .punch-in.ready {
-      background: var(--green);
-      color: #fff;
-    }
-
-    .punch-out {
-      background: #f59e0b;
-      color: #fff;
-    }
-
-    /* Calendario */
-    .cal-legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 10px;
-      font-size: 12px;
-      font-weight: 700;
-    }
-
-    .cal-nav {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      background: var(--surface-soft);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 6px 10px;
-      margin-bottom: 10px;
-    }
-
-    .kpi-2x2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-
-    .kpi-box {
-      border: 1px solid var(--border);
-      background: var(--surface-soft);
-      border-radius: 12px;
-      padding: 10px;
-    }
-
-    .kpi-box .lbl {
-      font-size: 11.5px;
-      color: var(--muted);
-      font-weight: 600;
-    }
-
-    .kpi-box .val {
-      font-size: 17px;
-      font-weight: 900;
-      margin-top: 2px;
-    }
-
-    .cal-dow, .cal-days {
-      display: grid;
-      grid-template-columns: repeat(7, minmax(0, 1fr));
-      gap: 5px;
-    }
-
-    .cal-dow {
-      margin-bottom: 6px;
-      text-align: center;
-      font-size: 12px;
-      font-weight: 800;
-      color: var(--muted);
-    }
-
-    .cal-cell {
-      min-height: 52px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--surface);
-      padding: 5px 3px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: space-between;
-      text-align: center;
-    }
-
-    .cal-cell.empty {
-      background: transparent;
-      border-color: transparent;
-    }
-
-    .cal-cell.is-confirmed {
-      background: var(--green-soft);
-      border-color: #6ee7b7;
-    }
-
-    .cal-cell.is-pending {
-      background: var(--amber-soft);
-      border-color: #fcd34d;
-    }
-
-    .cal-cell.is-active {
-      background: var(--blue-soft);
-      border-color: #7dd3fc;
-    }
-
-    .cal-cell.is-selected-day {
-      outline: 2px solid var(--blue);
-      outline-offset: -1px;
-    }
-
-    .cal-num {
-      font-size: 12.5px;
-      font-weight: 800;
-    }
-
-    .cal-sub {
-      font-size: 9.5px;
-      font-weight: 800;
-      line-height: 1.1;
-      max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    /* Tareas y Turnos */
-    .task-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 10px 12px;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      background: var(--surface-soft);
-    }
-
-    .task-row label {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex: 1 1 auto;
-      cursor: pointer;
-    }
-
-    .task-row input[type="checkbox"] {
-      width: 19px;
-      height: 19px;
-      flex-shrink: 0;
-    }
-
-    .done-text {
-      text-decoration: line-through;
-      color: var(--muted);
-    }
-
-    .shift-item {
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 12px;
-      background: var(--surface-soft);
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 16px; line-height: 1.45; }
+    .container { max-width: 980px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; background: var(--card); border: 1px solid var(--border);
+      padding: 14px 18px; border-radius: 12px; margin-bottom: 16px;
+    }
+
+    h1 { font-size: 1.15rem; }
+    h2 { font-size: 1rem; margin-bottom: 10px; color: var(--accent); }
+    h3 { font-size: 0.9rem; margin-bottom: 8px; color: var(--text); }
 
     .badge {
-      display: inline-block;
-      padding: 3px 9px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 800;
+      display: inline-block; padding: 3px 9px; border-radius: 999px;
+      font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
     }
-    .b-over1h {
-      background: #fee2e2;
-      color: #b91c1c;
-      border: 1px solid #fecaca;
-    }
-    .over1h-banner {
-      border: 1px solid #f59e0b;
-      background: #fef3c7;
-      color: #92400e;
-      border-radius: 14px;
-      padding: 10px 14px;
-      font-size: 13px;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-      box-shadow: var(--shadow-sm);
-    }
-    .b-confirmed { background: var(--green-soft); color: #065f46; }
-    .b-pending { background: var(--amber-soft); color: #92400e; }
-    .b-active { background: var(--blue-soft); color: #075985; }
+    .b-owner { background: rgba(56,189,248,.18); color: var(--accent); border: 1px solid rgba(56,189,248,.4); }
+    .b-staff { background: rgba(34,197,94,.18); color: #4ade80; border: 1px solid rgba(34,197,94,.4); }
+    .b-warn  { background: rgba(245,158,11,.18); color: #fbbf24; border: 1px solid rgba(245,158,11,.4); }
+    .b-err   { background: rgba(239,68,68,.18); color: #f87171; border: 1px solid rgba(239,68,68,.4); }
 
-    /* Chat */
-    .chat-wrap {
-      display: flex;
-      flex-direction: column;
-      height: clamp(280px, 50dvh, 460px);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      background: var(--surface-soft);
-      overflow: hidden;
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px; margin-bottom: 14px;
     }
 
-    .chat-list {
-      flex: 1 1 auto;
-      overflow-y: auto;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-top: 10px; margin-bottom: 4px; }
+    input, select {
+      width: 100%; padding: 9px 11px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--card-2); color: var(--text);
+      font-size: 0.9rem;
     }
 
-    .bubble {
-      max-width: 82%;
-      padding: 9px 12px;
-      border-radius: 14px;
-      font-size: 13.5px;
-      word-break: break-word;
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    button {
+      padding: 9px 13px; border-radius: 8px; border: none; cursor: pointer;
+      font-weight: 600; font-size: 0.85rem; background: var(--accent); color: #062033;
+    }
+    button.secondary { background: #334155; color: var(--text); }
+    button.warn { background: var(--warn); color: #1f1300; }
+    button.danger { background: var(--danger); color: #fff; }
+    button.success { background: var(--accent-2); color: #052510; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .list-item {
+      background: var(--card-2); border: 1px solid var(--border);
+      border-radius: 9px; padding: 10px 12px; margin-top: 8px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
     }
 
-    .bubble.mine {
-      align-self: flex-end;
-      background: var(--blue);
-      color: #fff;
+    .code-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: #020617; border: 1px dashed var(--accent);
+      padding: 6px 10px; border-radius: 6px; color: var(--accent); font-size: 0.92rem;
+      user-select: all;
     }
 
-    .bubble.theirs {
-      align-self: flex-start;
-      background: var(--surface);
-      border: 1px solid var(--border);
+    .msg {
+      padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 0.88rem;
+      display: none;
     }
+    .msg.show { display: block; }
+    .msg.ok { background: rgba(34,197,94,.16); border: 1px solid rgba(34,197,94,.45); color: #86efac; }
+    .msg.err { background: rgba(239,68,68,.16); border: 1px solid rgba(239,68,68,.45); color: #fca5a5; }
+    .msg.info { background: rgba(56,189,248,.16); border: 1px solid rgba(56,189,248,.45); color: #7dd3fc; }
 
-    .bubble.sys {
-      align-self: center;
-      max-width: 95%;
-      background: #e2e8f0;
-      color: #1e293b;
-      font-size: 12px;
-      text-align: center;
-    }
-
-    .bubble-meta {
-      font-size: 10.5px;
-      opacity: 0.78;
-      margin-top: 3px;
-    }
-
-    .chat-bar {
-      display: flex;
-      gap: 8px;
-      padding: 8px;
-      background: var(--surface);
-      border-top: 1px solid var(--border);
-    }
-
-    /* Bottom nav fija */
-    .bottom-dock {
-      position: fixed;
-      left: 50%;
-      bottom: max(10px, env(safe-area-inset-bottom));
-      transform: translateX(-50%);
-      width: calc(100% - 24px);
-      max-width: 960px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 6px;
-      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      z-index: 40;
-    }
-
-    .dock-btn {
-      min-height: 44px;
-      border-radius: 12px;
-      font-size: 13px;
-      font-weight: 800;
-      color: var(--text);
-      background: transparent;
-    }
-
-    .dock-btn.active {
-      background: var(--blue);
-      color: #fff;
-    }
-
-    /* Parpadeo naranja repetitivo en pestaña Chat mientras suena ti-ti */
-    @keyframes chatOrangePulse {
-      0%, 100% {
-        background-color: #f97316;
-        color: #ffffff;
-        box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.42), 0 0 16px rgba(234, 88, 12, 0.8);
-      }
-      50% {
-        background-color: #fb923c;
-        color: #fff7ed;
-        box-shadow: 0 0 0 5px rgba(251, 146, 60, 0.52), 0 0 22px rgba(249, 115, 22, 0.95);
-      }
-    }
-
-    .dock-btn.chat-alert-blink {
-      animation: chatOrangePulse 0.6s ease-in-out infinite;
-      border: 1px solid #c2410c;
-    }
-
-    /* Modal y Toast */
-    .modal-bg {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.5);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 14px;
-      z-index: 70;
-    }
-
-    .modal-box {
-      width: 100%;
-      max-width: 440px;
-      background: var(--surface);
-      border-radius: var(--radius);
-      padding: 16px;
-      box-shadow: var(--shadow);
-    }
-
-    .toast {
-      position: fixed;
-      top: 14px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: #0f172a;
-      color: #fff;
-      padding: 9px 16px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 700;
-      z-index: 90;
-    }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 12px;
-    }
-    @media (min-width: 720px) {
-      .grid-2 {
-        grid-template-columns: 1fr 1fr;
-        align-items: start;
-      }
-    }
-
-    .field-lbl {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--muted);
-    }
+    .muted { color: var(--muted); font-size: 0.8rem; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
-  <div id="toast" class="toast hidden"></div>
+<div class="container">
+  <header>
+    <div>
+      <h1 id="headerTitle">Hogar — Control de Accesos y Códigos</h1>
+      <div class="muted" id="headerSub">Sin sesión activa</div>
+    </div>
+    <div class="row" style="margin-top:0;">
+      <span id="roleBadge" class="badge hidden"></span>
+      <button id="btnLogout" class="secondary hidden">Cerrar sesión</button>
+    </div>
+  </header>
 
-  <!-- PANTALLA DE ACCESO -->
-  <div id="loginScreen" class="app-shell">
+  <div id="feedback" class="msg"></div>
+
+  <!-- CONFIGURACIÓN FIREBASE OPCIONAL -->
+  <div class="card">
+    <h2>Conexión Firebase Realtime Database (Opcional en pruebas)</h2>
+    <div class="muted">Si dejas la URL vacía, funciona en modo local (`localStorage`) para probar todo el flujo. Si pones tu URL de Realtime Database (ej. <code>https://tu-proyecto-default-rtdb.firebaseio.com</code>), sincronizará los nodos del hogar.</div>
+    <div class="grid" style="margin-top:8px;">
+      <div>
+        <label for="fbUrl">Firebase Database URL</label>
+        <input id="fbUrl" type="text" placeholder="https://...firebaseio.com" />
+      </div>
+      <div>
+        <label for="fbAuthToken">Auth / Secret o ID Token (si aplica)</label>
+        <input id="fbAuthToken" type="password" placeholder="Opcional" />
+      </div>
+    </div>
+    <div class="row">
+      <button id="btnSaveFb" class="secondary">Guardar conexión</button>
+      <button id="btnResetDemo" class="danger">Resetear datos de prueba</button>
+    </div>
+  </div>
+
+  <!-- VISTA NO AUTENTICADA: CREAR HOGAR / ENTRAR / CANJEAR CÓDIGO -->
+  <div id="authView" class="grid">
+    <!-- 1. Crear hogar nuevo -->
     <div class="card">
-      <div class="login-header">
-        <div class="brand-box">
-          <div class="hc-logo">HC</div>
-          <div>
-            <div class="hc-title">HomeControl</div>
-            <div class="hc-sub">Turnos, tareas y pagos</div>
-          </div>
-        </div>
-        <button type="button" class="top-pill" id="loginViewModeBtn">Modo Móvil</button>
+      <h2>1. Crear nuevo hogar (Propietario inicial)</h2>
+      <label for="newHomeName">Nombre visible del hogar</label>
+      <input id="newHomeName" type="text" placeholder="Ej. Casa Coslada" />
+
+      <label for="initOwnerName">Tu nombre de propietario</label>
+      <input id="initOwnerName" type="text" placeholder="Ej. Francisco" />
+
+      <label for="initOwnerPass">Tu contraseña</label>
+      <input id="initOwnerPass" type="password" placeholder="Mínimo 6 caracteres" />
+
+      <div class="row">
+        <button id="btnCreateHome" class="success">Crear hogar</button>
       </div>
     </div>
 
+    <!-- 2. Entrar con usuario y contraseña -->
     <div class="card">
-      <div class="section-kicker">Código o enlace de hogar</div>
-      <div class="home-code-row">
-        <input type="text" id="homeCodeInput" placeholder="Ej: MARTIN" autocomplete="off" />
+      <h2>2. Iniciar sesión</h2>
+      <label for="loginHomeRef">ID o nombre del hogar</label>
+      <input id="loginHomeRef" type="text" placeholder="ID interno (home_...) o nombre" />
+
+      <label for="loginUsername">Tu nombre / usuario</label>
+      <input id="loginUsername" type="text" placeholder="Tu nombre registrado" />
+
+      <label for="loginPassword">Tu contraseña</label>
+      <input id="loginPassword" type="password" placeholder="Tu contraseña" />
+
+      <div class="row">
+        <button id="btnLogin">Entrar</button>
       </div>
     </div>
 
-    <div class="role-selector">
-      <button type="button" class="role-tile" id="chooseOwnerBtn">
-        <strong>PROPIETARIO</strong>
-        <span class="muted">Acceso y gestión del hogar</span>
-      </button>
-      <button type="button" class="role-tile" id="chooseEmpBtn">
-        <strong>EMPLEADA</strong>
-        <span class="muted" id="empCountLabel">2 disponibles</span>
-      </button>
-    </div>
+    <!-- 3. Primer acceso o reactivación con código de un solo uso -->
+    <div class="card">
+      <h2>3. Alta o reactivación con código</h2>
+      <div class="muted">Usa aquí tu código de <strong>propietario</strong>, <strong>empleado</strong> o <strong>reactivación de contraseña</strong> de un solo uso.</div>
 
-    <!-- Panel Acceso / Crear Perfil Propietario -->
-    <div id="ownerLoginPanel" class="card stack hidden">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <span class="section-kicker" style="margin:0;">Perfil y acceso propietario</span>
-        <button type="button" class="btn-soft btn-sm" id="closeOwnerPanelBtn">Cerrar</button>
-      </div>
+      <label for="redeemCode">Código de un solo uso</label>
+      <input id="redeemCode" type="text" placeholder="Ej. OWN-8F3A2C o RST-4K91LM" />
 
-      <div id="savedOwnerChips" class="row-wrap"></div>
+      <label for="redeemUsername">Tu nombre / usuario</label>
+      <input id="redeemUsername" type="text" placeholder="El mismo usuario si es reactivación" />
 
-      <input type="text" id="ownerNameInput" placeholder="Tu nombre (ej: Fran, Cris, Pepe...)" />
-      <input type="password" id="ownerPassInput" placeholder="Contraseña obligatoria del propietario" required />
+      <label for="redeemPassword">Establece tu contraseña (o nueva contraseña)</label>
+      <input id="redeemPassword" type="password" placeholder="Mínimo 6 caracteres" />
 
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-        <button type="button" class="btn-soft btn-sm" id="saveOwnerProfileBtn">Guardar perfil</button>
-        <button type="button" class="btn-blue" id="enterOwnerBtn">Entrar</button>
+      <div class="row">
+        <button id="btnRedeemCode" class="warn">Canjear código y entrar</button>
       </div>
     </div>
-
-    <!-- Panel Acceso Empleada -->
-    <div id="empLoginPanel" class="card stack hidden">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <span class="section-kicker" style="margin:0;">Acceso empleada</span>
-        <button type="button" class="btn-soft btn-sm" id="closeEmpPanelBtn">Cerrar</button>
-      </div>
-
-      <select id="empLoginSelect"></select>
-      <input type="password" id="empPassInput" placeholder="Contraseña de acceso" />
-      <button type="button" class="btn-green" id="enterEmpBtn">Entrar a mi espacio</button>
-    </div>
-
-    <div class="login-footer">HomeControl · Conectado a Firebase Realtime Database</div>
   </div>
 
-  <!-- VISTA EMPLEADA -->
-  <div id="empScreen" class="app-shell hidden">
-    <div class="session-bar">
-      <div class="session-identity">
-        <span class="status-dot"></span>
-        <span id="empTopName">Yellega</span>
-      </div>
-      <div class="top-actions">
-        <button type="button" class="top-pill view-toggle-btn">Móvil</button>
-        <button type="button" class="top-pill exit-pill logout-btn">Salir</button>
+  <!-- VISTA DENTRO DEL HOGAR -->
+  <div id="homeView" class="hidden">
+    <div class="card">
+      <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+        <div>
+          <h2 id="homeDisplayTitle" style="margin-bottom:2px;">Hogar</h2>
+          <div class="muted">ID interno: <span id="homeIdLabel"></span></div>
+        </div>
+        <div id="ownerRenameBox" class="row hidden" style="margin-top:0;">
+          <input id="renameHomeInput" type="text" placeholder="Nuevo nombre visible" style="width:210px;" />
+          <button id="btnRenameHome" class="secondary">Renombrar</button>
+        </div>
       </div>
     </div>
 
-    <div id="empTopAlertBanner" class="over1h-banner hidden"></div>
+    <!-- PANEL EXCLUSIVO DE PROPIETARIO -->
+    <div id="ownerPanel" class="hidden">
+      <div class="grid">
+        <div class="card">
+          <h2>Generar código de un solo uso</h2>
+          <label for="genRole">Tipo de acceso</label>
+          <select id="genRole">
+            <option value="owner">Segundo Propietario (owner)</option>
+            <option value="staff">Empleado / Empleada (staff)</option>
+          </select>
 
-    <!-- Pestaña 1: Fichar / Tareas (Izquierda fichaje, Derecha tareas) -->
-    <div id="empViewFichar" class="emp-fichaje-layout">
-      <div class="card">
-        <div class="chrono-top">
-          <span class="section-kicker" id="empShiftStateLabel" style="margin:0;">SIN TURNO ACTIVO</span>
-          <span class="muted" id="empEntryTimeLabel"></span>
+          <label for="genNote">Nota o destinatario (opcional)</label>
+          <input id="genNote" type="text" placeholder="Ej. Pareja / María mañanas" />
+
+          <div class="row">
+            <button id="btnGenerateInvite">Generar código de 1 solo uso</button>
+          </div>
         </div>
-        <div class="chrono-big" id="empChronoDisplay">0h 00m</div>
-        <div class="punch-pair">
-          <button type="button" class="punch-btn punch-in ready" id="btnPunchIn">ENTRADA</button>
-          <button type="button" class="punch-btn punch-out" id="btnPunchOut" disabled>SALIDA</button>
+
+        <div class="card">
+          <h2>Códigos generados</h2>
+          <div id="invitesList"><div class="muted">No hay códigos generados todavía.</div></div>
         </div>
-        <div class="muted" style="margin-top:10px;" id="empTodaySummary">Hoy acumulado: 0h 00m</div>
       </div>
 
       <div class="card">
-        <div class="chrono-top">
-          <span class="section-kicker" style="margin:0;">TAREAS DE HOY</span>
-          <span class="muted" id="empTasksCounter">0/0</span>
-        </div>
-        <div id="empTodayTasksList" class="stack"></div>
+        <h2>Miembros del hogar y recuperación (Opción A)</h2>
+        <div class="muted">Al emitir un código de reactivación para un usuario (incluido otro propietario), su acceso anterior queda bloqueado/invalidado de inmediato hasta que canjee el código nuevo y fije contraseña nueva.</div>
+        <div id="membersList" style="margin-top:8px;"></div>
       </div>
     </div>
 
-    <!-- Pestaña 2: Calendario Empleada -->
-    <div id="empViewCal" class="card cal-card hidden">
-      <div class="cal-legend">
-        <span><span class="badge b-active">En curso</span></span>
-        <span><span class="badge b-pending">Pendiente</span></span>
-        <span><span class="badge b-confirmed">Confirmado</span></span>
-      </div>
-
-      <div class="cal-nav">
-        <button type="button" class="btn-soft btn-sm" id="empPrevMonthBtn">◀</button>
-        <strong id="empMonthTitle">Nov 2026</strong>
-        <button type="button" class="btn-soft btn-sm" id="empNextMonthBtn">▶</button>
-      </div>
-
-      <div class="kpi-2x2" id="empKpis"></div>
-
-      <div class="cal-dow">
-        <div>L</div><div>M</div><div>X</div><div>J</div><div>V</div><div>S</div><div>D</div>
-      </div>
-      <div class="cal-days" id="empCalGrid"></div>
-    </div>
-
-    <!-- Pestaña 3: Chat Empleada -->
-    <div id="empViewChat" class="card hidden">
-      <div class="card-title">
-        <span id="empChatHeader">Chat</span>
-        <span class="muted">Tiempo real</span>
-      </div>
-      <div class="chat-wrap">
-        <div class="chat-list" id="empChatList"></div>
-        <form class="chat-bar" id="empChatForm">
-          <input type="text" id="empChatInput" placeholder="Escribe un mensaje..." />
-          <button type="submit" class="btn-blue btn-sm">Enviar</button>
-        </form>
-      </div>
-    </div>
-
-    <div class="bottom-dock">
-      <button type="button" class="dock-btn active" data-emp-nav="fichar">Fichar / Tareas</button>
-      <button type="button" class="dock-btn" data-emp-nav="cal">Calendario</button>
-      <button type="button" class="dock-btn" data-emp-nav="chat" id="empNavChatBtn">Chat</button>
+    <!-- PANEL DE EMPLEADO -->
+    <div id="staffPanel" class="card hidden">
+      <h2>Panel de Empleado</h2>
+      <p class="muted">Tienes acceso operativo a este hogar con tu cuenta individual. Si olvidas tu contraseña, pídele a un propietario que emita un código de reactivación de un solo uso para tu usuario.</p>
     </div>
   </div>
-
-  <!-- VISTA PROPIETARIO -->
-  <div id="ownerScreen" class="app-shell hidden">
-    <div class="session-bar">
-      <div class="session-identity">
-        <span class="status-dot"></span>
-        <span id="ownerTopName">Fran</span>
-        <span class="muted" id="ownerTopHome">MARTIN</span>
-      </div>
-      <div class="top-actions">
-        <button type="button" class="top-pill" id="topBtnEmployees">Empleadas</button>
-        <button type="button" class="top-pill" id="topBtnPay">Mes / Pago</button>
-        <button type="button" class="top-pill view-toggle-btn">Móvil</button>
-        <button type="button" class="top-pill exit-pill logout-btn">Salir</button>
-      </div>
-    </div>
-
-    <div id="ownerTopAlertBanner" class="over1h-banner hidden"></div>
-
-    <div class="card card-compact" id="ownerEmpSelectorCard">
-      <div id="ownerEmpSelectRow" style="display:flex; align-items:center; gap:10px;">
-        <span class="muted" style="font-weight:800; white-space:nowrap;">Empleada:</span>
-        <select id="ownerEmpSelect"></select>
-      </div>
-      <div id="ownerAddEmpTopBar" class="hidden">
-        <button type="button" class="btn-green" id="openNewEmpModalBtn" style="width:100%; min-height:52px; font-size:16px; letter-spacing:0.02em;">+ Añadir empleada</button>
-      </div>
-    </div>
-
-    <!-- Vistas superiores (mutuamente excluyentes con las inferiores) -->
-    <div id="ownerTopEmployeesView" class="grid-2 hidden">
-      <div class="card stack">
-        <div class="section-kicker" style="margin:0;">Empleadas registradas</div>
-        <div id="ownerEmpList" class="stack"></div>
-      </div>
-
-      <div class="stack" id="ownerEmpRightSlot">
-        <div class="card stack hidden" id="editEmpCard">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <div class="section-kicker" style="margin:0;">Modificar empleada</div>
-            <button type="button" class="btn-soft btn-sm" id="cancelEditEmpBtn">Cerrar</button>
-          </div>
-          <select id="editEmpSelect" class="hidden"></select>
-          <label class="field-lbl">
-            Nombre
-            <input type="text" id="editEmpName" placeholder="Nombre" />
-          </label>
-          <label class="field-lbl">
-            Contraseña
-            <input type="text" id="editEmpPass" placeholder="Contraseña" />
-          </label>
-          <div class="grid-2">
-            <label class="field-lbl">
-              Tarifa €/h (contrato del día)
-              <input type="number" step="0.5" id="editEmpRate" />
-            </label>
-            <label class="field-lbl">
-              Horas diarias ficha
-              <input type="number" step="0.5" id="editEmpHours" />
-            </label>
-          </div>
-          <button type="button" class="btn-blue" id="saveEditEmpBtn">Guardar cambios</button>
-        </div>
-      </div>
-    </div>
-
-    <div id="ownerTopPayView" class="owner-pay-layout hidden">
-      <div class="card cal-card">
-        <div class="cal-legend">
-          <span><span class="badge b-active">En curso</span></span>
-          <span><span class="badge b-pending">Pendiente</span></span>
-          <span><span class="badge b-confirmed">Confirmado</span></span>
-        </div>
-
-        <div class="cal-nav">
-          <button type="button" class="btn-soft btn-sm" id="ownPayPrevMonthBtn">◀</button>
-          <strong id="ownPayMonthTitle">Nov 2026</strong>
-          <button type="button" class="btn-soft btn-sm" id="ownPayNextMonthBtn">▶</button>
-        </div>
-
-        <div class="kpi-2x2" id="ownPayKpis"></div>
-
-        <div class="cal-dow">
-          <div>L</div><div>M</div><div>X</div><div>J</div><div>V</div><div>S</div><div>D</div>
-        </div>
-        <div class="cal-days" id="ownPayCalGrid"></div>
-      </div>
-
-      <div class="card stack">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span class="section-kicker" style="margin:0;">Cierre y pago del mes</span>
-          <div class="row-wrap" style="gap:6px;">
-            <button type="button" class="btn-amber btn-sm" id="reopenMonthPayBtn">Reabrir mes</button>
-            <button type="button" class="btn-soft btn-sm" id="openPayHistoryBtn">Histórico</button>
-          </div>
-        </div>
-        <div class="muted" id="ownPaySummaryText">Total confirmado: 0,00 €</div>
-        <div class="grid-2">
-          <label class="field-lbl">
-            Importe abonado (€)
-            <input type="number" step="0.01" id="ownPayAmountInput" />
-          </label>
-          <label class="field-lbl">
-            Fecha de pago (dd/mm/aaaa)
-            <input type="text" id="ownPayDateInput" placeholder="dd/mm/aaaa" />
-          </label>
-        </div>
-        <button type="button" class="btn-green btn-sm" id="saveMonthPayBtn">Cierre de mes y guardar</button>
-        <div id="ownPayLastSavedBadge" class="muted"></div>
-      </div>
-    </div>
-
-    <!-- Vistas inferiores (Turnos, Tareas, Chat) -->
-    <!-- Turnos: Izquierda turnos de hoy, Derecha calendario -->
-    <div id="ownerBotShiftsView" class="owner-shifts-layout">
-      <div class="card">
-        <div class="card-title">
-          <span id="ownerShiftsHeading">Turnos de hoy</span>
-          <span class="muted" id="ownerShiftsTotals">Confirmado: 0h 00m · Pendiente: 0h 00m</span>
-        </div>
-        <div id="ownerShiftsList" class="stack"></div>
-      </div>
-
-      <div class="card cal-card">
-        <div class="card-title">
-          <span>Calendario</span>
-          <button type="button" class="btn-soft btn-sm" id="ownShiftTodayBtn" style="min-height:30px; padding:3px 9px; font-size:11.5px;">Hoy</button>
-        </div>
-
-        <div class="cal-legend">
-          <span><span class="badge b-active">En curso</span></span>
-          <span><span class="badge b-pending">Pendiente</span></span>
-          <span><span class="badge b-confirmed">Confirmado</span></span>
-        </div>
-
-        <div class="cal-nav">
-          <button type="button" class="btn-soft btn-sm" id="ownShiftPrevMonthBtn">◀</button>
-          <strong id="ownShiftMonthTitle">Nov 2026</strong>
-          <button type="button" class="btn-soft btn-sm" id="ownShiftNextMonthBtn">▶</button>
-        </div>
-
-        <div class="kpi-2x2" id="ownShiftKpis"></div>
-
-        <div class="cal-dow">
-          <div>L</div><div>M</div><div>X</div><div>J</div><div>V</div><div>S</div><div>D</div>
-        </div>
-        <div class="cal-days" id="ownShiftCalGrid"></div>
-      </div>
-    </div>
-
-    <div id="ownerBotTasksView" class="grid-2 hidden">
-      <div class="card stack">
-        <div class="section-kicker" style="margin:0;">Asignar tarea especial</div>
-        <select id="taskEmpSelect"></select>
-        <div class="field-lbl">
-          <span>Fecha de la tarea</span>
-          <div class="date-picker-box" id="specialTaskDateBox" tabindex="0" role="button" aria-label="Seleccionar fecha de la tarea">
-            <span id="specialTaskDateDisplay" style="font-weight:700; color:var(--text);"></span>
-            <button type="button" class="btn-soft btn-sm" id="btnOpenTaskCalendar" style="min-height:32px; padding:4px 10px;">📅 Fecha</button>
-            <input type="date" id="specialTaskDateInput" />
-          </div>
-        </div>
-        <input type="text" id="specialTaskInput" placeholder="Ej: Limpiar hornos o cambiar sábanas" />
-        <button type="button" class="btn-blue" id="assignSpecialTaskBtn">Asignar tarea</button>
-      </div>
-
-      <div class="card stack">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span class="section-kicker" id="assignedTasksTitle" style="margin:0;">TAREAS ASIGNADAS</span>
-          <span class="muted" id="assignedTasksCount">0</span>
-        </div>
-        <div id="assignedTasksList" class="stack"></div>
-      </div>
-    </div>
-
-    <div id="ownerBotChatView" class="card hidden">
-      <div class="card-title">
-        <span id="ownerChatHeader">Chat</span>
-        <span class="muted">Tiempo real</span>
-      </div>
-      <div class="chat-wrap">
-        <div class="chat-list" id="ownerChatList"></div>
-        <form class="chat-bar" id="ownerChatForm">
-          <input type="text" id="ownerChatInput" placeholder="Escribe un mensaje..." />
-          <button type="submit" class="btn-blue btn-sm">Enviar</button>
-        </form>
-      </div>
-    </div>
-
-    <div class="bottom-dock">
-      <button type="button" class="dock-btn active" data-own-nav="shifts">Turnos</button>
-      <button type="button" class="dock-btn" data-own-nav="tasks">Tareas</button>
-      <button type="button" class="dock-btn" data-own-nav="chat" id="ownerNavChatBtn">Chat</button>
-    </div>
-  </div>
-
-  <div id="modalBg" class="modal-bg hidden">
-    <div class="modal-box" id="modalBox"></div>
-  </div>
-
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script>
-    (function () {
-      "use strict";
-
-      const STATE_KEY_PREFIX = "hc_home_state_v5_";
-      const LEGACY_STATE_KEY_V4 = "hc_home_state_v4_";
-      const LEGACY_STATE_KEY = "hc_visual_state_v2";
-      const PROFILES_KEY = "hc_user_profiles_v4";
-      const SESSION_KEY = "hc_visual_session_v4";
-      const VIEW_KEY = "hc_view_mode_v2";
-      const HOME_ALIAS_MAP_KEY = "hc_home_alias_map_v1";
-
-      function pad2(n) {
-        return String(Math.floor(Math.abs(Number(n) || 0))).padStart(2, "0");
-      }
-
-      function formatDMY(input) {
-        let d;
-        if (input instanceof Date) {
-          d = input;
-        } else if (typeof input === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input)) {
-          const [y, m, day] = input.split("-").map(Number);
-          d = new Date(y, m - 1, day);
-        } else {
-          d = new Date(input || Date.now());
-        }
-        return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
-      }
-
-      function parseDMYtoISO(dmyStr) {
-        const s = String(dmyStr || "").trim();
-        const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-        if (!m) return null;
-        const day = Number(m[1]);
-        const month = Number(m[2]);
-        const year = Number(m[3]);
-        if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-        const check = new Date(year, month - 1, day);
-        if (check.getFullYear() !== year || check.getMonth() !== month - 1 || check.getDate() !== day) {
-          return null;
-        }
-        return `${year}-${pad2(month)}-${pad2(day)}`;
-      }
-
-      function todayISO() {
-        const d = new Date();
-        return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-      }
-
-      function formatHM(mins) {
-        const total = Math.max(0, Math.floor(Number(mins) || 0));
-        return `${Math.floor(total / 60)}h ${pad2(total % 60)}m`;
-      }
-
-      function formatEur(val) {
-        const n = Number(val) || 0;
-        return n.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
-      }
-
-      function formatHHMM(ts) {
-        if (!ts) return "--:--";
-        const d = new Date(Number(ts));
-        return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-      }
-
-      function formatMonthLabelYM(ym) {
-        const m = String(ym || "").match(/^(\d{4})-(\d{2})$/);
-        if (!m) return String(ym || "");
-        const dt = new Date(Number(m[1]), Number(m[2]) - 1, 1);
-        if (isNaN(dt.getTime())) return String(ym);
-        return dt.toLocaleDateString("es-ES", { month: "long", year: "numeric" });
-      }
-
-      function sanitizePaidDateDMY(rawDate, fallbackTs) {
-        const s = String(rawDate || "").trim();
-        if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(s)) return s;
-        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return formatDMY(s);
-        const num = Number(s);
-        if (!isNaN(num) && num > 100000000) return formatDMY(num);
-        if (fallbackTs && !isNaN(Number(fallbackTs))) return formatDMY(Number(fallbackTs));
-        return formatDMY(todayISO());
-      }
-
-      function toast(msg) {
-        const el = document.getElementById("toast");
-        if (!el) return;
-        el.textContent = msg;
-        el.classList.remove("hidden");
-        clearTimeout(toast._t);
-        toast._t = setTimeout(() => el.classList.add("hidden"), 2400);
-      }
-
-      function escapeHtml(str) {
-        return String(str || "")
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;");
-      }
-
-      function normalizeCode(code) {
-        const raw = String(code || "").trim();
-        if (!raw) return "MARTIN";
-        if (raw.includes("__")) {
-          return raw.replace(/[^A-Za-z0-9_.-]/g, "");
-        }
-        const clean = raw.toUpperCase().replace(/[^A-Z0-9_-]/g, "");
-        return clean || "MARTIN";
-      }
-
-      function homeStorageKey(code) {
-        return STATE_KEY_PREFIX + normalizeCode(code);
-      }
-
-      // Conversión automática de arrays antiguos o diccionarios a mapa normalizado por ID
-      function toIdMap(val, idPrefix = "item") {
-        const out = {};
-        if (!val) return out;
-        if (Array.isArray(val)) {
-          val.forEach((item, idx) => {
-            if (item && typeof item === "object") {
-              const id = String(item.id || `${idPrefix}_${idx}_${Number(item.ts || item.startTs || Date.now())}`);
-              out[id] = { ...item, id };
-            }
-          });
-          return out;
-        }
-        if (typeof val === "object") {
-          Object.keys(val).forEach((k) => {
-            const item = val[k];
-            if (item && typeof item === "object") {
-              const id = String(item.id || k);
-              out[id] = { ...item, id };
-            }
-          });
-        }
-        return out;
-      }
-
-      function mapValuesSorted(mapObj, sortFn) {
-        const arr = Object.values(mapObj || {}).filter((x) => x && typeof x === "object");
-        return typeof sortFn === "function" ? arr.sort(sortFn) : arr;
-      }
-
-      function getEmptyHomeState(code = "MARTIN") {
-        const cleanCode = normalizeCode(code);
-        return {
-          homeCode: cleanCode,
-          homeAlias: cleanCode.includes("__") ? cleanCode.split("__")[0] : cleanCode,
-          masterPass: "1234",
-          updatedAt: Date.now(),
-          employees: {},
-          shifts: {},
-          tasks: {},
-          chats: {},
-          closures: {}
-        };
-      }
-
-      function getDefaultState(code = "MARTIN") {
-        const cleanCode = normalizeCode(code);
-        if (cleanCode !== "MARTIN") {
-          return getEmptyHomeState(cleanCode);
-        }
-        const tISO = todayISO();
-        const now = Date.now();
-        return {
-          homeCode: "MARTIN",
-          homeAlias: "MARTIN",
-          masterPass: "1234",
-          updatedAt: now,
-          employees: {
-            emp_wendy: {
-              id: "emp_wendy",
-              name: "Yellega",
-              pass: "Yellega",
-              rate: 12,
-              dailyHours: 4
-            },
-            emp_ana: {
-              id: "emp_ana",
-              name: "Ana",
-              pass: "Ana",
-              rate: 10,
-              dailyHours: 4
-            }
-          },
-          shifts: {
-            sh_demo_1: {
-              id: "sh_demo_1",
-              employeeId: "emp_wendy",
-              dateISO: tISO,
-              startTs: now - 2 * 3600 * 1000,
-              endTs: now - 30 * 60 * 1000,
-              status: "confirmed",
-              updatedAt: now - 1800000
-            }
-          },
-          tasks: {
-            tk_demo_1: {
-              id: "tk_demo_1",
-              employeeId: "emp_wendy",
-              dateISO: tISO,
-              title: "Revisar cocina y salón",
-              done: false,
-              createdAt: now - 1800000,
-              updatedAt: now - 1800000
-            }
-          },
-          chats: {
-            emp_wendy: {
-              m1: { id: "m1", sender: "sys", name: "Sistema", text: "Chat listo.", ts: now - 3600000 }
-            },
-            emp_ana: {}
-          },
-          closures: {}
-        };
-      }
-
-      function hashPass(str) {
-        const s = String(str || "");
-        let h = 2166136261;
-        for (let i = 0; i < s.length; i++) {
-          h ^= s.charCodeAt(i);
-          h = Math.imul(h, 16777619);
-        }
-        return "h_" + (h >>> 0).toString(16);
-      }
-
-      function loadUserProfiles() {
-        try {
-          const raw = localStorage.getItem(PROFILES_KEY);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed) && parsed.length) return parsed;
-          }
-        } catch (_) {}
-        return [
-          { id: "usr_fran", name: "Fran", role: "owner", homeCode: "MARTIN", passHash: hashPass("1234") },
-          { id: "usr_cris", name: "Cris", role: "owner", homeCode: "MARTIN", passHash: hashPass("1234") }
-        ];
-      }
-
-      function saveUserProfiles() {
-        try {
-          localStorage.setItem(PROFILES_KEY, JSON.stringify(userProfiles));
-        } catch (_) {}
-      }
-
-      function upsertUserProfile({ name, role, homeCode, rawPass }) {
-        const cleanName = String(name || "").trim();
-        if (!cleanName) return null;
-        const cleanRole = role === "employee" ? "employee" : "owner";
-        const cleanHome = normalizeCode(homeCode);
-        const trimmedPass = String(rawPass || "").trim();
-        const idx = userProfiles.findIndex((u) => u.name.toLowerCase() === cleanName.toLowerCase() && u.role === cleanRole);
-        const passToHash = trimmedPass || (idx >= 0 ? "" : (cleanRole === "owner" ? "1234" : cleanName));
-        const entry = {
-          id: idx >= 0 ? userProfiles[idx].id : ("usr_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5)),
-          name: cleanName,
-          role: cleanRole,
-          homeCode: cleanHome,
-          passHash: passToHash ? hashPass(passToHash) : userProfiles[idx].passHash
-        };
-        if (idx >= 0) {
-          userProfiles[idx] = entry;
-        } else {
-          userProfiles.push(entry);
-        }
-        saveUserProfiles();
-        return entry;
-      }
-
-      function verifyProfilePassword(profile, rawPass) {
-        const entered = String(rawPass || "").trim();
-        if (!entered) return false;
-        if (profile && profile.passHash) {
-          return hashPass(entered) === profile.passHash;
-        }
-        const fallbackMaster = String((db && db.masterPass) || "1234").trim();
-        return entered === fallbackMaster || hashPass(entered) === hashPass(fallbackMaster);
-      }
-
-      // Validación estricta de contraseña de administrador para acciones sensibles (borrar empleada)
-      function isStrictAdminPasswordValid(rawPass) {
-        const entered = String(rawPass || "").trim();
-        if (!entered) return false;
-        const currentOwnerName = String((sess && sess.ownerName) || "").trim().toLowerCase();
-        const ownerProfile = (userProfiles || []).find(
-          (u) => u && u.role === "owner" && String(u.name || "").trim().toLowerCase() === currentOwnerName
-        );
-        if (ownerProfile && ownerProfile.passHash) {
-          return hashPass(entered) === ownerProfile.passHash;
-        }
-        const masterPass = String((db && db.masterPass) || "1234").trim();
-        return entered === masterPass || hashPass(entered) === hashPass(masterPass);
-      }
-
-      // Identificador único de pestaña/dispositivo para evitar eco sonoro en el emisor
-      const CLIENT_INSTANCE_ID = "cli_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
-      const seenAlertMessageIds = new Set();
-      let hasInitializedAlertBaseline = false;
-
-      // --- Desbloqueo automático de AudioContext + Patrón repetitivo "ti-ti, ti-ti, ti-ti, ti-ti" ---
-      let audioCtxRef = null;
-      let chatAlertActive = false;
-      let chatTiTiTimer = null;
-
-      function getAudioContext() {
-        try {
-          const Ctx = window.AudioContext || window.webkitAudioContext;
-          if (!Ctx) return null;
-          if (!audioCtxRef) {
-            audioCtxRef = new Ctx();
-          }
-          if (audioCtxRef.state === "suspended") {
-            audioCtxRef.resume().catch(() => {});
-          }
-          return audioCtxRef;
-        } catch (_) {
-          return null;
-        }
-      }
-
-      function unlockAudioOnFirstGesture() {
-        const unlock = () => {
-          const ctx = getAudioContext();
-          if (ctx && ctx.state === "suspended") {
-            ctx.resume().catch(() => {});
-          }
-          if (ctx && ctx.state === "running") {
-            ["pointerdown", "touchstart", "keydown", "click"].forEach((ev) => {
-              window.removeEventListener(ev, unlock, true);
-            });
-          }
-        };
-        ["pointerdown", "touchstart", "keydown", "click"].forEach((ev) => {
-          window.addEventListener(ev, unlock, true);
-        });
-      }
-
-      function playToneSequence(freqs, stepMs = 90, type = "sine", gainPeak = 0.16) {
-        const ctx = getAudioContext();
-        if (!ctx) return;
-        const schedule = () => {
-          try {
-            const now = ctx.currentTime;
-            freqs.forEach((freq, idx) => {
-              const osc = ctx.createOscillator();
-              const gain = ctx.createGain();
-              osc.type = type;
-              osc.frequency.setValueAtTime(freq, now + (idx * stepMs) / 1000);
-              const startT = now + (idx * stepMs) / 1000;
-              const durT = Math.max(0.045, (stepMs * 0.72) / 1000);
-              gain.gain.setValueAtTime(0.0001, startT);
-              gain.gain.exponentialRampToValueAtTime(gainPeak, startT + 0.01);
-              gain.gain.exponentialRampToValueAtTime(0.0001, startT + durT);
-              osc.connect(gain);
-              gain.connect(ctx.destination);
-              osc.start(startT);
-              osc.stop(startT + durT + 0.02);
-            });
-          } catch (_) {}
-        };
-        if (ctx.state === "suspended") {
-          ctx.resume().then(schedule).catch(() => {});
-        } else {
-          schedule();
-        }
-      }
-
-      function playPunchInLocalTone() {
-        playToneSequence([587.33, 880], 85, "triangle", 0.16);
-      }
-
-      function playPunchOutLocalTone() {
-        playToneSequence([783.99, 523.25], 95, "triangle", 0.16);
-      }
-
-      // Patrón repetitivo "ti-ti, ti-ti, ti-ti, ti-ti"
-      function playTiTiQuadPattern() {
-        const ctx = getAudioContext();
-        if (!ctx) return;
-        const schedule = () => {
-          try {
-            const base = ctx.currentTime;
-            const beepDur = 0.065;
-            const pairGap = 0.14;
-            const groupGap = 0.34;
-            const groups = 4;
-            const beepsPerGroup = 2;
-
-            for (let g = 0; g < groups; g++) {
-              const groupStart = base + g * groupGap;
-              for (let b = 0; b < beepsPerGroup; b++) {
-                const t0 = groupStart + b * pairGap;
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.type = "square";
-                osc.frequency.setValueAtTime(b === 0 ? 1046.5 : 1318.5, t0);
-                gain.gain.setValueAtTime(0.0001, t0);
-                gain.gain.exponentialRampToValueAtTime(0.13, t0 + 0.008);
-                gain.gain.exponentialRampToValueAtTime(0.0001, t0 + beepDur);
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-                osc.start(t0);
-                osc.stop(t0 + beepDur + 0.015);
-              }
-            }
-          } catch (_) {}
-        };
-        if (ctx.state === "suspended") {
-          ctx.resume().then(schedule).catch(() => {});
-        } else {
-          schedule();
-        }
-      }
-
-      function updateChatTabBlinkVisual() {
-        const empChatBtn = document.getElementById("empNavChatBtn");
-        const ownChatBtn = document.getElementById("ownerNavChatBtn");
-        const isViewingEmpChat = sess.loggedIn && sess.role === "employee" && sess.empTab === "chat";
-        const isViewingOwnChat = sess.loggedIn && sess.role === "owner" && !sess.ownerTopOverlay && sess.ownerBottomTab === "chat";
-
-        if (isViewingEmpChat || isViewingOwnChat) {
-          stopChatAlert();
-          return;
-        }
-
-        if (empChatBtn) {
-          empChatBtn.classList.toggle("chat-alert-blink", chatAlertActive);
-        }
-        if (ownChatBtn) {
-          ownChatBtn.classList.toggle("chat-alert-blink", chatAlertActive);
-        }
-      }
-
-      function startChatTiTiLoop() {
-        chatAlertActive = true;
-        updateChatTabBlinkVisual();
-        playTiTiQuadPattern();
-
-        if (chatTiTiTimer) {
-          clearInterval(chatTiTiTimer);
-        }
-        chatTiTiTimer = setInterval(() => {
-          if (!chatAlertActive) {
-            clearInterval(chatTiTiTimer);
-            chatTiTiTimer = null;
-            return;
-          }
-          playTiTiQuadPattern();
-        }, 1700);
-      }
-
-      function stopChatAlert() {
-        chatAlertActive = false;
-        if (chatTiTiTimer) {
-          clearInterval(chatTiTiTimer);
-          chatTiTiTimer = null;
-        }
-        const empChatBtn = document.getElementById("empNavChatBtn");
-        const ownChatBtn = document.getElementById("ownerNavChatBtn");
-        if (empChatBtn) empChatBtn.classList.remove("chat-alert-blink");
-        if (ownChatBtn) ownChatBtn.classList.remove("chat-alert-blink");
-      }
-
-      function getCurrentActorIdentity() {
-        if (sess.role === "employee") {
-          const emp = db.employees && db.employees[sess.employeeId];
-          return {
-            role: "emp",
-            name: (emp && emp.name) || "Empleada",
-            clientId: CLIENT_INSTANCE_ID
-          };
-        }
-        return {
-          role: "owner",
-          name: sess.ownerName || "Propietario",
-          clientId: CLIENT_INSTANCE_ID
-        };
-      }
-
-      // Reglas exactas de sonido y alerta por destinatario
-      function shouldPlayBeepForMessage(msg, empChannelId) {
-        if (!msg || typeof msg !== "object") return false;
-        if (!sess.loggedIn || !sess.role) return false;
-
-        // Nunca sonar en la instancia/pestaña que originó el evento
-        if (msg.actorClientId && String(msg.actorClientId) === CLIENT_INSTANCE_ID) {
-          return false;
-        }
-
-        const myRole = sess.role === "employee" ? "emp" : "owner";
-        const myName = myRole === "emp"
-          ? String((db.employees && db.employees[sess.employeeId] && db.employees[sess.employeeId].name) || "").trim().toLowerCase()
-          : String(sess.ownerName || "").trim().toLowerCase();
-
-        // Si soy empleada, solo me conciernen mensajes del canal de mi propio empId
-        if (myRole === "emp" && empChannelId && String(empChannelId) !== String(sess.employeeId)) {
-          return false;
-        }
-
-        const target = String(msg.alertTarget || "");
-        const actorRole = String(msg.actorRole || (msg.sender === "emp" ? "emp" : (msg.sender === "owner" ? "owner" : "")));
-        const actorName = String(msg.actorName || msg.name || "").trim().toLowerCase();
-
-        if (target === "owners") {
-          return myRole === "owner";
-        }
-
-        if (target === "all_except_sender") {
-          if (actorRole === "emp") {
-            return myRole === "owner";
-          }
-          if (actorRole === "owner") {
-            if (myRole === "owner" && myName && actorName && myName === actorName) {
-              return false;
-            }
-            return true;
-          }
-        }
-
-        if (actorRole === "emp") {
-          return myRole === "owner";
-        }
-
-        if (actorRole === "owner") {
-          if (myRole === "owner" && myName && actorName && myName === actorName) {
-            return false;
-          }
-          return true;
-        }
-
-        return false;
-      }
-
-      function registerAlertBaseline(chatsObj) {
-        if (!chatsObj || typeof chatsObj !== "object") return;
-        Object.values(chatsObj).forEach((bucket) => {
-          const list = Array.isArray(bucket) ? bucket : Object.values(bucket || {});
-          list.forEach((m) => {
-            if (m && m.id) seenAlertMessageIds.add(String(m.id));
-          });
-        });
-        hasInitializedAlertBaseline = true;
-      }
-
-      function inspectNewChatMessagesForAlerts(chatsObj) {
-        if (!chatsObj || typeof chatsObj !== "object") return;
-        if (!hasInitializedAlertBaseline) {
-          registerAlertBaseline(chatsObj);
-          return;
-        }
-
-        let anyShouldBeep = false;
-        Object.keys(chatsObj).forEach((empChannelId) => {
-          const bucket = chatsObj[empChannelId];
-          if (!bucket) return;
-          const list = Array.isArray(bucket) ? bucket : Object.values(bucket);
-          list.forEach((m) => {
-            if (!m || !m.id) return;
-            const mid = String(m.id);
-            if (!seenAlertMessageIds.has(mid)) {
-              seenAlertMessageIds.add(mid);
-              if (shouldPlayBeepForMessage(m, empChannelId)) {
-                anyShouldBeep = true;
-              }
-            }
-          });
-        });
-
-        if (anyShouldBeep) {
-          startChatTiTiLoop();
-        }
-      }
-
-      function createChatMessageObject(empId, { sender, name, text, alertTarget, actorRole, actorName }) {
-        const now = Date.now();
-        const msgId = "m_" + now + "_" + Math.random().toString(36).slice(2, 7);
-        const actor = getCurrentActorIdentity();
-        const msg = {
-          id: msgId,
-          sender: sender || actor.role,
-          name: name || actor.name,
-          text: String(text || ""),
-          ts: now,
-          alertTarget: alertTarget || "all_except_sender",
-          actorClientId: CLIENT_INSTANCE_ID,
-          actorRole: actorRole || actor.role,
-          actorName: actorName || actor.name
-        };
-        seenAlertMessageIds.add(msgId);
-        if (!db.chats) db.chats = {};
-        if (!db.chats[empId] || Array.isArray(db.chats[empId])) {
-          db.chats[empId] = toIdMap(db.chats[empId], "m");
-        }
-        db.chats[empId][msgId] = msg;
-        return msg;
-      }
-
-      // --- Aislamiento multi-casa con ID único aleatorio en Firebase + Alias visible ---
-      let homeAliasMap = {};
-      try {
-        homeAliasMap = JSON.parse(localStorage.getItem(HOME_ALIAS_MAP_KEY) || "{}") || {};
-      } catch (_) {
-        homeAliasMap = {};
-      }
-
-      function saveHomeAliasMap() {
-        try {
-          localStorage.setItem(HOME_ALIAS_MAP_KEY, JSON.stringify(homeAliasMap));
-        } catch (_) {}
-      }
-
-      function generateUniqueFirebaseHomeId(alias = "") {
-        const prefix = String(alias || "HOME").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || "HOME";
-        let fbKey = "";
-        try {
-          if (rtdb) {
-            fbKey = rtdb.ref("homes").push().key || "";
-          }
-        } catch (_) {}
-        const randPart = Array.from({ length: 18 }, () =>
-          "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"[Math.floor(Math.random() * 60)]
-        ).join("");
-        const tsPart = Date.now().toString(36);
-        return `${prefix}__${fbKey || randPart}_${tsPart}_${randPart.slice(0, 10)}`;
-      }
-
-      function isUniqueHomeId(val) {
-        return typeof val === "string" && val.includes("__") && val.length >= 16;
-      }
-
-      function getDisplayHomeName(stateObj = db) {
-        if (stateObj && String(stateObj.homeAlias || "").trim()) {
-          return String(stateObj.homeAlias).trim().toUpperCase();
-        }
-        const code = String((stateObj && stateObj.homeCode) || activeHomeCode || "MARTIN").trim();
-        if (code.includes("__")) {
-          return code.split("__")[0].toUpperCase() || "HOGAR";
-        }
-        return code.toUpperCase() || "MARTIN";
-      }
-
-      function resolveTargetHomeId(inputVal, createIfMissingAlias = false) {
-        const raw = String(inputVal || "").trim();
-        if (!raw) {
-          return db.homeCode || activeHomeCode || "MARTIN";
-        }
-        if (isUniqueHomeId(raw)) {
-          return raw;
-        }
-        const upperAlias = raw.toUpperCase();
-        if (upperAlias === "MARTIN" && !homeAliasMap["MARTIN"]) {
-          return "MARTIN";
-        }
-        if (homeAliasMap[upperAlias]) {
-          return homeAliasMap[upperAlias];
-        }
-        if (createIfMissingAlias) {
-          const newId = generateUniqueFirebaseHomeId(upperAlias);
-          homeAliasMap[upperAlias] = newId;
-          saveHomeAliasMap();
-          return newId;
-        }
-        return upperAlias;
-      }
-
-      let activeHomeCode = "MARTIN";
-      let userProfiles = loadUserProfiles();
-      let db = loadHomeState("MARTIN");
-
-      const loadedSess = loadSession() || {};
-      let sess = {
-        loggedIn: false,
-        role: null,
-        ownerName: loadedSess.ownerName || "Fran",
-        employeeId: loadedSess.employeeId || "emp_wendy",
-        selectedEmpId: loadedSess.selectedEmpId || null,
-        ownerBottomTab: loadedSess.ownerBottomTab || "shifts",
-        ownerTopOverlay: null,
-        empTab: loadedSess.empTab || "fichar",
-        taskFilterISO: loadedSess.taskFilterISO || todayISO(),
-        shiftSelectedDateISO: loadedSess.shiftSelectedDateISO || todayISO()
-      };
-
-      if (!sess.shiftSelectedDateISO) {
-        sess.shiftSelectedDateISO = todayISO();
-      }
-
-      let empCalDate = new Date();
-      empCalDate.setDate(1);
-      let ownCalDate = new Date();
-      ownCalDate.setDate(1);
-
-      let editingEmpId = null;
-
-      function normalizeHomeObject(raw, fallbackCode) {
-        const cleanCode = normalizeCode((raw && (raw.homeCode || (raw.meta && raw.meta.homeCode))) || fallbackCode || "MARTIN");
-        const base = getDefaultState(cleanCode);
-        if (!raw || typeof raw !== "object") {
-          return base;
-        }
-
-        const metaObj = raw.meta && typeof raw.meta === "object" ? raw.meta : {};
-        const rawEmps = raw.employees && typeof raw.employees === "object" ? raw.employees : {};
-        const mergedEmps = {};
-        Object.keys(rawEmps).forEach((eid) => {
-          const e = rawEmps[eid];
-          if (e && typeof e === "object") {
-            mergedEmps[eid] = {
-              id: String(e.id || eid),
-              name: String(e.name || eid),
-              pass: e.pass !== undefined && e.pass !== null ? String(e.pass) : String(e.name || eid),
-              rate: Number(e.rate) || 10,
-              dailyHours: Number(e.dailyHours) || 4
-            };
-          }
-        });
-
-        const rawShiftsMap = toIdMap(raw.shifts, "sh");
-        const cleanShiftsMap = {};
-        Object.keys(rawShiftsMap).forEach((sid) => {
-          const s = rawShiftsMap[sid];
-          if (s && s.employeeId && s.startTs) {
-            cleanShiftsMap[sid] = {
-              ...s,
-              id: sid,
-              employeeId: String(s.employeeId),
-              dateISO: String(s.dateISO || todayISO()),
-              startTs: Number(s.startTs),
-              endTs: s.endTs ? Number(s.endTs) : null,
-              status: String(s.status || "pending"),
-              updatedAt: Number(s.updatedAt || s.endTs || s.startTs || 0)
-            };
-          }
-        });
-
-        const rawTasksMap = toIdMap(raw.tasks, "tk");
-        const cleanTasksMap = {};
-        Object.keys(rawTasksMap).forEach((tid) => {
-          const t = rawTasksMap[tid];
-          if (t && t.employeeId && t.title) {
-            cleanTasksMap[tid] = {
-              ...t,
-              id: tid,
-              employeeId: String(t.employeeId),
-              dateISO: String(t.dateISO || todayISO()),
-              title: String(t.title),
-              done: Boolean(t.done),
-              createdAt: Number(t.createdAt || 0),
-              updatedAt: Number(t.updatedAt || t.createdAt || 0)
-            };
-          }
-        });
-
-        const mergedChats = {};
-        const rawChats = raw.chats && typeof raw.chats === "object" ? raw.chats : {};
-        const allChatEmpIds = new Set([...Object.keys(mergedEmps), ...Object.keys(rawChats)]);
-        allChatEmpIds.forEach((eid) => {
-          mergedChats[eid] = toIdMap(rawChats[eid], "m");
-        });
-
-        const cleanClosures = {};
-        if (raw.closures && typeof raw.closures === "object") {
-          Object.keys(raw.closures).forEach((k) => {
-            if (raw.closures[k] && typeof raw.closures[k] === "object") {
-              cleanClosures[k] = raw.closures[k];
-            }
-          });
-        }
-
-        const finalEmps = raw.employees === undefined ? base.employees : mergedEmps;
-        const resolvedAlias = String(metaObj.homeAlias || raw.homeAlias || (cleanCode.includes("__") ? cleanCode.split("__")[0] : cleanCode));
-        const resolvedUpdatedAt = Math.max(Number(metaObj.updatedAt || 0), Number(raw.updatedAt || 0));
-
-        return {
-          homeCode: cleanCode,
-          homeAlias: resolvedAlias,
-          masterPass: String(metaObj.masterPass || raw.masterPass || base.masterPass),
-          updatedAt: resolvedUpdatedAt,
-          employees: finalEmps,
-          shifts: cleanShiftsMap,
-          tasks: cleanTasksMap,
-          chats: mergedChats,
-          closures: cleanClosures
-        };
-      }
-
-      function loadHomeState(code) {
-        const cleanCode = normalizeCode(code);
-        try {
-          const raw = localStorage.getItem(homeStorageKey(cleanCode));
-          if (raw) {
-            return normalizeHomeObject(JSON.parse(raw), cleanCode);
-          }
-          const legacyV4 = localStorage.getItem(LEGACY_STATE_KEY_V4 + cleanCode);
-          if (legacyV4) {
-            return normalizeHomeObject(JSON.parse(legacyV4), cleanCode);
-          }
-          if (cleanCode === "MARTIN") {
-            const legacyRaw = localStorage.getItem(LEGACY_STATE_KEY);
-            if (legacyRaw) {
-              const legacyParsed = JSON.parse(legacyRaw);
-              if (normalizeCode(legacyParsed.homeCode || "MARTIN") === "MARTIN") {
-                return normalizeHomeObject(legacyParsed, "MARTIN");
-              }
-            }
-          }
-        } catch (_) {}
-        return getDefaultState(cleanCode);
-      }
-
-      function persistHomeLocalOnly(stateObj = db) {
-        const cleanCode = normalizeCode(stateObj.homeCode || activeHomeCode);
-        stateObj.homeCode = cleanCode;
-        try {
-          localStorage.setItem(homeStorageKey(cleanCode), JSON.stringify(stateObj));
-          if (cleanCode === "MARTIN") {
-            localStorage.setItem(LEGACY_STATE_KEY, JSON.stringify(stateObj));
-          }
-        } catch (_) {}
-      }
-
-      function saveSession() {
-        try {
-          const str = JSON.stringify(sess);
-          sessionStorage.setItem(SESSION_KEY, str);
-          localStorage.setItem(SESSION_KEY, str);
-        } catch (_) {}
-      }
-
-      function loadSession() {
-        try {
-          const raw = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
-          return raw ? JSON.parse(raw) : null;
-        } catch (_) {
-          return null;
-        }
-      }
-
-      function clearSession() {
-        stopChatAlert();
-        sess.loggedIn = false;
-        sess.role = null;
-        sess.ownerTopOverlay = null;
-        try {
-          sessionStorage.removeItem(SESSION_KEY);
-          localStorage.removeItem(SESSION_KEY);
-        } catch (_) {}
-      }
-
-      function refreshNow() {
-        saveSession();
-        persistHomeLocalOnly(db);
+</div>
+
+<script>
+  const STORAGE_KEY = "home_access_engine_v1";
+  const FB_CFG_KEY = "home_access_fb_cfg_v1";
+
+  let session = null; // { homeId, userId, username, role }
+  let sessionWatcher = null;
+
+  function loadDb() {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      try { return JSON.parse(raw); } catch (_) {}
+    }
+    return { homes: {}, invites: {}, resets: {} };
+  }
+
+  function saveDb(db) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+  }
+
+  function loadFbCfg() {
+    try { return JSON.parse(localStorage.getItem(FB_CFG_KEY) || "{}"); } catch (_) { return {}; }
+  }
+
+  // Sincronización opcional con Firebase Realtime Database REST
+  async function syncRemotePath(path, data, method = "PUT") {
+    const cfg = loadFbCfg();
+    if (!cfg.url) return;
+    const base = cfg.url.replace(/\/+$/, "");
+    const authParam = cfg.token ? `?auth=${encodeURIComponent(cfg.token)}` : "";
+    const url = `${base}/${path}.json${authParam}`;
+    const opts = { method };
+    if (method !== "DELETE") {
+      opts.headers = { "Content-Type": "application/json" };
+      opts.body = JSON.stringify(data);
+    }
+    const res = await fetch(url, opts);
+    if (!res.ok) {
+      throw new Error(`Firebase HTTP ${res.status}`);
+    }
+  }
+
+  function showMsg(text, type = "info") {
+    const el = document.getElementById("feedback");
+    el.textContent = text;
+    el.className = `msg show ${type}`;
+  }
+
+  function clearMsg() {
+    const el = document.getElementById("feedback");
+    el.className = "msg";
+    el.textContent = "";
+  }
+
+  // Hash simple SHA-256 en navegador (nunca contraseña en plano)
+  async function hashPassword(password) {
+    const enc = new TextEncoder().encode(password);
+    const buf = await crypto.subtle.digest("SHA-256", enc);
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  function randomCode(prefix) {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let part = "";
+    const arr = new Uint8Array(6);
+    crypto.getRandomValues(arr);
+    for (let i = 0; i < arr.length; i++) {
+      part += chars[arr[i] % chars.length];
+    }
+    return `${prefix}-${part}`;
+  }
+
+  function makeId(prefix) {
+    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  function findHomeByRef(db, ref) {
+    const clean = (ref || "").trim().toLowerCase();
+    if (!clean) return null;
+    if (db.homes[ref.trim()]) return db.homes[ref.trim()];
+    return Object.values(db.homes).find(h => (h.name || "").trim().toLowerCase() === clean) || null;
+  }
+
+  function findMemberByUsername(home, username) {
+    const clean = (username || "").trim().toLowerCase();
+    if (!home || !home.members) return null;
+    return Object.values(home.members).find(m => (m.username || "").trim().toLowerCase() === clean) || null;
+  }
+
+  // Vigila si la sesión activa ha sido bloqueada o puesta en reset_pending
+  function startSessionWatch() {
+    if (sessionWatcher) clearInterval(sessionWatcher);
+    sessionWatcher = setInterval(() => {
+      if (!session) return;
+      const db = loadDb();
+      const home = db.homes[session.homeId];
+      const member = home && home.members ? home.members[session.userId] : null;
+      if (!member || member.status !== "active") {
+        const reason = member && member.status === "reset_pending"
+          ? "Tu acceso se ha puesto en estado de restablecimiento de contraseña. Necesitas canjear un código de reactivación de un solo uso."
+          : "Tu sesión ha sido revocada o desactivada.";
+        session = null;
         renderApp();
+        showMsg(reason, "err");
       }
+    }, 1500);
+  }
 
-      // --- Escrituras atómicas en Firebase Realtime Database ---
-      const FIREBASE_CONFIG = {
-        apiKey: "AIzaSyDYZFEZOYVwZmRnP9GYlYHz-vuEceD3O84",
-        authDomain: "homecontrol-casa.firebaseapp.com",
-        databaseURL: "https://homecontrol-casa-default-rtdb.europe-west1.firebasedatabase.app",
-        projectId: "homecontrol-casa",
-        storageBucket: "homecontrol-casa.firebasestorage.app",
-        messagingSenderId: "959693944882",
-        appId: "1:959693944882:web:775071a8e58966e6dda42b",
-        measurementId: "G-1CKQ3HCX9W"
-      };
+  async function handleCreateHome() {
+    clearMsg();
+    const homeName = document.getElementById("newHomeName").value.trim();
+    const username = document.getElementById("initOwnerName").value.trim();
+    const password = document.getElementById("initOwnerPass").value;
 
-      let rtdb = null;
-      let fbSubscribedCode = null;
-      let fbRef = null;
-      let isApplyingRemote = false;
+    if (!homeName || !username || password.length < 6) {
+      return showMsg("Indica el nombre del hogar, tu nombre y una contraseña de al menos 6 caracteres.", "err");
+    }
 
-      function initFirebaseCompat() {
-        try {
-          if (window.firebase && firebase.apps && !firebase.apps.length) {
-            firebase.initializeApp(FIREBASE_CONFIG);
-          }
-          if (window.firebase && firebase.database) {
-            rtdb = firebase.database();
-          }
-        } catch (err) {
-          console.warn("Firebase init warning:", err);
+    const db = loadDb();
+    const homeId = makeId("home");
+    const userId = makeId("usr");
+    const passHash = await hashPassword(password);
+
+    const homeObj = {
+      id: homeId,
+      name: homeName,
+      createdAt: Date.now(),
+      members: {
+        [userId]: {
+          id: userId,
+          username,
+          role: "owner",
+          status: "active",
+          passHash,
+          createdAt: Date.now()
         }
       }
+    };
 
-      function fbHomeRef(code = db.homeCode || activeHomeCode) {
-        if (!rtdb) return null;
-        const cleanCode = normalizeCode(code);
-        return rtdb.ref("homes/" + cleanCode);
+    db.homes[homeId] = homeObj;
+    saveDb(db);
+    try { await syncRemotePath(`homes/${homeId}`, homeObj, "PUT"); } catch (e) {
+      showMsg(`Guardado en local. Aviso Firebase: ${e.message}`, "info");
+    }
+
+    session = { homeId, userId, username, role: "owner" };
+    document.getElementById("newHomeName").value = "";
+    document.getElementById("initOwnerName").value = "";
+    document.getElementById("initOwnerPass").value = "";
+    renderApp();
+    startSessionWatch();
+    showMsg(`Hogar "${homeName}" creado. Tu ID interno es ${homeId}.`, "ok");
+  }
+
+  async function handleLogin() {
+    clearMsg();
+    const homeRef = document.getElementById("loginHomeRef").value;
+    const username = document.getElementById("loginUsername").value;
+    const password = document.getElementById("loginPassword").value;
+
+    const db = loadDb();
+    const home = findHomeByRef(db, homeRef);
+    if (!home) return showMsg("No se ha encontrado ese hogar.", "err");
+
+    const member = findMemberByUsername(home, username);
+    if (!member) return showMsg("Usuario no encontrado en este hogar.", "err");
+
+    // Corte inmediato si está pendiente de reactivación o bloqueado
+    if (member.status === "reset_pending") {
+      return showMsg("Acceso bloqueado: hay un restablecimiento de contraseña pendiente. Canjea tu código de reactivación de un solo uso.", "err");
+    }
+    if (member.status !== "active") {
+      return showMsg("Este usuario no está activo en el hogar.", "err");
+    }
+
+    const passHash = await hashPassword(password);
+    if (member.passHash !== passHash) {
+      return showMsg("Contraseña incorrecta.", "err");
+    }
+
+    session = { homeId: home.id, userId: member.id, username: member.username, role: member.role };
+    document.getElementById("loginPassword").value = "";
+    renderApp();
+    startSessionWatch();
+    showMsg(`Bienvenido/a, ${member.username}.`, "ok");
+  }
+
+  async function handleRedeemCode() {
+    clearMsg();
+    const code = document.getElementById("redeemCode").value.trim().toUpperCase();
+    const username = document.getElementById("redeemUsername").value.trim();
+    const password = document.getElementById("redeemPassword").value;
+
+    if (!code || !username || password.length < 6) {
+      return showMsg("Introduce el código, tu nombre de usuario y una contraseña de al menos 6 caracteres.", "err");
+    }
+
+    const db = loadDb();
+    const passHash = await hashPassword(password);
+
+    // 1. Comprobar si es código de reactivación (Opción A)
+    const resetEntry = Object.values(db.resets).find(r => r.code === code);
+    if (resetEntry) {
+      if (resetEntry.status !== "unused") {
+        return showMsg("Este código de reactivación ya fue utilizado o revocado.", "err");
+      }
+      const home = db.homes[resetEntry.homeId];
+      const member = home && home.members ? home.members[resetEntry.userId] : null;
+      if (!home || !member) {
+        return showMsg("El usuario asociado a este restablecimiento no existe.", "err");
+      }
+      if (member.username.trim().toLowerCase() !== username.toLowerCase()) {
+        return showMsg("El nombre de usuario no coincide con el usuario al que se emitió la reactivación.", "err");
       }
 
-      function fbWriteMeta(now = Date.now()) {
-        db.updatedAt = now;
-        persistHomeLocalOnly(db);
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("meta").update({
-          homeCode: db.homeCode,
-          homeAlias: getDisplayHomeName(db),
-          masterPass: db.masterPass || "1234",
-          updatedAt: now
-        }).catch(() => {});
-        root.child("updatedAt").set(now).catch(() => {});
-      }
+      // Quemar código, actualizar contraseña y reactivar cuenta
+      resetEntry.status = "used";
+      resetEntry.usedAt = Date.now();
+      member.passHash = passHash;
+      member.status = "active";
+      member.updatedAt = Date.now();
 
-      function fbWriteShiftAtomic(shiftObj) {
-        if (!shiftObj || !shiftObj.id) return;
-        const now = Date.now();
-        const cleanShift = { ...shiftObj, updatedAt: now };
-        if (!db.shifts || Array.isArray(db.shifts)) db.shifts = toIdMap(db.shifts, "sh");
-        db.shifts[cleanShift.id] = cleanShift;
-        db.updatedAt = now;
-        persistHomeLocalOnly(db);
-
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("shifts/" + cleanShift.id).set(JSON.parse(JSON.stringify(cleanShift))).catch((err) => {
-          console.warn("Atomic shift write error:", err);
-        });
-        fbWriteMeta(now);
-      }
-
-      function fbRemoveShiftAtomic(shiftId) {
-        if (!shiftId) return;
-        const now = Date.now();
-        if (db.shifts && !Array.isArray(db.shifts)) {
-          delete db.shifts[shiftId];
-        }
-        db.updatedAt = now;
-        persistHomeLocalOnly(db);
-
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("shifts/" + shiftId).remove().catch((err) => {
-          console.warn("Atomic shift remove error:", err);
-        });
-        fbWriteMeta(now);
-      }
-
-      function fbWriteTaskAtomic(taskObj) {
-        if (!taskObj || !taskObj.id) return;
-        const now = Date.now();
-        const cleanTask = { ...taskObj, updatedAt: now };
-        if (!db.tasks || Array.isArray(db.tasks)) db.tasks = toIdMap(db.tasks, "tk");
-        db.tasks[cleanTask.id] = cleanTask;
-        db.updatedAt = now;
-        persistHomeLocalOnly(db);
-
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("tasks/" + cleanTask.id).set(JSON.parse(JSON.stringify(cleanTask))).catch((err) => {
-          console.warn("Atomic task write error:", err);
-        });
-        fbWriteMeta(now);
-      }
-
-      function fbRemoveTaskAtomic(taskId) {
-        if (!taskId) return;
-        const now = Date.now();
-        if (db.tasks && !Array.isArray(db.tasks)) {
-          delete db.tasks[taskId];
-        }
-        db.updatedAt = now;
-        persistHomeLocalOnly(db);
-
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("tasks/" + taskId).remove().catch((err) => {
-          console.warn("Atomic task remove error:", err);
-        });
-        fbWriteMeta(now);
-      }
-
-      function fbWriteChatMsgAtomic(empId, msgObj) {
-        if (!empId || !msgObj || !msgObj.id) return;
-        const now = Number(msgObj.ts || Date.now());
-        if (!db.chats) db.chats = {};
-        if (!db.chats[empId] || Array.isArray(db.chats[empId])) {
-          db.chats[empId] = toIdMap(db.chats[empId], "m");
-        }
-        db.chats[empId][msgObj.id] = msgObj;
-        db.updatedAt = now;
-        persistHomeLocalOnly(db);
-
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("chats/" + empId + "/" + msgObj.id).set(JSON.parse(JSON.stringify(msgObj))).catch((err) => {
-          console.warn("Atomic chat write error:", err);
-        });
-        fbWriteMeta(now);
-      }
-
-      function fbWriteEmployeeAtomic(empObj) {
-        if (!empObj || !empObj.id) return;
-        const now = Date.now();
-        if (!db.employees) db.employees = {};
-        db.employees[empObj.id] = empObj;
-        db.updatedAt = now;
-        persistHomeLocalOnly(db);
-
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("employees/" + empObj.id).set(JSON.parse(JSON.stringify(empObj))).catch((err) => {
-          console.warn("Atomic employee write error:", err);
-        });
-        fbWriteMeta(now);
-      }
-
-      function fbRemoveEmployeeAtomic(empId) {
-        if (!empId) return;
-        const now = Date.now();
-        if (db.employees) delete db.employees[empId];
-        if (db.chats) delete db.chats[empId];
-        if (db.shifts) {
-          Object.keys(db.shifts).forEach((sid) => {
-            if (db.shifts[sid] && String(db.shifts[sid].employeeId) === String(empId)) {
-              delete db.shifts[sid];
-            }
-          });
-        }
-        if (db.tasks) {
-          Object.keys(db.tasks).forEach((tid) => {
-            if (db.tasks[tid] && String(db.tasks[tid].employeeId) === String(empId)) {
-              delete db.tasks[tid];
-            }
-          });
-        }
-        if (db.closures) {
-          Object.keys(db.closures).forEach((ck) => {
-            if (String(ck).startsWith(String(empId) + "_")) {
-              delete db.closures[ck];
-            }
-          });
-        }
-        db.updatedAt = now;
-        persistHomeLocalOnly(db);
-
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("employees/" + empId).remove().catch(() => {});
-        root.child("chats/" + empId).remove().catch(() => {});
-        root.child("shifts").set(JSON.parse(JSON.stringify(db.shifts || {}))).catch(() => {});
-        root.child("tasks").set(JSON.parse(JSON.stringify(db.tasks || {}))).catch(() => {});
-        root.child("closures").set(JSON.parse(JSON.stringify(db.closures || {}))).catch(() => {});
-        fbWriteMeta(now);
-      }
-
-      function fbWriteClosureAtomic(closureKey, closureObj) {
-        if (!closureKey) return;
-        const now = Date.now();
-        if (!db.closures) db.closures = {};
-        db.closures[closureKey] = closureObj;
-        db.updatedAt = now;
-        persistHomeLocalOnly(db);
-
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("closures/" + closureKey).set(JSON.parse(JSON.stringify(closureObj))).catch(() => {});
-        fbWriteMeta(now);
-      }
-
-      function fbRemoveClosureAtomic(closureKey) {
-        if (!closureKey) return;
-        const now = Date.now();
-        if (db.closures) delete db.closures[closureKey];
-        db.updatedAt = now;
-        persistHomeLocalOnly(db);
-
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("closures/" + closureKey).remove().catch(() => {});
-        fbWriteMeta(now);
-      }
-
-      function pushFullNormalizedHomeToFirebase(stateObj = db) {
-        const root = fbHomeRef(stateObj.homeCode);
-        if (!root || isApplyingRemote) return;
-        const payload = {
-          homeCode: stateObj.homeCode,
-          homeAlias: getDisplayHomeName(stateObj),
-          masterPass: stateObj.masterPass || "1234",
-          updatedAt: Number(stateObj.updatedAt || Date.now()),
-          meta: {
-            homeCode: stateObj.homeCode,
-            homeAlias: getDisplayHomeName(stateObj),
-            masterPass: stateObj.masterPass || "1234",
-            updatedAt: Number(stateObj.updatedAt || Date.now())
-          },
-          employees: JSON.parse(JSON.stringify(stateObj.employees || {})),
-          shifts: JSON.parse(JSON.stringify(stateObj.shifts || {})),
-          tasks: JSON.parse(JSON.stringify(stateObj.tasks || {})),
-          chats: JSON.parse(JSON.stringify(stateObj.chats || {})),
-          closures: JSON.parse(JSON.stringify(stateObj.closures || {}))
-        };
-        root.set(payload).catch((err) => {
-          console.warn("Firebase full normalized sync warning:", err);
-        });
-      }
-
-      function subscribeHome(code, onInitialLoaded) {
-        const cleanCode = normalizeCode(code || db.homeCode || "MARTIN");
-        db.homeCode = cleanCode;
-        persistHomeLocalOnly(db);
-
-        if (!rtdb) {
-          registerAlertBaseline(db.chats);
-          if (typeof onInitialLoaded === "function") onInitialLoaded(db);
-          return;
-        }
-
-        if (fbRef && fbSubscribedCode === cleanCode) {
-          if (typeof onInitialLoaded === "function") onInitialLoaded(db);
-          return;
-        }
-
-        if (fbRef) {
-          try { fbRef.off(); } catch (_) {}
-          fbRef = null;
-        }
-
-        fbSubscribedCode = cleanCode;
-        hasInitializedAlertBaseline = false;
-        fbRef = rtdb.ref("homes/" + cleanCode);
-
-        let initialDone = false;
-
-        fbRef.on("value", (snap) => {
-          const val = snap.val();
-          isApplyingRemote = true;
-          try {
-            if (val) {
-              const hadLegacyArrays = Array.isArray(val.shifts) || Array.isArray(val.tasks) ||
-                (val.chats && Object.values(val.chats).some((c) => Array.isArray(c))) || !val.meta;
-
-              const remoteState = normalizeHomeObject(val, cleanCode);
-              db = remoteState;
-              persistHomeLocalOnly(db);
-
-              if (hadLegacyArrays) {
-                isApplyingRemote = false;
-                pushFullNormalizedHomeToFirebase(db);
-                isApplyingRemote = true;
-              }
-            } else {
-              const localState = loadHomeState(cleanCode);
-              db = normalizeHomeObject(localState, cleanCode);
-              persistHomeLocalOnly(db);
-              isApplyingRemote = false;
-              pushFullNormalizedHomeToFirebase(db);
-              isApplyingRemote = true;
-            }
-
-            if (initialDone && sess.loggedIn) {
-              inspectNewChatMessagesForAlerts(db.chats);
-            } else {
-              registerAlertBaseline(db.chats);
-            }
-
-            if (sess.loggedIn && normalizeCode(db.homeCode) === cleanCode) {
-              renderApp();
-            }
-          } finally {
-            isApplyingRemote = false;
-          }
-
-          if (!initialDone) {
-            initialDone = true;
-            if (typeof onInitialLoaded === "function") onInitialLoaded(db);
-          }
-        }, (err) => {
-          console.warn("Firebase listener error:", err);
-          if (!initialDone) {
-            initialDone = true;
-            if (typeof onInitialLoaded === "function") onInitialLoaded(db);
-          }
-        });
-      }
-
-      function applyViewMode() {
-        const isTablet = localStorage.getItem(VIEW_KEY) === "tablet";
-        document.body.classList.toggle("tablet-mode", isTablet);
-        document.getElementById("loginViewModeBtn").textContent = isTablet ? "Modo Tablet" : "Modo Móvil";
-        document.querySelectorAll(".view-toggle-btn").forEach((b) => {
-          b.textContent = isTablet ? "Tablet" : "Móvil";
-        });
-      }
-
-      function toggleViewMode() {
-        const isTablet = localStorage.getItem(VIEW_KEY) === "tablet";
-        localStorage.setItem(VIEW_KEY, isTablet ? "mobile" : "tablet");
-        applyViewMode();
-      }
-
-      const GRACE_MINUTES = 70;
-      const DISMISSED_KEY = "hc_dismissed_overtime_v1";
-      const notifiedOvertime = new Set();
-
-      let dismissedOvertime = {};
+      saveDb(db);
       try {
-        dismissedOvertime = JSON.parse(localStorage.getItem(DISMISSED_KEY) || "{}") || {};
-      } catch (_) {
-        dismissedOvertime = {};
+        await syncRemotePath(`homes/${home.id}/members/${member.id}`, member, "PUT");
+        await syncRemotePath(`resets/${resetEntry.id}`, resetEntry, "PUT");
+      } catch (e) {}
+
+      session = { homeId: home.id, userId: member.id, username: member.username, role: member.role };
+      document.getElementById("redeemCode").value = "";
+      document.getElementById("redeemPassword").value = "";
+      renderApp();
+      startSessionWatch();
+      showMsg("Contraseña actualizada y acceso reactivado. Código quemado (un solo uso).", "ok");
+      return;
+    }
+
+    // 2. Comprobar si es código de alta (propietario o empleado)
+    const invite = Object.values(db.invites).find(i => i.code === code);
+    if (!invite) {
+      return showMsg("Código no válido.", "err");
+    }
+    if (invite.status !== "unused") {
+      return showMsg("Este código de un solo uso ya fue canjeado o revocado.", "err");
+    }
+
+    const home = db.homes[invite.homeId];
+    if (!home) {
+      return showMsg("El hogar asociado al código ya no existe.", "err");
+    }
+
+    if (findMemberByUsername(home, username)) {
+      return showMsg("Ya existe un miembro con ese nombre en este hogar. Elige otro nombre.", "err");
+    }
+
+    const userId = makeId("usr");
+    const newMember = {
+      id: userId,
+      username,
+      role: invite.role, // 'owner' o 'staff'
+      status: "active",
+      passHash,
+      joinedViaInvite: invite.code,
+      createdAt: Date.now()
+    };
+
+    home.members[userId] = newMember;
+    invite.status = "used";
+    invite.usedByUserId = userId;
+    invite.usedByUsername = username;
+    invite.usedAt = Date.now();
+
+    saveDb(db);
+    try {
+      await syncRemotePath(`homes/${home.id}/members/${userId}`, newMember, "PUT");
+      await syncRemotePath(`invites/${invite.id}`, invite, "PUT");
+    } catch (e) {}
+
+    session = { homeId: home.id, userId, username, role: invite.role };
+    document.getElementById("redeemCode").value = "";
+    document.getElementById("redeemPassword").value = "";
+    renderApp();
+    startSessionWatch();
+    showMsg(`Alta completada en "${home.name}" como ${invite.role === "owner" ? "Propietario" : "Empleado"}. Código quemado.`, "ok");
+  }
+
+  async function handleGenerateInvite() {
+    if (!session || session.role !== "owner") return;
+    const role = document.getElementById("genRole").value;
+    const note = document.getElementById("genNote").value.trim();
+
+    const db = loadDb();
+    const prefix = role === "owner" ? "OWN" : "STF";
+    const id = makeId("inv");
+    const invite = {
+      id,
+      code: randomCode(prefix),
+      homeId: session.homeId,
+      role,
+      note,
+      status: "unused", // unused | used | revoked
+      createdBy: session.username,
+      createdAt: Date.now()
+    };
+
+    db.invites[id] = invite;
+    saveDb(db);
+    try { await syncRemotePath(`invites/${id}`, invite, "PUT"); } catch (e) {}
+
+    document.getElementById("genNote").value = "";
+    renderOwnerPanel(db);
+    showMsg(`Código de 1 solo uso generado (${role}): ${invite.code}`, "ok");
+  }
+
+  window.revokeInvite = async function(inviteId) {
+    if (!session || session.role !== "owner") return;
+    const db = loadDb();
+    const inv = db.invites[inviteId];
+    if (!inv || inv.status !== "unused") return;
+    inv.status = "revoked";
+    inv.revokedAt = Date.now();
+    saveDb(db);
+    try { await syncRemotePath(`invites/${inviteId}`, inv, "PUT"); } catch (e) {}
+    renderOwnerPanel(db);
+    showMsg(`Código ${inv.code} revocado.`, "info");
+  };
+
+  // Opción A: bloquear/invalidar acceso actual y emitir código de reactivación de 1 solo uso
+  window.issueResetCode = async function(memberId) {
+    if (!session || session.role !== "owner") return;
+    const db = loadDb();
+    const home = db.homes[session.homeId];
+    const member = home && home.members ? home.members[memberId] : null;
+    if (!member) return;
+
+    // Invalidar cualquier código de reset previo no usado de ese usuario
+    Object.values(db.resets).forEach(r => {
+      if (r.homeId === home.id && r.userId === member.id && r.status === "unused") {
+        r.status = "revoked";
       }
+    });
 
-      function saveDismissedOvertime() {
-        try {
-          localStorage.setItem(DISMISSED_KEY, JSON.stringify(dismissedOvertime));
-        } catch (_) {}
-      }
+    // Bloquear/invalidar acceso anterior de inmediato
+    member.status = "reset_pending";
+    member.passHash = null;
+    member.resetRequestedAt = Date.now();
 
-      function getAllShiftsList() {
-        return mapValuesSorted(db.shifts, (a, b) => Number(b.startTs || 0) - Number(a.startTs || 0));
-      }
+    const resetId = makeId("rst");
+    const resetObj = {
+      id: resetId,
+      code: randomCode("RST"),
+      homeId: home.id,
+      userId: member.id,
+      username: member.username,
+      role: member.role,
+      status: "unused",
+      issuedBy: session.username,
+      createdAt: Date.now()
+    };
 
-      function getAllTasksList() {
-        return mapValuesSorted(db.tasks, (a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
-      }
+    db.resets[resetId] = resetObj;
+    saveDb(db);
 
-      function shiftMinutes(sh, now = Date.now()) {
-        if (!sh || !sh.startTs) return 0;
-        const end = sh.status === "active" ? now : (sh.endTs || sh.startTs);
-        return Math.max(0, Math.floor((Number(end) - Number(sh.startTs)) / 60000));
-      }
+    try {
+      await syncRemotePath(`homes/${home.id}/members/${member.id}`, member, "PUT");
+      await syncRemotePath(`resets/${resetId}`, resetObj, "PUT");
+    } catch (e) {}
 
-      function expectedShiftMinutes(sh) {
-        const emp = sh ? db.employees[sh.employeeId] : null;
-        const hrs = emp && Number(emp.dailyHours) > 0 ? Number(emp.dailyHours) : 4;
-        return Math.round(hrs * 60);
-      }
+    renderOwnerPanel(db);
+    showMsg(`Acceso anterior de ${member.username} invalidado. Código de reactivación (1 uso): ${resetObj.code}`, "warn");
+  };
 
-      function overtimeThresholdMinutes(sh) {
-        return expectedShiftMinutes(sh) + GRACE_MINUTES;
-      }
+  window.toggleMemberActive = async function(memberId) {
+    if (!session || session.role !== "owner") return;
+    const db = loadDb();
+    const home = db.homes[session.homeId];
+    const member = home && home.members ? home.members[memberId] : null;
+    if (!member || member.id === session.userId) return;
 
-      function isOvertimeThreshold(sh, now = Date.now()) {
-        if (!sh || !sh.startTs) return false;
-        return shiftMinutes(sh, now) >= overtimeThresholdMinutes(sh);
-      }
+    member.status = member.status === "active" ? "disabled" : "active";
+    saveDb(db);
+    try { await syncRemotePath(`homes/${home.id}/members/${member.id}`, member, "PUT"); } catch (e) {}
+    renderOwnerPanel(db);
+    showMsg(`Estado de ${member.username}: ${member.status}.`, "info");
+  };
 
-      function overtimeAlertKey(sh) {
-        return `${sh.id}_${sh.status}`;
-      }
+  async function handleRenameHome() {
+    if (!session || session.role !== "owner") return;
+    const newName = document.getElementById("renameHomeInput").value.trim();
+    if (!newName) return showMsg("Escribe un nombre válido para el hogar.", "err");
 
-      function isAlertDismissed(sh) {
-        return Boolean(dismissedOvertime[overtimeAlertKey(sh)]);
-      }
+    const db = loadDb();
+    const home = db.homes[session.homeId];
+    if (!home) return;
+    home.name = newName;
+    saveDb(db);
+    try { await syncRemotePath(`homes/${home.id}/name`, newName, "PUT"); } catch (e) {}
 
-      function dismissAlertForShift(sh) {
-        if (!sh) return;
-        dismissedOvertime[overtimeAlertKey(sh)] = Date.now();
-        saveDismissedOvertime();
-      }
+    document.getElementById("renameHomeInput").value = "";
+    renderApp();
+    showMsg(`Nombre del hogar actualizado a "${newName}".`, "ok");
+  }
 
-      function checkAndNotifyOvertime(sh, now = Date.now()) {
-        if (!sh || !isOvertimeThreshold(sh, now) || isAlertDismissed(sh)) return;
-        const key = overtimeAlertKey(sh);
-        if (!notifiedOvertime.has(key)) {
-          notifiedOvertime.add(key);
-          const emp = db.employees[sh.employeeId];
-          const who = emp ? emp.name : "Turno";
-          toast(`Aviso: ${who} lleva ${formatHM(shiftMinutes(sh, now))} (+1h10m margen)`);
-        }
-      }
+  function renderOwnerPanel(db) {
+    const home = db.homes[session.homeId];
+    const invitesEl = document.getElementById("invitesList");
+    const membersEl = document.getElementById("membersList");
 
-      function getActiveShift(empId) {
-        return getAllShiftsList().find((s) => s.employeeId === empId && s.status === "active") || null;
-      }
+    const homeInvites = Object.values(db.invites)
+      .filter(i => i.homeId === home.id)
+      .sort((a, b) => b.createdAt - a.createdAt);
 
-      function renderLogin() {
-        document.getElementById("loginScreen").classList.remove("hidden");
-        document.getElementById("empScreen").classList.add("hidden");
-        document.getElementById("ownerScreen").classList.add("hidden");
+    if (!homeInvites.length) {
+      invitesEl.innerHTML = `<div class="muted">No hay códigos generados para este hogar.</div>`;
+    } else {
+      invitesEl.innerHTML = homeInvites.map(inv => {
+        const stBadge = inv.status === "unused"
+          ? `<span class="badge b-warn">1 solo uso · pendiente</span>`
+          : inv.status === "used"
+            ? `<span class="badge b-staff">usado (${inv.usedByUsername || ""})</span>`
+            : `<span class="badge b-err">revocado</span>`;
+        const roleBadge = inv.role === "owner"
+          ? `<span class="badge b-owner">Propietario</span>`
+          : `<span class="badge b-staff">Empleado</span>`;
 
-        document.getElementById("homeCodeInput").value = getDisplayHomeName(db) || "";
-        const empList = Object.values(db.employees || {});
-        document.getElementById("empCountLabel").textContent = `${empList.length} disponibles`;
-
-        const sel = document.getElementById("empLoginSelect");
-        sel.innerHTML = empList.map((e) => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.name)}</option>`).join("");
-
-        const chipsWrap = document.getElementById("savedOwnerChips");
-        const currentName = document.getElementById("ownerNameInput").value.trim();
-        const ownersOnly = userProfiles.filter((u) => u.role === "owner");
-        chipsWrap.innerHTML = ownersOnly.map((u) => {
-          const isSel = currentName.toLowerCase() === u.name.toLowerCase();
-          const dispHome = u.homeCode && u.homeCode.includes("__") ? u.homeCode.split("__")[0] : (u.homeCode || "");
-          return `<button type="button" class="profile-chip ${isSel ? "selected" : ""}" data-prof="${escapeHtml(u.name)}" data-prof-home="${escapeHtml(dispHome)}">👤 ${escapeHtml(u.name)}</button>`;
-        }).join("");
-
-        chipsWrap.querySelectorAll("[data-prof]").forEach((btn) => {
-          btn.onclick = () => {
-            const pName = btn.getAttribute("data-prof");
-            const pHome = btn.getAttribute("data-prof-home");
-            document.getElementById("ownerNameInput").value = pName;
-            if (pHome) {
-              document.getElementById("homeCodeInput").value = pHome;
-            }
-            renderLogin();
-          };
-        });
-      }
-
-      function renderApp() {
-        applyViewMode();
-        if (!sess.loggedIn || !sess.role) {
-          renderLogin();
-          return;
-        }
-        document.getElementById("loginScreen").classList.add("hidden");
-        if (sess.role === "employee") {
-          document.getElementById("ownerScreen").classList.add("hidden");
-          document.getElementById("empScreen").classList.remove("hidden");
-          renderEmployeeScreen();
-        } else {
-          document.getElementById("empScreen").classList.add("hidden");
-          document.getElementById("ownerScreen").classList.remove("hidden");
-          renderOwnerScreen();
-        }
-        updateChatTabBlinkVisual();
-      }
-
-      function renderEmployeeScreen() {
-        const emp = db.employees[sess.employeeId] || Object.values(db.employees || {})[0];
-        if (!emp) {
-          clearSession();
-          renderLogin();
-          return;
-        }
-        sess.employeeId = emp.id;
-        saveSession();
-
-        document.getElementById("empTopName").textContent = emp.name;
-
-        document.querySelectorAll("[data-emp-nav]").forEach((btn) => {
-          btn.classList.toggle("active", btn.getAttribute("data-emp-nav") === sess.empTab);
-        });
-
-        document.getElementById("empViewFichar").classList.toggle("hidden", sess.empTab !== "fichar");
-        document.getElementById("empViewCal").classList.toggle("hidden", sess.empTab !== "cal");
-        document.getElementById("empViewChat").classList.toggle("hidden", sess.empTab !== "chat");
-
-        if (sess.empTab === "fichar") {
-          const active = getActiveShift(emp.id);
-          const btnIn = document.getElementById("btnPunchIn");
-          const btnOut = document.getElementById("btnPunchOut");
-
-          const topBanner = document.getElementById("empTopAlertBanner");
-          if (active) {
-            const actMins = shiftMinutes(active);
-            document.getElementById("empShiftStateLabel").textContent = "TURNO EN CURSO";
-            document.getElementById("empEntryTimeLabel").textContent = `Entrada ${formatHHMM(active.startTs)}`;
-            document.getElementById("empChronoDisplay").textContent = formatHM(actMins);
-            btnIn.disabled = true;
-            btnIn.classList.remove("ready");
-            btnOut.disabled = false;
-            checkAndNotifyOvertime(active);
-
-            if (isOvertimeThreshold(active) && !isAlertDismissed(active)) {
-              topBanner.innerHTML = `
-                <span>Aviso: llevas ${formatHM(actMins)} (umbral ${formatHM(overtimeThresholdMinutes(active))} por ${emp.dailyHours || 4}h asignadas + 1h 10m). ¿Olvidaste fichar salida o haces horas extras?</span>
-                <button type="button" class="btn-soft btn-sm" id="empDismissAlertBtn">OK</button>
-              `;
-              topBanner.classList.remove("hidden");
-              document.getElementById("empDismissAlertBtn").onclick = () => {
-                dismissAlertForShift(active);
-                renderEmployeeScreen();
-              };
-            } else {
-              topBanner.classList.add("hidden");
-              topBanner.innerHTML = "";
-            }
-          } else {
-            document.getElementById("empShiftStateLabel").textContent = "SIN TURNO ACTIVO";
-            document.getElementById("empEntryTimeLabel").textContent = "";
-            document.getElementById("empChronoDisplay").textContent = "0h 00m";
-            btnIn.disabled = false;
-            btnIn.classList.add("ready");
-            btnOut.disabled = true;
-            topBanner.classList.add("hidden");
-            topBanner.innerHTML = "";
-          }
-
-          const tISO = todayISO();
-          const todayMins = getAllShiftsList()
-            .filter((s) => s.employeeId === emp.id && s.dateISO === tISO)
-            .reduce((acc, s) => acc + shiftMinutes(s), 0);
-          document.getElementById("empTodaySummary").textContent = `Hoy acumulado: ${formatHM(todayMins)}`;
-
-          const tasks = getAllTasksList().filter((t) => String(t.employeeId) === String(emp.id) && t.dateISO === tISO);
-          const doneCount = tasks.filter((t) => t.done).length;
-          document.getElementById("empTasksCounter").textContent = `${doneCount}/${tasks.length}`;
-
-          const listEl = document.getElementById("empTodayTasksList");
-          if (!tasks.length) {
-            listEl.innerHTML = `<div class="muted">Sin tareas especiales hoy</div>`;
-          } else {
-            listEl.innerHTML = tasks.map((t) => `
-              <div class="task-row">
-                <label>
-                  <input type="checkbox" data-etask="${escapeHtml(t.id)}" ${t.done ? "checked" : ""} />
-                  <span class="${t.done ? "done-text" : ""}">${escapeHtml(t.title)}</span>
-                </label>
-              </div>
-            `).join("");
-            listEl.querySelectorAll("[data-etask]").forEach((cb) => {
-              cb.onchange = () => {
-                const tid = cb.getAttribute("data-etask");
-                const tk = db.tasks && db.tasks[tid];
-                if (tk) {
-                  fbWriteTaskAtomic({ ...tk, done: cb.checked });
-                  renderEmployeeScreen();
-                }
-              };
-            });
-          }
-        } else if (sess.empTab === "cal") {
-          renderCalendarGridAndKpis(emp.id, empCalDate, "empMonthTitle", "empKpis", "empCalGrid", null, null);
-        } else if (sess.empTab === "chat") {
-          stopChatAlert();
-          document.getElementById("empChatHeader").textContent = `Chat · ${emp.name}`;
-          renderChat("empChatList", emp.id, "emp");
-        }
-        updateChatTabBlinkVisual();
-      }
-
-      function renderOwnerScreen() {
-        document.getElementById("ownerTopName").textContent = sess.ownerName || "Propietario";
-        document.getElementById("ownerTopHome").textContent = getDisplayHomeName(db);
-
-        const emps = Object.values(db.employees || {});
-        const sel = document.getElementById("ownerEmpSelect");
-        if (!emps.length) {
-          sess.selectedEmpId = null;
-          sel.innerHTML = `<option value="">Sin empleadas</option>`;
-        } else {
-          if (!sess.selectedEmpId || !db.employees[sess.selectedEmpId]) {
-            sess.selectedEmpId = emps[0].id;
-          }
-          sel.innerHTML = emps.map((e) => `<option value="${escapeHtml(e.id)}" ${e.id === sess.selectedEmpId ? "selected" : ""}>${escapeHtml(e.name)}</option>`).join("");
-        }
-
-        const isEmployeesTab = sess.ownerTopOverlay === "employees";
-        const empSelRow = document.getElementById("ownerEmpSelectRow");
-        const addEmpTopBar = document.getElementById("ownerAddEmpTopBar");
-        if (empSelRow) empSelRow.classList.toggle("hidden", isEmployeesTab);
-        if (addEmpTopBar) addEmpTopBar.classList.toggle("hidden", !isEmployeesTab);
-
-        document.getElementById("topBtnEmployees").classList.toggle("active-pill", sess.ownerTopOverlay === "employees");
-        document.getElementById("topBtnPay").classList.toggle("active-pill", sess.ownerTopOverlay === "pay");
-
-        const hasOverlay = Boolean(sess.ownerTopOverlay);
-        document.getElementById("ownerTopEmployeesView").classList.toggle("hidden", sess.ownerTopOverlay !== "employees");
-        document.getElementById("ownerTopPayView").classList.toggle("hidden", sess.ownerTopOverlay !== "pay");
-
-        document.getElementById("ownerBotShiftsView").classList.toggle("hidden", hasOverlay || sess.ownerBottomTab !== "shifts");
-        document.getElementById("ownerBotTasksView").classList.toggle("hidden", hasOverlay || sess.ownerBottomTab !== "tasks");
-        document.getElementById("ownerBotChatView").classList.toggle("hidden", hasOverlay || sess.ownerBottomTab !== "chat");
-
-        document.querySelectorAll("[data-own-nav]").forEach((btn) => {
-          btn.classList.toggle("active", !hasOverlay && btn.getAttribute("data-own-nav") === sess.ownerBottomTab);
-        });
-
-        const empId = sess.selectedEmpId;
-        const emp = empId ? db.employees[empId] : null;
-
-        if (sess.ownerTopOverlay === "employees") {
-          renderOwnerEmployeesManager();
-        } else if (sess.ownerTopOverlay === "pay") {
-          const reopenBtn = document.getElementById("reopenMonthPayBtn");
-          if (emp) {
-            renderCalendarGridAndKpis(
-              emp.id,
-              ownCalDate,
-              "ownPayMonthTitle",
-              "ownPayKpis",
-              "ownPayCalGrid",
-              null,
-              (confMins, totalEur, ym) => {
-                const key = `${emp.id}_${ym}`;
-                const savedClosure = db.closures && db.closures[key];
-                if (reopenBtn) {
-                  reopenBtn.classList.toggle("hidden", !savedClosure);
-                }
-                const titleEl = document.getElementById("ownPayMonthTitle");
-                if (titleEl) {
-                  const baseMonthTxt = ownCalDate.toLocaleDateString("es-ES", { month: "long", year: "numeric" });
-                  titleEl.innerHTML = savedClosure
-                    ? `${escapeHtml(baseMonthTxt)} <span class="badge b-confirmed" style="margin-left:6px; vertical-align:middle;">Cerrado</span>`
-                    : escapeHtml(baseMonthTxt);
-                }
-                document.getElementById("ownPaySummaryText").textContent = `Total confirmado: ${formatEur(totalEur)} (${formatHM(confMins)})`;
-                const amtInp = document.getElementById("ownPayAmountInput");
-                const dtInp = document.getElementById("ownPayDateInput");
-                const badgeEl = document.getElementById("ownPayLastSavedBadge");
-                if (document.activeElement !== amtInp) {
-                  amtInp.value = savedClosure ? Number(savedClosure.amount).toFixed(2) : totalEur.toFixed(2);
-                }
-                if (document.activeElement !== dtInp) {
-                  dtInp.value = savedClosure ? sanitizePaidDateDMY(savedClosure.paidDMY, savedClosure.closedAt) : formatDMY(todayISO());
-                }
-                if (badgeEl) {
-                  badgeEl.textContent = savedClosure
-                    ? `Cerrado y guardado: ${formatEur(savedClosure.amount)} el ${sanitizePaidDateDMY(savedClosure.paidDMY, savedClosure.closedAt)}`
-                    : "Mes aún no cerrado";
-                }
-              }
-            );
-          } else if (reopenBtn) {
-            reopenBtn.classList.add("hidden");
-          }
-        } else if (sess.ownerBottomTab === "shifts") {
-          renderOwnerShiftsAndCalendar(emp);
-        } else if (sess.ownerBottomTab === "tasks") {
-          renderOwnerTasks(emp);
-        } else if (sess.ownerBottomTab === "chat") {
-          stopChatAlert();
-          document.getElementById("ownerChatHeader").textContent = emp ? `Chat · ${emp.name}` : "Chat";
-          renderChat("ownerChatList", empId, "owner");
-        }
-        updateChatTabBlinkVisual();
-      }
-
-      function openDeleteShiftConfirmModal(shiftId) {
-        const sh = shiftId && db.shifts && db.shifts[shiftId];
-        if (!sh) return;
-
-        const bg = document.getElementById("modalBg");
-        const box = document.getElementById("modalBox");
-        box.innerHTML = `
-          <h3 style="margin:0 0 8px;">Eliminar turno</h3>
-          <p style="margin:0 0 14px; font-size:15px;">¿Estás seguro de que quieres eliminar este turno?</p>
-          <div class="row-wrap" style="justify-content:flex-end; gap:10px;">
-            <button type="button" class="btn-soft btn-sm" id="mDelShiftNo" style="min-width:96px;">No</button>
-            <button type="button" class="btn-red btn-sm" id="mDelShiftYes" style="min-width:96px;">Sí</button>
-          </div>
-        `;
-        bg.classList.remove("hidden");
-
-        document.getElementById("mDelShiftNo").onclick = () => {
-          bg.classList.add("hidden");
-        };
-
-        document.getElementById("mDelShiftYes").onclick = () => {
-          bg.classList.add("hidden");
-          const targetSh = db.shifts && db.shifts[shiftId];
-          if (targetSh) {
-            delete dismissedOvertime[`${targetSh.id}_active`];
-            delete dismissedOvertime[`${targetSh.id}_pending`];
-            delete dismissedOvertime[`${targetSh.id}_confirmed`];
-            saveDismissedOvertime();
-            notifiedOvertime.delete(`${targetSh.id}_active`);
-            notifiedOvertime.delete(`${targetSh.id}_pending`);
-            notifiedOvertime.delete(`${targetSh.id}_confirmed`);
-          }
-          fbRemoveShiftAtomic(shiftId);
-          refreshNow();
-          toast("Turno eliminado");
-        };
-      }
-
-      function renderOwnerShiftsAndCalendar(emp) {
-        const listEl = document.getElementById("ownerShiftsList");
-        const tISO = todayISO();
-        const targetISO = sess.shiftSelectedDateISO || tISO;
-
-        document.getElementById("ownerShiftsHeading").textContent =
-          targetISO === tISO ? "Turnos de hoy" : `Turnos · ${formatDMY(targetISO)}`;
-
-        if (!emp) {
-          document.getElementById("ownerShiftsTotals").textContent = "Confirmado: 0h 00m · Pendiente: 0h 00m";
-          listEl.innerHTML = `<div class="muted">Crea o selecciona una empleada.</div>`;
-          document.getElementById("ownShiftKpis").innerHTML = "";
-          document.getElementById("ownShiftCalGrid").innerHTML = "";
-          return;
-        }
-
-        const allShifts = getAllShiftsList();
-        const topOwnBanner = document.getElementById("ownerTopAlertBanner");
-        const shifts = allShifts.filter((s) => s.employeeId === emp.id && s.dateISO === targetISO);
-        const confMins = shifts.filter((s) => s.status === "confirmed").reduce((a, s) => a + shiftMinutes(s), 0);
-        const pendMins = shifts.filter((s) => s.status === "pending").reduce((a, s) => a + shiftMinutes(s), 0);
-        document.getElementById("ownerShiftsTotals").textContent = `Confirmado: ${formatHM(confMins)} · Pendiente: ${formatHM(pendMins)}`;
-
-        const allFlaggedShifts = allShifts.filter((s) => isOvertimeThreshold(s));
-        allFlaggedShifts.forEach((s) => checkAndNotifyOvertime(s));
-
-        const visibleFlagged = allFlaggedShifts.filter((s) => !isAlertDismissed(s));
-        if (visibleFlagged.length > 0) {
-          const first = visibleFlagged[0];
-          const firstEmp = db.employees[first.employeeId];
-          const whoLabel = firstEmp ? firstEmp.name : "Turno";
-          const durLabel = formatHM(shiftMinutes(first));
-          const extraCount = visibleFlagged.length > 1 ? ` (+${visibleFlagged.length - 1} más)` : "";
-          const threshLabel = formatHM(overtimeThresholdMinutes(first));
-          topOwnBanner.innerHTML = `
-            <span>Aviso: ${escapeHtml(whoLabel)} lleva ${durLabel} (aviso a las ${threshLabel})${extraCount}. Posible olvido de salida o horas extras.</span>
-            <div class="row-wrap" style="gap:6px;">
-              <button type="button" class="btn-soft btn-sm" id="ownReviewAlertBtn">Revisar</button>
-              <button type="button" class="btn-blue btn-sm" id="ownOkAlertBtn">OK</button>
+        return `
+          <div class="list-item">
+            <div>
+              <span class="code-box">${inv.code}</span>
+              ${roleBadge} ${stBadge}
+              <div class="muted" style="margin-top:4px;">${inv.note ? `Nota: ${inv.note} · ` : ""}Creado por ${inv.createdBy}</div>
             </div>
-          `;
-          topOwnBanner.classList.remove("hidden");
-
-          document.getElementById("ownReviewAlertBtn").onclick = () => {
-            sess.ownerTopOverlay = null;
-            sess.ownerBottomTab = "shifts";
-            sess.selectedEmpId = first.employeeId;
-            sess.shiftSelectedDateISO = first.dateISO;
-            const dObj = new Date(first.dateISO + "T00:00:00");
-            if (!isNaN(dObj.getTime())) {
-              ownCalDate = new Date(dObj.getFullYear(), dObj.getMonth(), 1);
-            }
-            saveSession();
-            renderOwnerScreen();
-          };
-
-          document.getElementById("ownOkAlertBtn").onclick = () => {
-            visibleFlagged.forEach((s) => dismissAlertForShift(s));
-            renderOwnerScreen();
-          };
-        } else {
-          topOwnBanner.classList.add("hidden");
-          topOwnBanner.innerHTML = "";
-        }
-
-        if (!shifts.length) {
-          listEl.innerHTML = `<div class="muted">No hay turnos el ${formatDMY(targetISO)} para ${escapeHtml(emp.name)}.</div>`;
-        } else {
-          listEl.innerHTML = shifts.map((s) => {
-            const mins = shiftMinutes(s);
-            const overFlag = isOvertimeThreshold(s);
-            const eur = (mins / 60) * (Number(emp.rate) || 0);
-            const badgeCls = s.status === "confirmed" ? "b-confirmed" : (s.status === "pending" ? "b-pending" : "b-active");
-            const badgeTxt = s.status === "confirmed" ? "Confirmado" : (s.status === "pending" ? "Pendiente" : "En curso");
-            return `
-              <div class="shift-item" ${overFlag ? 'style="border-color:#f59e0b;"' : ""}>
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                  <strong>${formatDMY(s.dateISO)} · ${formatHHMM(s.startTs)} – ${s.status === "active" ? "Ahora" : formatHHMM(s.endTs)}</strong>
-                  <div class="row-wrap" style="gap:5px;">
-                    ${overFlag ? `<span class="badge b-pending">≥ ${formatHM(overtimeThresholdMinutes(s))}</span>` : ""}
-                    <span class="badge ${badgeCls}">${badgeTxt}</span>
-                  </div>
-                </div>
-                <div class="muted">Duración: <strong>${formatHM(mins)}</strong> · Tarifa: ${formatEur(emp.rate)}/h · Importe: <strong>${formatEur(eur)}</strong></div>
-                <div class="row-wrap">
-                  ${s.status === "pending" ? `<button type="button" class="btn-green btn-sm" data-confirm-sh="${escapeHtml(s.id)}">Confirmar</button>` : ""}
-                  <button type="button" class="btn-soft btn-sm" data-edit-sh="${escapeHtml(s.id)}">Ajustar</button>
-                  <button type="button" class="btn-red btn-sm" data-del-sh="${escapeHtml(s.id)}">Eliminar turno</button>
-                </div>
-              </div>
-            `;
-          }).join("");
-
-          listEl.querySelectorAll("[data-confirm-sh]").forEach((btn) => {
-            btn.onclick = () => {
-              const sid = btn.getAttribute("data-confirm-sh");
-              const sh = db.shifts && db.shifts[sid];
-              if (sh) {
-                const confirmedShift = { ...sh, status: "confirmed" };
-                fbWriteShiftAtomic(confirmedShift);
-
-                const confBy = sess.ownerName || "Propietario";
-                const shDate = confirmedShift.dateISO ? formatDMY(confirmedShift.dateISO) : formatDMY(todayISO());
-                const inTime = formatHHMM(confirmedShift.startTs);
-                const outTime = confirmedShift.endTs ? formatHHMM(confirmedShift.endTs) : "--:--";
-                const durTxt = formatHM(shiftMinutes(confirmedShift));
-
-                const msg = createChatMessageObject(confirmedShift.employeeId, {
-                  sender: "owner",
-                  name: confBy,
-                  text: `Turno confirmado (${shDate}) · Entrada ${inTime} – Salida ${outTime} (${durTxt}) por ${confBy}`,
-                  alertTarget: "all_except_sender",
-                  actorRole: "owner",
-                  actorName: confBy
-                });
-                fbWriteChatMsgAtomic(confirmedShift.employeeId, msg);
-
-                refreshNow();
-                toast("Turno confirmado.");
-              }
-            };
-          });
-
-          listEl.querySelectorAll("[data-edit-sh]").forEach((btn) => {
-            btn.onclick = () => openAdjustShiftModal(btn.getAttribute("data-edit-sh"));
-          });
-
-          listEl.querySelectorAll("[data-del-sh]").forEach((btn) => {
-            btn.onclick = (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              openDeleteShiftConfirmModal(btn.getAttribute("data-del-sh"));
-            };
-          });
-        }
-
-        renderCalendarGridAndKpis(
-          emp.id,
-          ownCalDate,
-          "ownShiftMonthTitle",
-          "ownShiftKpis",
-          "ownShiftCalGrid",
-          targetISO,
-          null
-        );
-      }
-
-      function openDatePicker(inputEl) {
-        if (!inputEl) return;
-        try {
-          inputEl.focus({ preventScroll: true });
-        } catch (_) {
-          try { inputEl.focus(); } catch (_) {}
-        }
-        if (typeof inputEl.showPicker === "function") {
-          try {
-            inputEl.showPicker();
-            return;
-          } catch (_) {}
-        }
-        try {
-          inputEl.click();
-        } catch (_) {}
-      }
-
-      function syncTaskDateControls(isoDate) {
-        const cleanISO = /^\d{4}-\d{2}-\d{2}$/.test(String(isoDate || "")) ? isoDate : todayISO();
-        const dateInp = document.getElementById("specialTaskDateInput");
-        const dateDisp = document.getElementById("specialTaskDateDisplay");
-        if (dateInp && dateInp.value !== cleanISO) {
-          dateInp.value = cleanISO;
-        }
-        if (dateDisp) {
-          dateDisp.textContent = formatDMY(cleanISO);
-        }
-      }
-
-      function renderOwnerTasks(emp) {
-        const emps = Object.values(db.employees || {});
-        const taskEmpSel = document.getElementById("taskEmpSelect");
-        const prevSelected = taskEmpSel.value || sess.selectedEmpId || (emp && emp.id) || "";
-        taskEmpSel.innerHTML = emps.map((e) => `<option value="${escapeHtml(e.id)}" ${e.id === prevSelected ? "selected" : ""}>${escapeHtml(e.name)}</option>`).join("");
-        if (prevSelected && db.employees[prevSelected]) {
-          taskEmpSel.value = prevSelected;
-        }
-
-        const activeEmpId = taskEmpSel.value || (emp && emp.id) || "";
-        const activeEmp = activeEmpId ? db.employees[activeEmpId] : null;
-
-        const filterISO = sess.taskFilterISO || todayISO();
-        syncTaskDateControls(filterISO);
-
-        document.getElementById("assignedTasksTitle").textContent = activeEmp
-          ? `TAREAS ASIGNADAS · ${activeEmp.name.toUpperCase()} (${formatDMY(filterISO)})`
-          : "TAREAS ASIGNADAS";
-
-        const filtered = getAllTasksList().filter((t) => t.employeeId === activeEmpId && t.dateISO === filterISO);
-        document.getElementById("assignedTasksCount").textContent = String(filtered.length);
-
-        const listEl = document.getElementById("assignedTasksList");
-        if (!activeEmpId) {
-          listEl.innerHTML = `<div class="muted">Selecciona o crea una empleada para asignar tareas.</div>`;
-          return;
-        }
-        if (!filtered.length) {
-          listEl.innerHTML = `<div class="muted">Sin tareas asignadas para ${formatDMY(filterISO)}.</div>`;
-          return;
-        }
-
-        listEl.innerHTML = filtered.map((t) => `
-          <div class="task-row" data-task-row="${escapeHtml(t.id)}">
-            <label>
-              <input type="checkbox" data-otask="${escapeHtml(t.id)}" ${t.done ? "checked" : ""} />
-              <span class="${t.done ? "done-text" : ""}">${escapeHtml(t.title)}</span>
-            </label>
-            <button type="button" class="btn-red btn-sm" data-deltask="${escapeHtml(t.id)}">✕</button>
-          </div>
-        `).join("");
-
-        listEl.querySelectorAll("[data-otask]").forEach((cb) => {
-          cb.onchange = () => {
-            const tid = cb.getAttribute("data-otask");
-            const tk = db.tasks && db.tasks[tid];
-            if (tk) {
-              fbWriteTaskAtomic({ ...tk, done: cb.checked });
-              renderOwnerTasks(activeEmp);
-            }
-          };
-        });
-
-        listEl.querySelectorAll("[data-deltask]").forEach((btn) => {
-          btn.onclick = (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const tid = btn.getAttribute("data-deltask");
-            if (!tid) return;
-            fbRemoveTaskAtomic(tid);
-            saveSession();
-            renderOwnerTasks(activeEmp);
-            toast("Tarea eliminada");
-          };
-        });
-      }
-
-      function clearAndHideEditEmpCard() {
-        editingEmpId = null;
-        const card = document.getElementById("editEmpCard");
-        const sel = document.getElementById("editEmpSelect");
-        const nameInp = document.getElementById("editEmpName");
-        const passInp = document.getElementById("editEmpPass");
-        const rateInp = document.getElementById("editEmpRate");
-        const hrsInp = document.getElementById("editEmpHours");
-        if (sel) sel.value = "";
-        if (nameInp) nameInp.value = "";
-        if (passInp) passInp.value = "";
-        if (rateInp) rateInp.value = "";
-        if (hrsInp) hrsInp.value = "";
-        if (card) card.classList.add("hidden");
-      }
-
-      function openEditEmpCard(empId) {
-        const emp = empId && db.employees[empId] ? db.employees[empId] : null;
-        if (!emp) {
-          clearAndHideEditEmpCard();
-          return;
-        }
-        editingEmpId = emp.id;
-        const card = document.getElementById("editEmpCard");
-        const sel = document.getElementById("editEmpSelect");
-        const nameInp = document.getElementById("editEmpName");
-        const passInp = document.getElementById("editEmpPass");
-        const rateInp = document.getElementById("editEmpRate");
-        const hrsInp = document.getElementById("editEmpHours");
-        if (sel) sel.value = emp.id;
-        if (nameInp) nameInp.value = emp.name || "";
-        if (passInp) passInp.value = emp.pass || "";
-        if (rateInp) rateInp.value = emp.rate != null ? emp.rate : 10;
-        if (hrsInp) hrsInp.value = emp.dailyHours != null ? emp.dailyHours : 4;
-        if (card) {
-          card.classList.remove("hidden");
-          card.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        }
-      }
-
-      // Modal de confirmación con validación estricta de contraseña de administrador antes de eliminar empleada
-      function openDeleteEmployeeStrictModal(empId) {
-        const emp = empId && db.employees && db.employees[empId];
-        if (!emp) return;
-
-        const bg = document.getElementById("modalBg");
-        const box = document.getElementById("modalBox");
-        box.innerHTML = `
-          <h3 style="margin:0 0 8px;">Confirmar eliminación de empleada</h3>
-          <p style="margin:0 0 8px; font-size:14px;">Se eliminará a <strong>${escapeHtml(emp.name)}</strong> y todos sus registros asociados.</p>
-          <div class="stack" style="margin-top:10px;">
-            <label class="field-lbl">
-              Contraseña de administrador (${escapeHtml(sess.ownerName || "Propietario")})
-              <input type="password" id="mStrictAdminPassInput" placeholder="Introduce tu contraseña de administrador" autocomplete="off" />
-            </label>
-            <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:6px;">
-              <button type="button" class="btn-soft btn-sm" id="mDelEmpCancel">Cancelar</button>
-              <button type="button" class="btn-red btn-sm" id="mDelEmpConfirm">Validar y eliminar</button>
+            <div>
+              ${inv.status === "unused" ? `<button class="danger" onclick="revokeInvite('${inv.id}')">Revocar</button>` : ""}
             </div>
           </div>
         `;
-        bg.classList.remove("hidden");
+      }).join("");
+    }
 
-        const passInput = document.getElementById("mStrictAdminPassInput");
-        if (passInput) passInput.focus();
+    const members = Object.values(home.members || {});
+    membersEl.innerHTML = members.map(m => {
+      const pendingReset = Object.values(db.resets).find(
+        r => r.homeId === home.id && r.userId === m.id && r.status === "unused"
+      );
 
-        const closeModal = () => bg.classList.add("hidden");
-        document.getElementById("mDelEmpCancel").onclick = closeModal;
+      const roleBadge = m.role === "owner"
+        ? `<span class="badge b-owner">Propietario</span>`
+        : `<span class="badge b-staff">Empleado</span>`;
 
-        const attemptDelete = () => {
-          const enteredPass = passInput ? passInput.value : "";
-          if (!String(enteredPass || "").trim()) {
-            toast("Debes introducir la contraseña de administrador");
-            if (passInput) passInput.focus();
-            return;
-          }
-          if (!isStrictAdminPasswordValid(enteredPass)) {
-            toast("Contraseña de administrador incorrecta. No se ha eliminado nada.");
-            if (passInput) {
-              passInput.value = "";
-              passInput.focus();
-            }
-            return;
-          }
+      const statusBadge = m.status === "active"
+        ? `<span class="badge b-staff">Activo</span>`
+        : m.status === "reset_pending"
+          ? `<span class="badge b-warn">Reset pendiente (clave vieja invalidada)</span>`
+          : `<span class="badge b-err">${m.status}</span>`;
 
-          const deletedName = emp.name;
-          closeModal();
-          if (editingEmpId === empId) {
-            clearAndHideEditEmpCard();
-          }
-          fbRemoveEmployeeAtomic(empId);
-          if (sess.selectedEmpId === empId) {
-            const remaining = Object.keys(db.employees || {});
-            sess.selectedEmpId = remaining.length ? remaining[0] : null;
-          }
-          saveSession();
-          renderOwnerScreen();
-          toast(`${deletedName} eliminada.`);
-        };
-
-        document.getElementById("mDelEmpConfirm").onclick = attemptDelete;
-        if (passInput) {
-          passInput.onkeydown = (ev) => {
-            if (ev.key === "Enter") {
-              ev.preventDefault();
-              attemptDelete();
-            }
-          };
-        }
-      }
-
-      function renderOwnerEmployeesManager() {
-        const listEl = document.getElementById("ownerEmpList");
-        const editSel = document.getElementById("editEmpSelect");
-        const emps = Object.values(db.employees || {});
-
-        if (editSel) {
-          editSel.innerHTML = emps.map((e) => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.name)}</option>`).join("");
-        }
-
-        if (!editingEmpId || !db.employees[editingEmpId]) {
-          clearAndHideEditEmpCard();
-        } else {
-          const curEmp = db.employees[editingEmpId];
-          if (editSel) editSel.value = curEmp.id;
-          const card = document.getElementById("editEmpCard");
-          if (card) card.classList.remove("hidden");
-        }
-
-        if (!emps.length) {
-          listEl.innerHTML = `<div class="muted">No hay empleadas registradas.</div>`;
-          return;
-        }
-
-        listEl.innerHTML = emps.map((e) => `
-          <div class="shift-item">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <strong>${escapeHtml(e.name)}</strong>
-              <span class="badge b-confirmed">${formatEur(e.rate)}/h · ${e.dailyHours}h/día</span>
-            </div>
-            <div class="muted">Clave: <code>${escapeHtml(e.pass)}</code></div>
-            <div class="row-wrap">
-              <button type="button" class="btn-soft btn-sm" data-editemp="${escapeHtml(e.id)}">Modificar</button>
-              <button type="button" class="btn-red btn-sm" data-delemp="${escapeHtml(e.id)}">Eliminar</button>
-            </div>
+      return `
+        <div class="list-item">
+          <div>
+            <strong>${m.username}</strong> ${roleBadge} ${statusBadge}
+            ${pendingReset ? `<div style="margin-top:6px;">Código reactivación (1 uso): <span class="code-box">${pendingReset.code}</span></div>` : ""}
           </div>
-        `).join("");
-
-        listEl.querySelectorAll("[data-editemp]").forEach((btn) => {
-          btn.onclick = (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const id = btn.getAttribute("data-editemp");
-            if (!id || !db.employees[id]) return;
-            sess.selectedEmpId = id;
-            saveSession();
-            openEditEmpCard(id);
-            const nameInp = document.getElementById("editEmpName");
-            if (nameInp) nameInp.focus();
-            toast(`Editando a ${db.employees[id].name}`);
-          };
-        });
-
-        listEl.querySelectorAll("[data-delemp]").forEach((btn) => {
-          btn.onclick = (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const id = btn.getAttribute("data-delemp");
-            if (!id || !db.employees[id]) return;
-            openDeleteEmployeeStrictModal(id);
-          };
-        });
-      }
-
-      function isMonthClosed(empId, ym) {
-        if (!empId || !ym) return false;
-        return Boolean(db.closures && db.closures[`${empId}_${ym}`]);
-      }
-
-      function applyClosedBadgeToTitle(titleId, monthCursor, empId) {
-        const titleEl = document.getElementById(titleId);
-        if (!titleEl || !monthCursor) return;
-        const ym = `${monthCursor.getFullYear()}-${pad2(monthCursor.getMonth() + 1)}`;
-        const baseMonthTxt = monthCursor.toLocaleDateString("es-ES", { month: "short", year: "numeric" });
-        const closed = isMonthClosed(empId, ym);
-        titleEl.innerHTML = closed
-          ? `${escapeHtml(baseMonthTxt)} <span class="badge b-confirmed" style="margin-left:6px; vertical-align:middle;">Cerrado</span>`
-          : escapeHtml(baseMonthTxt);
-      }
-
-      function renderCalendarGridAndKpis(empId, monthCursor, titleId, kpisId, gridId, selectedISO, onStatsReady) {
-        const emp = db.employees[empId];
-        if (!emp) return;
-
-        const y = monthCursor.getFullYear();
-        const m = monthCursor.getMonth();
-        const ym = `${y}-${pad2(m + 1)}`;
-
-        applyClosedBadgeToTitle(titleId, monthCursor, empId);
-
-        const mShifts = getAllShiftsList().filter((s) => s.employeeId === empId && (s.dateISO || "").startsWith(ym));
-        const confMins = mShifts.filter((s) => s.status === "confirmed").reduce((a, s) => a + shiftMinutes(s), 0);
-        const pendMins = mShifts.filter((s) => s.status === "pending").reduce((a, s) => a + shiftMinutes(s), 0);
-        const confDays = new Set(mShifts.filter((s) => s.status === "confirmed").map((s) => s.dateISO)).size;
-        const totalEur = (confMins / 60) * (Number(emp.rate) || 0);
-
-        document.getElementById(kpisId).innerHTML = `
-          <div class="kpi-box"><div class="lbl">Días trabajados</div><div class="val">${confDays}</div></div>
-          <div class="kpi-box"><div class="lbl">Horas confirmadas</div><div class="val">${formatHM(confMins)}</div></div>
-          <div class="kpi-box"><div class="lbl">Pendiente conf.</div><div class="val">${formatHM(pendMins)}</div></div>
-          <div class="kpi-box"><div class="lbl">Importe</div><div class="val">${formatEur(totalEur)}</div></div>
-        `;
-
-        const dayInfo = {};
-        mShifts.forEach((s) => {
-          const dk = s.dateISO;
-          if (!dayInfo[dk]) dayInfo[dk] = { mins: 0, status: "none" };
-          dayInfo[dk].mins += shiftMinutes(s);
-          if (s.status === "active") dayInfo[dk].status = "active";
-          else if (s.status === "pending" && dayInfo[dk].status !== "active") dayInfo[dk].status = "pending";
-          else if (s.status === "confirmed" && dayInfo[dk].status === "none") dayInfo[dk].status = "confirmed";
-        });
-
-        const firstDay = new Date(y, m, 1);
-        const startOffset = (firstDay.getDay() + 6) % 7;
-        const daysCount = new Date(y, m + 1, 0).getDate();
-
-        let cells = "";
-        for (let i = 0; i < startOffset; i++) {
-          cells += `<div class="cal-cell empty"></div>`;
-        }
-        for (let d = 1; d <= daysCount; d++) {
-          const dk = `${y}-${pad2(m + 1)}-${pad2(d)}`;
-          const info = dayInfo[dk];
-          let cls = "";
-          if (info && info.status === "confirmed") cls = "is-confirmed";
-          else if (info && info.status === "pending") cls = "is-pending";
-          else if (info && info.status === "active") cls = "is-active";
-          if (selectedISO && dk === selectedISO) cls += " is-selected-day";
-
-          cells += `
-            <div class="cal-cell ${cls}" ${selectedISO ? `data-pick-day="${dk}" style="cursor:pointer;"` : ""}>
-              <span class="cal-num">${d}</span>
-              <span class="cal-sub">${info && info.mins > 0 ? formatHM(info.mins) : ""}</span>
-            </div>
-          `;
-        }
-
-        const gridEl = document.getElementById(gridId);
-        gridEl.innerHTML = cells;
-
-        if (selectedISO) {
-          gridEl.querySelectorAll("[data-pick-day]").forEach((cell) => {
-            cell.onclick = () => {
-              sess.shiftSelectedDateISO = cell.getAttribute("data-pick-day");
-              saveSession();
-              renderOwnerShiftsAndCalendar(emp);
-            };
-          });
-        }
-
-        if (typeof onStatsReady === "function") {
-          onStatsReady(confMins, totalEur, ym);
-        }
-      }
-
-      function renderChat(containerId, empId, viewerRole) {
-        const el = document.getElementById(containerId);
-        if (!empId) {
-          el.innerHTML = `<div class="muted" style="margin:auto;">Selecciona una empleada.</div>`;
-          return;
-        }
-        const rawBucket = db.chats ? db.chats[empId] : null;
-        const msgs = mapValuesSorted(rawBucket, (a, b) => Number(a.ts || 0) - Number(b.ts || 0));
-        if (!msgs.length) {
-          el.innerHTML = `<div class="muted" style="margin:auto;">Sin mensajes todavía.</div>`;
-          return;
-        }
-        const currentViewerName = viewerRole === "owner"
-          ? String(sess.ownerName || "Propietario").trim().toLowerCase()
-          : String((db.employees[empId] && db.employees[empId].name) || "").trim().toLowerCase();
-
-        el.innerHTML = msgs.map((m) => {
-          if (!m || typeof m !== "object") return "";
-          if (m.sender === "sys") {
-            return `<div class="bubble sys">${escapeHtml(m.text)}<div class="bubble-meta">${formatHHMM(m.ts)}</div></div>`;
-          }
-          const sameRole = m.sender === viewerRole;
-          const sameAuthor = currentViewerName && String(m.name || "").trim().toLowerCase() === currentViewerName;
-          const mine = Boolean(sameRole && (!currentViewerName || sameAuthor || viewerRole === "emp"));
-          return `
-            <div class="bubble ${mine ? "mine" : "theirs"}">
-              <div>${escapeHtml(m.text)}</div>
-              <div class="bubble-meta">${escapeHtml(m.name || "")} · ${formatHHMM(m.ts)}</div>
-            </div>
-          `;
-        }).join("");
-        el.scrollTop = el.scrollHeight;
-      }
-
-      function openAdjustShiftModal(shiftId) {
-        const sh = db.shifts && db.shifts[shiftId];
-        if (!sh) return;
-        const startD = new Date(Number(sh.startTs) || Date.now());
-        const endD = new Date(Number(sh.endTs) || Date.now());
-
-        const bg = document.getElementById("modalBg");
-        const box = document.getElementById("modalBox");
-        box.innerHTML = `
-          <h3 style="margin:0 0 10px;">Ajustar turno</h3>
-          <div class="stack">
-            <label class="field-lbl">
-              Fecha (dd/mm/aaaa)
-              <input type="text" id="mShiftDate" value="${formatDMY(sh.dateISO || todayISO())}" />
-            </label>
-            <div class="grid-2">
-              <label class="field-lbl">
-                Entrada (hh:mm)
-                <input type="time" id="mShiftStart" value="${pad2(startD.getHours())}:${pad2(startD.getMinutes())}" />
-              </label>
-              <label class="field-lbl">
-                Salida (hh:mm)
-                <input type="time" id="mShiftEnd" value="${pad2(endD.getHours())}:${pad2(endD.getMinutes())}" />
-              </label>
-            </div>
-            <label class="field-lbl">
-              Estado
-              <select id="mShiftStatus">
-                <option value="pending" ${sh.status === "pending" ? "selected" : ""}>Pendiente</option>
-                <option value="confirmed" ${sh.status === "confirmed" ? "selected" : ""}>Confirmado</option>
-                ${sh.status === "active" ? `<option value="active" selected>En curso</option>` : ""}
-              </select>
-            </label>
-            <div class="row-wrap" style="justify-content:flex-end; margin-top:6px;">
-              <button type="button" class="btn-soft btn-sm" id="mCancel">Cancelar</button>
-              <button type="button" class="btn-blue btn-sm" id="mSave">Guardar</button>
-            </div>
+          <div class="row" style="margin-top:0;">
+            <button class="warn" onclick="issueResetCode('${m.id}')">Emitir código reactivación</button>
+            ${m.id !== session.userId ? `<button class="secondary" onclick="toggleMemberActive('${m.id}')">${m.status === "active" ? "Desactivar" : "Activar"}</button>` : ""}
           </div>
-        `;
-        bg.classList.remove("hidden");
-
-        document.getElementById("mCancel").onclick = () => bg.classList.add("hidden");
-        document.getElementById("mSave").onclick = () => {
-          const iso = parseDMYtoISO(document.getElementById("mShiftDate").value);
-          if (!iso) {
-            toast("Usa formato dd/mm/aaaa");
-            return;
-          }
-          const [y, m, d] = iso.split("-").map(Number);
-          const startParts = String(document.getElementById("mShiftStart").value || "00:00").split(":").map(Number);
-          const endParts = String(document.getElementById("mShiftEnd").value || "00:00").split(":").map(Number);
-          const shH = Number.isFinite(startParts[0]) ? startParts[0] : 0;
-          const shM = Number.isFinite(startParts[1]) ? startParts[1] : 0;
-          const ehH = Number.isFinite(endParts[0]) ? endParts[0] : 0;
-          const ehM = Number.isFinite(endParts[1]) ? endParts[1] : 0;
-
-          const newStartTs = new Date(y, m - 1, d, shH, shM, 0, 0).getTime();
-          let newEndTs = new Date(y, m - 1, d, ehH, ehM, 0, 0).getTime();
-          if (newEndTs < newStartTs) newEndTs += 86400000;
-          const nextStatus = document.getElementById("mShiftStatus").value || "pending";
-
-          const updatedShift = {
-            ...sh,
-            dateISO: iso,
-            startTs: newStartTs,
-            endTs: nextStatus === "active" && !sh.endTs ? null : newEndTs,
-            status: nextStatus
-          };
-          fbWriteShiftAtomic(updatedShift);
-
-          const adjBy = sess.ownerName || "Propietario";
-          const durTxt = formatHM(shiftMinutes(updatedShift));
-          const statusLabel = nextStatus === "confirmed" ? "Confirmado" : (nextStatus === "active" ? "En curso" : "Pendiente");
-          const msg = createChatMessageObject(sh.employeeId, {
-            sender: "owner",
-            name: adjBy,
-            text: `Turno ajustado (${formatDMY(iso)}) · Entrada ${formatHHMM(newStartTs)} – Salida ${formatHHMM(newEndTs)} (${durTxt}) · Estado: ${statusLabel} por ${adjBy}`,
-            alertTarget: "all_except_sender",
-            actorRole: "owner",
-            actorName: adjBy
-          });
-          fbWriteChatMsgAtomic(sh.employeeId, msg);
-
-          sess.shiftSelectedDateISO = iso;
-          ownCalDate = new Date(y, m - 1, 1);
-
-          bg.classList.add("hidden");
-          refreshNow();
-          toast("Turno actualizado.");
-        };
-      }
-
-      function openNewEmployeeModal() {
-        const bg = document.getElementById("modalBg");
-        const box = document.getElementById("modalBox");
-        box.innerHTML = `
-          <h3 style="margin:0 0 10px;">Nueva empleada</h3>
-          <div class="stack">
-            <label class="field-lbl">
-              Nombre
-              <input type="text" id="mNewEmpName" placeholder="Ej: Yellega" autocomplete="off" />
-            </label>
-            <label class="field-lbl">
-              Contraseña
-              <input type="text" id="mNewEmpPass" placeholder="Por defecto el mismo nombre" autocomplete="off" />
-            </label>
-            <div class="grid-2">
-              <label class="field-lbl">
-                Tarifa (€/h)
-                <input type="number" step="0.5" id="mNewEmpRate" value="10" />
-              </label>
-              <label class="field-lbl">
-                Horas diarias
-                <input type="number" step="0.5" id="mNewEmpHours" value="4" />
-              </label>
-            </div>
-            <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:6px;">
-              <button type="button" class="btn-soft btn-sm" id="mNewEmpCancel">Cancelar</button>
-              <button type="button" class="btn-green btn-sm" id="mNewEmpSave">Guardar empleada</button>
-            </div>
-          </div>
-        `;
-        bg.classList.remove("hidden");
-        const nameEl = document.getElementById("mNewEmpName");
-        if (nameEl) nameEl.focus();
-
-        document.getElementById("mNewEmpCancel").onclick = () => bg.classList.add("hidden");
-        document.getElementById("mNewEmpSave").onclick = () => {
-          const name = (document.getElementById("mNewEmpName").value || "").trim();
-          if (!name) {
-            toast("Escribe el nombre");
-            return;
-          }
-          const pass = (document.getElementById("mNewEmpPass").value || "").trim() || name;
-          const rate = Number(document.getElementById("mNewEmpRate").value) || 10;
-          const dailyHours = Number(document.getElementById("mNewEmpHours").value) || 4;
-          const id = "emp_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5);
-
-          const newEmp = { id, name, pass, rate, dailyHours };
-          if (!db.chats) db.chats = {};
-          if (!db.chats[id]) db.chats[id] = {};
-          fbWriteEmployeeAtomic(newEmp);
-          sess.selectedEmpId = id;
-
-          bg.classList.add("hidden");
-          refreshNow();
-          playToneSequence([660, 880], 70, "sine", 0.14);
-          toast(`${name} añadida a empleadas registradas`);
-        };
-      }
-
-      function bindEvents() {
-        document.getElementById("loginViewModeBtn").onclick = toggleViewMode;
-        document.querySelectorAll(".view-toggle-btn").forEach((b) => { b.onclick = toggleViewMode; });
-
-        document.querySelectorAll(".logout-btn").forEach((b) => {
-          b.onclick = () => {
-            clearSession();
-            renderLogin();
-          };
-        });
-
-        const homeCodeInp = document.getElementById("homeCodeInput");
-        if (homeCodeInp) {
-          homeCodeInp.onchange = () => {
-            const rawVal = homeCodeInp.value.trim();
-            if (!rawVal) return;
-            const upperAlias = rawVal.toUpperCase();
-            const resolved = resolveTargetHomeId(rawVal, false);
-            activeHomeCode = resolved;
-            db = loadHomeState(resolved);
-            db.homeCode = resolved;
-            db.homeAlias = upperAlias;
-            persistHomeLocalOnly(db);
-            subscribeHome(resolved, () => renderLogin());
-          };
-        }
-
-        document.getElementById("chooseOwnerBtn").onclick = () => {
-          document.getElementById("chooseOwnerBtn").classList.add("active-owner");
-          document.getElementById("chooseEmpBtn").classList.remove("active-emp");
-          document.getElementById("ownerLoginPanel").classList.remove("hidden");
-          document.getElementById("empLoginPanel").classList.add("hidden");
-          renderLogin();
-        };
-
-        document.getElementById("chooseEmpBtn").onclick = () => {
-          document.getElementById("chooseEmpBtn").classList.add("active-emp");
-          document.getElementById("chooseOwnerBtn").classList.remove("active-owner");
-          document.getElementById("empLoginPanel").classList.remove("hidden");
-          document.getElementById("ownerLoginPanel").classList.add("hidden");
-          renderLogin();
-        };
-
-        document.getElementById("closeOwnerPanelBtn").onclick = () => {
-          document.getElementById("ownerLoginPanel").classList.add("hidden");
-          document.getElementById("chooseOwnerBtn").classList.remove("active-owner");
-        };
-
-        document.getElementById("closeEmpPanelBtn").onclick = () => {
-          document.getElementById("empLoginPanel").classList.add("hidden");
-          document.getElementById("chooseEmpBtn").classList.remove("active-emp");
-        };
-
-        document.getElementById("saveOwnerProfileBtn").onclick = () => {
-          const rawHome = (document.getElementById("homeCodeInput").value || activeHomeCode).trim();
-          const code = resolveTargetHomeId(rawHome, false);
-          const name = document.getElementById("ownerNameInput").value.trim();
-          const pass = document.getElementById("ownerPassInput").value.trim();
-          if (!name) {
-            toast("Escribe tu nombre para crear o actualizar el perfil");
-            return;
-          }
-          if (!pass) {
-            toast("Introduce una contraseña para guardar el perfil");
-            document.getElementById("ownerPassInput").focus();
-            return;
-          }
-          upsertUserProfile({ name, role: "owner", homeCode: code, rawPass: pass });
-          document.getElementById("ownerPassInput").value = "";
-          renderLogin();
-          toast(`Perfil de ${name} guardado`);
-        };
-
-        document.getElementById("enterOwnerBtn").onclick = () => {
-          const nameInput = document.getElementById("ownerNameInput");
-          const passInput = document.getElementById("ownerPassInput");
-          const name = nameInput ? nameInput.value.trim() : "";
-          const pass = passInput ? passInput.value.trim() : "";
-
-          if (!name) {
-            toast("Debes introducir tu nombre de propietario");
-            if (nameInput) nameInput.focus();
-            return;
-          }
-
-          if (!pass) {
-            toast("Debes introducir tu contraseña para entrar como propietario");
-            if (passInput) passInput.focus();
-            return;
-          }
-
-          const existingProf = userProfiles.find(
-            (u) => u && u.role === "owner" && String(u.name || "").trim().toLowerCase() === name.toLowerCase()
-          );
-          if (existingProf && !verifyProfilePassword(existingProf, pass)) {
-            toast("Contraseña incorrecta");
-            if (passInput) {
-              passInput.value = "";
-              passInput.focus();
-            }
-            return;
-          }
-
-          const rawHomeInput = (document.getElementById("homeCodeInput").value || "").trim();
-          const aliasName = rawHomeInput ? rawHomeInput.toUpperCase() : getDisplayHomeName(db);
-          let code = resolveTargetHomeId(rawHomeInput || activeHomeCode, false);
-          if (!isUniqueHomeId(code) && code !== "MARTIN") {
-            code = generateUniqueFirebaseHomeId(code);
-            homeAliasMap[aliasName] = code;
-            saveHomeAliasMap();
-          }
-
-          activeHomeCode = code;
-          db = loadHomeState(code);
-          db.homeCode = code;
-          db.homeAlias = aliasName;
-
-          if (!existingProf) {
-            upsertUserProfile({ name, role: "owner", homeCode: code, rawPass: pass });
-          } else {
-            existingProf.homeCode = code;
-            existingProf.passHash = hashPass(pass);
-            saveUserProfiles();
-          }
-
-          sess.loggedIn = true;
-          sess.role = "owner";
-          sess.ownerName = name;
-          sess.selectedEmpId = Object.keys(db.employees || {})[0] || null;
-          sess.ownerTopOverlay = null;
-          sess.ownerBottomTab = "shifts";
-          sess.shiftSelectedDateISO = todayISO();
-          if (passInput) passInput.value = "";
-          registerAlertBaseline(db.chats);
-          refreshNow();
-          subscribeHome(code);
-        };
-
-        document.getElementById("enterEmpBtn").onclick = () => {
-          const rawHomeInput = (document.getElementById("homeCodeInput").value || activeHomeCode).trim();
-          const code = resolveTargetHomeId(rawHomeInput, false);
-          activeHomeCode = code;
-          db = loadHomeState(code);
-          db.homeCode = code;
-
-          const chosenEmpId = document.getElementById("empLoginSelect").value;
-          const passInput = document.getElementById("empPassInput");
-          const pass = passInput ? passInput.value.trim() : "";
-          const emp = (chosenEmpId && db.employees && db.employees[chosenEmpId]) || Object.values(db.employees || {})[0];
-          if (!emp) {
-            toast("No hay empleadas en este hogar");
-            return;
-          }
-          const expectedPass = String(emp.pass !== undefined && emp.pass !== null ? emp.pass : emp.name).trim();
-          if (!pass) {
-            toast("Debes introducir tu contraseña");
-            if (passInput) passInput.focus();
-            return;
-          }
-          if (!expectedPass || pass !== expectedPass) {
-            toast("Contraseña incorrecta");
-            if (passInput) {
-              passInput.value = "";
-              passInput.focus();
-            }
-            return;
-          }
-
-          upsertUserProfile({ name: emp.name, role: "employee", homeCode: code, rawPass: pass });
-
-          sess.loggedIn = true;
-          sess.role = "employee";
-          sess.employeeId = emp.id;
-          sess.empTab = "fichar";
-          if (passInput) passInput.value = "";
-          registerAlertBaseline(db.chats);
-          refreshNow();
-          subscribeHome(code);
-        };
-
-        document.querySelectorAll("[data-emp-nav]").forEach((btn) => {
-          btn.onclick = () => {
-            const nextTab = btn.getAttribute("data-emp-nav");
-            sess.empTab = nextTab;
-            if (nextTab === "chat") {
-              stopChatAlert();
-            }
-            saveSession();
-            renderEmployeeScreen();
-          };
-        });
-
-        // ENTRADA: tono local breve + escritura atómica del shift activo + mensaje al chat para propietarios
-        document.getElementById("btnPunchIn").onclick = () => {
-          const empId = sess.employeeId;
-          if (!empId || getActiveShift(empId)) return;
-
-          playPunchInLocalTone();
-
-          const emp = db.employees[empId];
-          const empName = emp ? emp.name : "Empleada";
-          const now = Date.now();
-          const dISO = todayISO();
-          const shiftId = "sh_" + now + "_" + Math.random().toString(36).slice(2, 6);
-
-          const newShift = {
-            id: shiftId,
-            employeeId: empId,
-            dateISO: dISO,
-            startTs: now,
-            endTs: null,
-            status: "active",
-            updatedAt: now
-          };
-
-          fbWriteShiftAtomic(newShift);
-
-          const msg = createChatMessageObject(empId, {
-            sender: "emp",
-            name: empName,
-            text: `Entrada fichada por ${empName} el ${formatDMY(dISO)} a las ${formatHHMM(now)}`,
-            alertTarget: "owners",
-            actorRole: "emp",
-            actorName: empName
-          });
-          fbWriteChatMsgAtomic(empId, msg);
-
-          refreshNow();
-          toast(`Entrada fichada (${formatHHMM(now)})`);
-        };
-
-        // SALIDA: confirmación + escritura atómica del shift cerrado (pending) + mensaje al chat para propietarios
-        function openConfirmPunchOutModal() {
-          const empId = sess.employeeId;
-          const active = getActiveShift(empId);
-          if (!active) return;
-
-          const bg = document.getElementById("modalBg");
-          const box = document.getElementById("modalBox");
-          const currentDur = formatHM(shiftMinutes(active, Date.now()));
-
-          box.innerHTML = `
-            <h3 style="margin:0 0 8px;">Confirmar salida</h3>
-            <p style="margin:0 0 14px; font-size:15px;">¿Estás seguro que quieres fichar la salida?</p>
-            <div class="muted" style="margin-bottom:16px;">Tiempo actual del turno: <strong>${currentDur}</strong></div>
-            <div class="row-wrap" style="justify-content:flex-end; gap:10px;">
-              <button type="button" class="btn-soft" id="mOutCancel" style="min-width:110px;">No, cancelar</button>
-              <button type="button" class="btn-amber" id="mOutConfirm" style="min-width:110px;">Sí, salir</button>
-            </div>
-          `;
-          bg.classList.remove("hidden");
-
-          document.getElementById("mOutCancel").onclick = () => {
-            bg.classList.add("hidden");
-          };
-
-          document.getElementById("mOutConfirm").onclick = () => {
-            bg.classList.add("hidden");
-            const activeSh = getActiveShift(sess.employeeId);
-            if (!activeSh) return;
-
-            playPunchOutLocalTone();
-
-            const empId = sess.employeeId;
-            const emp = db.employees[empId];
-            const empName = emp ? emp.name : "Empleada";
-            const now = Date.now();
-            const dISO = activeSh.dateISO || todayISO();
-
-            const closedShift = {
-              ...activeSh,
-              endTs: now,
-              status: "pending",
-              updatedAt: now
-            };
-
-            fbWriteShiftAtomic(closedShift);
-
-            const durLabel = formatHM(shiftMinutes(closedShift, now));
-            const msg = createChatMessageObject(empId, {
-              sender: "emp",
-              name: empName,
-              text: `Salida fichada por ${empName} el ${formatDMY(dISO)} a las ${formatHHMM(now)} (Duración: ${durLabel})`,
-              alertTarget: "owners",
-              actorRole: "emp",
-              actorName: empName
-            });
-            fbWriteChatMsgAtomic(empId, msg);
-
-            refreshNow();
-
-            if (isOvertimeThreshold(closedShift, now)) {
-              toast(`Salida fichada (${formatHHMM(now)}) · Aviso: supera margen de 1h 10m (${durLabel})`);
-            } else {
-              toast(`Salida fichada (${formatHHMM(now)}) · Pendiente`);
-            }
-          };
-        }
-
-        document.getElementById("btnPunchOut").onclick = openConfirmPunchOutModal;
-
-        document.getElementById("empPrevMonthBtn").onclick = () => {
-          empCalDate.setMonth(empCalDate.getMonth() - 1);
-          renderEmployeeScreen();
-        };
-        document.getElementById("empNextMonthBtn").onclick = () => {
-          empCalDate.setMonth(empCalDate.getMonth() + 1);
-          renderEmployeeScreen();
-        };
-
-        // Chat empleada -> suena a propietarios, no a sí misma
-        document.getElementById("empChatForm").onsubmit = (e) => {
-          e.preventDefault();
-          const inp = document.getElementById("empChatInput");
-          const txt = inp.value.trim();
-          const emp = db.employees[sess.employeeId];
-          if (!txt || !emp) return;
-
-          const msg = createChatMessageObject(emp.id, {
-            sender: "emp",
-            name: emp.name,
-            text: txt,
-            alertTarget: "owners",
-            actorRole: "emp",
-            actorName: emp.name
-          });
-          fbWriteChatMsgAtomic(emp.id, msg);
-
-          inp.value = "";
-          renderChat("empChatList", emp.id, "emp");
-        };
-
-        document.getElementById("ownerEmpSelect").onchange = (e) => {
-          sess.selectedEmpId = e.target.value || null;
-          saveSession();
-          renderOwnerScreen();
-        };
-
-        document.getElementById("topBtnEmployees").onclick = () => {
-          clearAndHideEditEmpCard();
-          sess.ownerTopOverlay = sess.ownerTopOverlay === "employees" ? null : "employees";
-          saveSession();
-          renderOwnerScreen();
-        };
-
-        document.getElementById("topBtnPay").onclick = () => {
-          sess.ownerTopOverlay = sess.ownerTopOverlay === "pay" ? null : "pay";
-          saveSession();
-          renderOwnerScreen();
-        };
-
-        const openNewEmpModalBtnEl = document.getElementById("openNewEmpModalBtn");
-        if (openNewEmpModalBtnEl) {
-          openNewEmpModalBtnEl.onclick = () => {
-            openNewEmployeeModal();
-          };
-        }
-
-        document.querySelectorAll("[data-own-nav]").forEach((btn) => {
-          btn.onclick = () => {
-            const nextTab = btn.getAttribute("data-own-nav");
-            sess.ownerTopOverlay = null;
-            sess.ownerBottomTab = nextTab;
-            if (nextTab === "chat") {
-              stopChatAlert();
-            }
-            saveSession();
-            renderOwnerScreen();
-          };
-        });
-
-        // Tareas: escritura atómica únicamente en tasks/{taskId}, sin tocar jamás shifts
-        document.getElementById("taskEmpSelect").onchange = (e) => {
-          sess.selectedEmpId = e.target.value || null;
-          saveSession();
-          renderOwnerTasks(sess.selectedEmpId ? db.employees[sess.selectedEmpId] : null);
-        };
-
-        const taskDateInp = document.getElementById("specialTaskDateInput");
-        const taskDateBox = document.getElementById("specialTaskDateBox");
-        const btnOpenTaskCal = document.getElementById("btnOpenTaskCalendar");
-
-        if (taskDateBox) {
-          taskDateBox.onclick = (e) => {
-            if (e.target !== taskDateInp) {
-              openDatePicker(taskDateInp);
-            }
-          };
-          taskDateBox.onkeydown = (e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              openDatePicker(taskDateInp);
-            }
-          };
-        }
-
-        if (btnOpenTaskCal) {
-          btnOpenTaskCal.onclick = (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            openDatePicker(taskDateInp);
-          };
-        }
-
-        if (taskDateInp) {
-          taskDateInp.onchange = () => {
-            const iso = /^\d{4}-\d{2}-\d{2}$/.test(taskDateInp.value) ? taskDateInp.value : todayISO();
-            sess.taskFilterISO = iso;
-            syncTaskDateControls(iso);
-            saveSession();
-            const currentEmp = sess.selectedEmpId ? db.employees[sess.selectedEmpId] : null;
-            renderOwnerTasks(currentEmp);
-          };
-        }
-
-        document.getElementById("assignSpecialTaskBtn").onclick = (e) => {
-          if (e) {
-            e.preventDefault();
-            e.stopPropagation();
-          }
-
-          const titleInp = document.getElementById("specialTaskInput");
-          const empSel = document.getElementById("taskEmpSelect");
-          const dateInp = document.getElementById("specialTaskDateInput");
-
-          const empId = (empSel && empSel.value) || sess.selectedEmpId || Object.keys(db.employees || {})[0];
-          const title = titleInp ? titleInp.value.trim() : "";
-          const iso = (dateInp && /^\d{4}-\d{2}-\d{2}$/.test(dateInp.value))
-            ? dateInp.value
-            : (sess.taskFilterISO || todayISO());
-
-          if (!empId || !db.employees[empId]) {
-            toast("Selecciona una empleada");
-            return;
-          }
-          if (!title) {
-            toast("Escribe la tarea");
-            if (titleInp) titleInp.focus();
-            return;
-          }
-
-          const nowTs = Date.now();
-          const newTask = {
-            id: "tk_" + nowTs + "_" + Math.random().toString(36).slice(2, 6),
-            employeeId: empId,
-            dateISO: iso,
-            title,
-            done: false,
-            createdAt: nowTs,
-            updatedAt: nowTs
-          };
-
-          fbWriteTaskAtomic(newTask);
-
-          sess.selectedEmpId = empId;
-          sess.taskFilterISO = iso;
-
-          if (titleInp) titleInp.value = "";
-          syncTaskDateControls(iso);
-          if (empSel) empSel.value = empId;
-          saveSession();
-          renderOwnerTasks(db.employees[empId]);
-          toast("Tarea asignada");
-        };
-
-        document.getElementById("ownShiftPrevMonthBtn").onclick = () => {
-          ownCalDate.setMonth(ownCalDate.getMonth() - 1);
-          renderOwnerScreen();
-        };
-        document.getElementById("ownShiftNextMonthBtn").onclick = () => {
-          ownCalDate.setMonth(ownCalDate.getMonth() + 1);
-          renderOwnerScreen();
-        };
-        document.getElementById("ownShiftTodayBtn").onclick = () => {
-          const t = new Date();
-          ownCalDate = new Date(t.getFullYear(), t.getMonth(), 1);
-          sess.shiftSelectedDateISO = todayISO();
-          saveSession();
-          renderOwnerScreen();
-        };
-
-        document.getElementById("ownPayPrevMonthBtn").onclick = () => {
-          ownCalDate.setMonth(ownCalDate.getMonth() - 1);
-          renderOwnerScreen();
-        };
-        document.getElementById("ownPayNextMonthBtn").onclick = () => {
-          ownCalDate.setMonth(ownCalDate.getMonth() + 1);
-          renderOwnerScreen();
-        };
-
-        const cancelEditEmpBtnEl = document.getElementById("cancelEditEmpBtn");
-        if (cancelEditEmpBtnEl) {
-          cancelEditEmpBtnEl.onclick = () => {
-            clearAndHideEditEmpCard();
-          };
-        }
-
-        const editEmpSelEl = document.getElementById("editEmpSelect");
-        if (editEmpSelEl) {
-          editEmpSelEl.onchange = () => {
-            if (editEmpSelEl.value && db.employees[editEmpSelEl.value]) {
-              openEditEmpCard(editEmpSelEl.value);
-            }
-          };
-        }
-
-        const saveEditEmpBtnEl = document.getElementById("saveEditEmpBtn");
-        if (saveEditEmpBtnEl) {
-          saveEditEmpBtnEl.onclick = () => {
-            const targetId = (editingEmpId || document.getElementById("editEmpSelect").value || sess.selectedEmpId);
-            if (!targetId || !db.employees[targetId]) {
-              toast("Selecciona una empleada para modificar");
-              return;
-            }
-            const nextName = document.getElementById("editEmpName").value.trim();
-            if (!nextName) {
-              toast("El nombre no puede estar vacío");
-              return;
-            }
-            const nextPass = document.getElementById("editEmpPass").value.trim() || nextName;
-            const nextRate = Number(document.getElementById("editEmpRate").value);
-            const nextHours = Number(document.getElementById("editEmpHours").value);
-
-            const updatedEmp = {
-              ...db.employees[targetId],
-              name: nextName,
-              pass: nextPass,
-              rate: isNaN(nextRate) ? db.employees[targetId].rate : nextRate,
-              dailyHours: isNaN(nextHours) ? db.employees[targetId].dailyHours : nextHours
-            };
-            fbWriteEmployeeAtomic(updatedEmp);
-            sess.selectedEmpId = targetId;
-            clearAndHideEditEmpCard();
-            refreshNow();
-            toast(`${nextName} actualizada`);
-          };
-        }
-
-        const openPayHistoryBtnEl = document.getElementById("openPayHistoryBtn");
-        if (openPayHistoryBtnEl) {
-          openPayHistoryBtnEl.onclick = () => {
-            const empId = sess.selectedEmpId;
-            const emp = empId ? db.employees[empId] : null;
-            const closuresObj = db.closures || {};
-            const entries = Object.keys(closuresObj)
-              .filter((k) => !empId || k.startsWith(empId + "_"))
-              .map((k) => {
-                const lastUnd = k.lastIndexOf("_");
-                const ym = lastUnd > -1 ? k.slice(lastUnd + 1) : k;
-                const c = closuresObj[k] || {};
-                const cleanPaid = sanitizePaidDateDMY(c.paidDMY, c.closedAt || c.ts);
-                return {
-                  key: k,
-                  ym,
-                  monthLabel: formatMonthLabelYM(ym),
-                  amount: Number(c.amount) || 0,
-                  paidDMY: cleanPaid
-                };
-              })
-              .sort((a, b) => b.ym.localeCompare(a.ym));
-
-            const bg = document.getElementById("modalBg");
-            const box = document.getElementById("modalBox");
-            box.innerHTML = `
-              <h3 style="margin:0 0 8px;">Histórico de cierres${emp ? " · " + escapeHtml(emp.name) : ""}</h3>
-              <div class="stack" style="max-height:55dvh; overflow-y:auto;">
-                ${entries.length ? entries.map((it) => `
-                  <div class="shift-item">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                      <strong>${escapeHtml(it.monthLabel)}</strong>
-                      <span class="badge b-confirmed">${formatEur(it.amount)}</span>
-                    </div>
-                    <div class="muted">Pagado el: ${escapeHtml(it.paidDMY)}</div>
-                  </div>
-                `).join("") : `<div class="muted">No hay cierres guardados todavía.</div>`}
-              </div>
-              <div class="row-wrap" style="justify-content:flex-end; margin-top:12px;">
-                <button type="button" class="btn-blue btn-sm" id="mHistClose">Cerrar</button>
-              </div>
-            `;
-            bg.classList.remove("hidden");
-            document.getElementById("mHistClose").onclick = () => bg.classList.add("hidden");
-          };
-        }
-
-        const reopenMonthPayBtnEl = document.getElementById("reopenMonthPayBtn");
-        if (reopenMonthPayBtnEl) {
-          reopenMonthPayBtnEl.onclick = () => {
-            const empId = sess.selectedEmpId;
-            if (!empId) {
-              toast("Selecciona una empleada");
-              return;
-            }
-            const ym = `${ownCalDate.getFullYear()}-${pad2(ownCalDate.getMonth() + 1)}`;
-            const key = `${empId}_${ym}`;
-            if (!db.closures || !db.closures[key]) {
-              toast("Este mes no está cerrado");
-              return;
-            }
-
-            const bg = document.getElementById("modalBg");
-            const box = document.getElementById("modalBox");
-            box.innerHTML = `
-              <h3 style="margin:0 0 8px;">Reabrir mes</h3>
-              <p style="margin:0 0 10px; font-size:15px;">¿Quieres reabrir <strong>${escapeHtml(formatMonthLabelYM(ym))}</strong> para volver a trabajar sobre él?</p>
-              <div class="row-wrap" style="justify-content:flex-end; gap:10px; margin-top:12px;">
-                <button type="button" class="btn-soft btn-sm" id="mReopenCancel">No</button>
-                <button type="button" class="btn-blue btn-sm" id="mReopenYes">Sí, reabrir</button>
-              </div>
-            `;
-            bg.classList.remove("hidden");
-
-            document.getElementById("mReopenCancel").onclick = () => bg.classList.add("hidden");
-            document.getElementById("mReopenYes").onclick = () => {
-              bg.classList.add("hidden");
-              fbRemoveClosureAtomic(key);
-              saveSession();
-              renderOwnerScreen();
-              toast(`Mes ${formatMonthLabelYM(ym)} reabierto`);
-            };
-          };
-        }
-
-        document.getElementById("saveMonthPayBtn").onclick = () => {
-          const empId = sess.selectedEmpId;
-          if (!empId) {
-            toast("Selecciona una empleada");
-            return;
-          }
-          const ym = `${ownCalDate.getFullYear()}-${pad2(ownCalDate.getMonth() + 1)}`;
-          const amt = Number(document.getElementById("ownPayAmountInput").value) || 0;
-          const paidDMY = document.getElementById("ownPayDateInput").value.trim() || formatDMY(todayISO());
-
-          const bg = document.getElementById("modalBg");
-          const box = document.getElementById("modalBox");
-          box.innerHTML = `
-            <h3 style="margin:0 0 8px;">Confirmar cierre de mes</h3>
-            <p style="margin:0 0 10px; font-size:15px;">¿Estás seguro de guardar?</p>
-            <div class="muted" style="margin-bottom:14px;">Mes: <strong>${escapeHtml(formatMonthLabelYM(ym))}</strong> · Importe: <strong>${formatEur(amt)}</strong> · Fecha: <strong>${escapeHtml(paidDMY)}</strong></div>
-            <div class="row-wrap" style="justify-content:flex-end; gap:10px;">
-              <button type="button" class="btn-soft btn-sm" id="mCloseCancel">No</button>
-              <button type="button" class="btn-green btn-sm" id="mCloseYes">Sí</button>
-            </div>
-          `;
-          bg.classList.remove("hidden");
-
-          document.getElementById("mCloseCancel").onclick = () => bg.classList.add("hidden");
-          document.getElementById("mCloseYes").onclick = () => {
-            bg.classList.add("hidden");
-            const cleanPaidDMY = sanitizePaidDateDMY(paidDMY, Date.now());
-            const empObj = db.employees[empId];
-            const empLabel = empObj ? empObj.name : "Empleada";
-            const monthText = formatMonthLabelYM(ym);
-            const ownerActor = sess.ownerName || "Propietario";
-
-            fbWriteClosureAtomic(`${empId}_${ym}`, { amount: amt, paidDMY: cleanPaidDMY, closedAt: Date.now() });
-
-            const msg = createChatMessageObject(empId, {
-              sender: "owner",
-              name: ownerActor,
-              text: `Mes cerrado y pagado (${monthText}) · Fecha: ${cleanPaidDMY} · ${formatEur(amt)} (${empLabel})`,
-              alertTarget: "all_except_sender",
-              actorRole: "owner",
-              actorName: ownerActor
-            });
-            fbWriteChatMsgAtomic(empId, msg);
-
-            refreshNow();
-            toast("Cierre de mes guardado en histórico");
-          };
-        };
-
-        // Chat propietario -> suena a demás propietarios y empleada, NO a sí mismo
-        document.getElementById("ownerChatForm").onsubmit = (e) => {
-          e.preventDefault();
-          const empId = sess.selectedEmpId;
-          const inp = document.getElementById("ownerChatInput");
-          const txt = inp.value.trim();
-          if (!txt || !empId) return;
-
-          const actorName = sess.ownerName || "Propietario";
-          const msg = createChatMessageObject(empId, {
-            sender: "owner",
-            name: actorName,
-            text: txt,
-            alertTarget: "all_except_sender",
-            actorRole: "owner",
-            actorName: actorName
-          });
-          fbWriteChatMsgAtomic(empId, msg);
-
-          inp.value = "";
-          renderChat("ownerChatList", empId, "owner");
-        };
-
-        setInterval(() => {
-          if (sess.loggedIn && sess.role === "employee" && sess.empTab === "fichar") {
-            const active = getActiveShift(sess.employeeId);
-            if (active) {
-              renderEmployeeScreen();
-            }
-          }
-        }, 15000);
-
-        window.addEventListener("orientationchange", () => {
-          saveSession();
-          renderApp();
-        });
-        window.addEventListener("resize", () => {
-          saveSession();
-        });
-      }
-
-      unlockAudioOnFirstGesture();
-      initFirebaseCompat();
-      bindEvents();
-      const urlHome = new URLSearchParams(window.location.search).get("hogar");
-      const startHome = resolveTargetHomeId(urlHome || db.homeCode || "MARTIN", false);
-      sess.loggedIn = false;
-      sess.role = null;
-      renderLogin();
-      subscribeHome(startHome, () => {
-        if (!sess.loggedIn) {
-          renderLogin();
-        } else {
-          renderApp();
-        }
-      });
-    })();
-  </script>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function renderApp() {
+    const db = loadDb();
+    const authView = document.getElementById("authView");
+    const homeView = document.getElementById("homeView");
+    const btnLogout = document.getElementById("btnLogout");
+    const roleBadge = document.getElementById("roleBadge");
+    const headerSub = document.getElementById("headerSub");
+
+    if (!session) {
+      authView.classList.remove("hidden");
+      homeView.classList.add("hidden");
+      btnLogout.classList.add("hidden");
+      roleBadge.classList.add("hidden");
+      headerSub.textContent = "Sin sesión activa";
+      return;
+    }
+
+    const home = db.homes[session.homeId];
+    if (!home) {
+      session = null;
+      return renderApp();
+    }
+
+    authView.classList.add("hidden");
+    homeView.classList.remove("hidden");
+    btnLogout.classList.remove("hidden");
+    roleBadge.classList.remove("hidden");
+
+    headerSub.textContent = `Usuario: ${session.username} · Hogar: ${home.name}`;
+    roleBadge.textContent = session.role === "owner" ? "Propietario" : "Empleado";
+    roleBadge.className = `badge ${session.role === "owner" ? "b-owner" : "b-staff"}`;
+
+    document.getElementById("homeDisplayTitle").textContent = home.name;
+    document.getElementById("homeIdLabel").textContent = home.id;
+
+    const isOwner = session.role === "owner";
+    document.getElementById("ownerPanel").classList.toggle("hidden", !isOwner);
+    document.getElementById("ownerRenameBox").classList.toggle("hidden", !isOwner);
+    document.getElementById("staffPanel").classList.toggle("hidden", isOwner);
+
+    if (isOwner) renderOwnerPanel(db);
+  }
+
+  // Eventos
+  document.getElementById("btnCreateHome").addEventListener("click", handleCreateHome);
+  document.getElementById("btnLogin").addEventListener("click", handleLogin);
+  document.getElementById("btnRedeemCode").addEventListener("click", handleRedeemCode);
+  document.getElementById("btnGenerateInvite").addEventListener("click", handleGenerateInvite);
+  document.getElementById("btnRenameHome").addEventListener("click", handleRenameHome);
+
+  document.getElementById("btnLogout").addEventListener("click", () => {
+    session = null;
+    if (sessionWatcher) clearInterval(sessionWatcher);
+    renderApp();
+    showMsg("Sesión cerrada.", "info");
+  });
+
+  document.getElementById("btnSaveFb").addEventListener("click", () => {
+    const url = document.getElementById("fbUrl").value.trim();
+    const token = document.getElementById("fbAuthToken").value.trim();
+    localStorage.setItem(FB_CFG_KEY, JSON.stringify({ url, token }));
+    showMsg(url ? "Conexión Firebase guardada." : "Conexión Firebase vaciada; usando modo local.", "ok");
+  });
+
+  document.getElementById("btnResetDemo").addEventListener("click", () => {
+    localStorage.removeItem(STORAGE_KEY);
+    session = null;
+    renderApp();
+    showMsg("Datos de prueba borrados.", "info");
+  });
+
+  // Cargar cfg guardada
+  const savedCfg = loadFbCfg();
+  if (savedCfg.url) document.getElementById("fbUrl").value = savedCfg.url;
+  if (savedCfg.token) document.getElementById("fbAuthToken").value = savedCfg.token;
+
+  renderApp();
+</script>
 </body>
 </html>

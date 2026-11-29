@@ -1016,7 +1016,7 @@
       </button>
       <button type="button" class="role-tile" id="chooseEmpBtn">
         <strong>EMPLEADA</strong>
-        <span class="muted" id="empCountLabel">2 disponibles</span>
+        <span class="muted" id="empCountLabel">0 disponibles</span>
       </button>
     </div>
 
@@ -1058,6 +1058,7 @@
 
       <div style="border-top:1px solid var(--border); padding-top:10px; margin-top:4px;" class="stack">
         <span class="section-kicker" style="margin:0;">Alta o reactivación con código de 1 solo uso (STF- / RST-)</span>
+        <input type="text" id="empCodeNameInput" placeholder="Tu nombre (si te das de alta por primera vez)" autocomplete="off" />
         <div class="grid-2">
           <input type="text" id="empCodeInput" placeholder="Código STF-... o RST-..." autocomplete="off" />
           <input type="password" id="empCodePassInput" placeholder="Nueva contraseña (mín. 4)" />
@@ -1073,7 +1074,7 @@
     <div class="session-bar">
       <div class="session-identity">
         <span class="status-dot"></span>
-        <span id="empTopName">Yellega</span>
+        <span id="empTopName">Empleada</span>
       </div>
       <div class="top-actions">
         <button type="button" class="top-pill view-toggle-btn">Móvil</button>
@@ -1152,7 +1153,7 @@
     <div class="session-bar">
       <div class="session-identity">
         <span class="status-dot"></span>
-        <span id="ownerTopName">Fran</span>
+        <span id="ownerTopName">Propietario</span>
         <span class="muted" id="ownerTopHome">MARTIN</span>
       </div>
       <div class="top-actions">
@@ -1441,10 +1442,12 @@
       </div>
     </div>
   </div>
+
   <div id="modalBg" class="modal-bg hidden">
     <div class="modal-box" id="modalBox"></div>
   </div>
 
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script>
@@ -1536,7 +1539,7 @@
         el.textContent = msg;
         el.classList.remove("hidden");
         clearTimeout(toast._t);
-        toast._t = setTimeout(() => el.classList.add("hidden"), 2400);
+        toast._t = setTimeout(() => el.classList.add("hidden"), 2600);
       }
 
       function escapeHtml(str) {
@@ -1597,11 +1600,14 @@
           homeAlias: cleanCode.includes("__") ? cleanCode.split("__")[0] : cleanCode,
           masterPass: "1234",
           updatedAt: Date.now(),
+          owners: {},
           employees: {},
           shifts: {},
           tasks: {},
           chats: {},
-          closures: {}
+          closures: {},
+          invites: {},
+          resets: {}
         };
       }
 
@@ -1627,10 +1633,7 @@
             if (Array.isArray(parsed) && parsed.length) return parsed;
           }
         } catch (_) {}
-        return [
-          { id: "usr_fran", name: "Fran", role: "owner", homeCode: "MARTIN", passHash: hashPass("1234") },
-          { id: "usr_cris", name: "Cris", role: "owner", homeCode: "MARTIN", passHash: hashPass("1234") }
-        ];
+        return [];
       }
 
       function saveUserProfiles() {
@@ -1646,13 +1649,13 @@
         const cleanHome = normalizeCode(homeCode);
         const trimmedPass = String(rawPass || "").trim();
         const idx = userProfiles.findIndex((u) => u.name.toLowerCase() === cleanName.toLowerCase() && u.role === cleanRole);
-        const passToHash = trimmedPass || (idx >= 0 ? "" : (cleanRole === "owner" ? "1234" : cleanName));
+        const passToHash = trimmedPass || (idx >= 0 ? "" : "");
         const entry = {
           id: idx >= 0 ? userProfiles[idx].id : ("usr_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5)),
           name: cleanName,
           role: cleanRole,
           homeCode: cleanHome,
-          passHash: passToHash ? hashPass(passToHash) : userProfiles[idx].passHash
+          passHash: passToHash ? hashPass(passToHash) : (idx >= 0 ? userProfiles[idx].passHash : "")
         };
         if (idx >= 0) {
           userProfiles[idx] = entry;
@@ -1669,8 +1672,7 @@
         if (profile && profile.passHash) {
           return hashPass(entered) === profile.passHash;
         }
-        const fallbackMaster = String((db && db.masterPass) || "1234").trim();
-        return entered === fallbackMaster || hashPass(entered) === hashPass(fallbackMaster);
+        return false;
       }
 
       const CLIENT_INSTANCE_ID = "cli_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
@@ -2045,8 +2047,8 @@
       let sess = {
         loggedIn: false,
         role: null,
-        ownerName: loadedSess.ownerName || "Fran",
-        employeeId: loadedSess.employeeId || "emp_wendy",
+        ownerName: loadedSess.ownerName || "",
+        employeeId: loadedSess.employeeId || null,
         selectedEmpId: loadedSess.selectedEmpId || null,
         ownerBottomTab: loadedSess.ownerBottomTab || "shifts",
         ownerTopOverlay: null,
@@ -2084,7 +2086,8 @@
               name: String(e.name || eid),
               pass: e.pass !== undefined && e.pass !== null ? String(e.pass) : String(e.name || eid),
               rate: Number(e.rate) || 10,
-              dailyHours: Number(e.dailyHours) || 4
+              dailyHours: Number(e.dailyHours) || 4,
+              status: e.status ? String(e.status) : "active"
             };
           }
         });
@@ -2141,7 +2144,6 @@
           });
         }
 
-        const finalEmps = mergedEmps;
         const resolvedAlias = String(metaObj.homeAlias || raw.homeAlias || (cleanCode.includes("__") ? cleanCode.split("__")[0] : cleanCode));
         const resolvedUpdatedAt = Math.max(Number(metaObj.updatedAt || 0), Number(raw.updatedAt || 0));
 
@@ -2155,7 +2157,7 @@
           masterPass: String(metaObj.masterPass || raw.masterPass || base.masterPass),
           updatedAt: resolvedUpdatedAt,
           owners: cleanOwners,
-          employees: finalEmps,
+          employees: mergedEmps,
           shifts: cleanShiftsMap,
           tasks: cleanTasksMap,
           chats: mergedChats,
@@ -2294,9 +2296,7 @@
 
         const root = fbHomeRef();
         if (!root || isApplyingRemote) return;
-        root.child("shifts/" + cleanShift.id).set(JSON.parse(JSON.stringify(cleanShift))).catch((err) => {
-          console.warn("Atomic shift write error:", err);
-        });
+        root.child("shifts/" + cleanShift.id).set(JSON.parse(JSON.stringify(cleanShift))).catch(() => {});
         fbWriteMeta(now);
       }
 
@@ -2311,9 +2311,7 @@
 
         const root = fbHomeRef();
         if (!root || isApplyingRemote) return;
-        root.child("tasks/" + cleanTask.id).set(JSON.parse(JSON.stringify(cleanTask))).catch((err) => {
-          console.warn("Atomic task write error:", err);
-        });
+        root.child("tasks/" + cleanTask.id).set(JSON.parse(JSON.stringify(cleanTask))).catch(() => {});
         fbWriteMeta(now);
       }
 
@@ -2328,9 +2326,7 @@
 
         const root = fbHomeRef();
         if (!root || isApplyingRemote) return;
-        root.child("tasks/" + taskId).remove().catch((err) => {
-          console.warn("Atomic task remove error:", err);
-        });
+        root.child("tasks/" + taskId).remove().catch(() => {});
         fbWriteMeta(now);
       }
 
@@ -2347,9 +2343,7 @@
 
         const root = fbHomeRef();
         if (!root || isApplyingRemote) return;
-        root.child("chats/" + empId + "/" + msgObj.id).set(JSON.parse(JSON.stringify(msgObj))).catch((err) => {
-          console.warn("Atomic chat write error:", err);
-        });
+        root.child("chats/" + empId + "/" + msgObj.id).set(JSON.parse(JSON.stringify(msgObj))).catch(() => {});
         fbWriteMeta(now);
       }
 
@@ -2363,9 +2357,7 @@
 
         const root = fbHomeRef();
         if (!root || isApplyingRemote) return;
-        root.child("employees/" + empObj.id).set(JSON.parse(JSON.stringify(empObj))).catch((err) => {
-          console.warn("Atomic employee write error:", err);
-        });
+        root.child("employees/" + empObj.id).set(JSON.parse(JSON.stringify(empObj))).catch(() => {});
         fbWriteMeta(now);
       }
 
@@ -2410,15 +2402,16 @@
             masterPass: stateObj.masterPass || "1234",
             updatedAt: Number(stateObj.updatedAt || Date.now())
           },
+          owners: JSON.parse(JSON.stringify(stateObj.owners || {})),
           employees: JSON.parse(JSON.stringify(stateObj.employees || {})),
           shifts: JSON.parse(JSON.stringify(stateObj.shifts || {})),
           tasks: JSON.parse(JSON.stringify(stateObj.tasks || {})),
           chats: JSON.parse(JSON.stringify(stateObj.chats || {})),
-          closures: JSON.parse(JSON.stringify(stateObj.closures || {}))
+          closures: JSON.parse(JSON.stringify(stateObj.closures || {})),
+          invites: JSON.parse(JSON.stringify(stateObj.invites || {})),
+          resets: JSON.parse(JSON.stringify(stateObj.resets || {}))
         };
-        root.set(payload).catch((err) => {
-          console.warn("Firebase full normalized sync warning:", err);
-        });
+        root.set(payload).catch(() => {});
       }
 
       function subscribeHome(code, onInitialLoaded) {
@@ -2453,18 +2446,13 @@
           isApplyingRemote = true;
           try {
             if (val) {
-              const hadLegacyArrays = Array.isArray(val.shifts) || Array.isArray(val.tasks) ||
-                (val.chats && Object.values(val.chats).some((c) => Array.isArray(c))) || !val.meta;
-
               const remoteState = normalizeHomeObject(val, cleanCode);
               db = remoteState;
-              persistHomeLocalOnly(db);
-
-              if (hadLegacyArrays) {
-                isApplyingRemote = false;
-                pushFullNormalizedHomeToFirebase(db);
-                isApplyingRemote = true;
+              if (remoteState.homeAlias) {
+                homeAliasMap[String(remoteState.homeAlias).toUpperCase()] = cleanCode;
+                saveHomeAliasMap();
               }
+              persistHomeLocalOnly(db);
             } else {
               const localState = loadHomeState(cleanCode);
               db = normalizeHomeObject(localState, cleanCode);
@@ -2482,6 +2470,8 @@
               renderApp();
             } else if (adminAuthenticated && !document.getElementById("adminScreen").classList.contains("hidden")) {
               renderAdminScreen();
+            } else if (!sess.loggedIn) {
+              renderLogin();
             }
           } finally {
             isApplyingRemote = false;
@@ -2491,8 +2481,7 @@
             initialDone = true;
             if (typeof onInitialLoaded === "function") onInitialLoaded(db);
           }
-        }, (err) => {
-          console.warn("Firebase listener error:", err);
+        }, () => {
           if (!initialDone) {
             initialDone = true;
             if (typeof onInitialLoaded === "function") onInitialLoaded(db);
@@ -2595,12 +2584,21 @@
         document.getElementById("empScreen").classList.add("hidden");
         document.getElementById("ownerScreen").classList.add("hidden");
 
-        document.getElementById("homeCodeInput").value = getDisplayHomeName(db) || "";
+        const homeInp = document.getElementById("homeCodeInput");
+        if (homeInp && document.activeElement !== homeInp) {
+          homeInp.value = getDisplayHomeName(db) || "";
+        }
+
         const empList = Object.values(db.employees || {});
         document.getElementById("empCountLabel").textContent = `${empList.length} disponibles`;
 
         const sel = document.getElementById("empLoginSelect");
-        sel.innerHTML = empList.map((e) => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.name)}</option>`).join("");
+        const prevSel = sel.value;
+        sel.inner = "";
+        sel.innerHTML = empList.length
+          ? empList.map((e) => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.name)}</option>`).join("")
+          : `<option value="">Sin empleadas registradas (usa código STF-)</option>`;
+        if (prevSel && db.employees[prevSel]) sel.value = prevSel;
 
         const chipsWrap = document.getElementById("savedOwnerChips");
         const currentName = document.getElementById("ownerNameInput").value.trim();
@@ -3201,16 +3199,6 @@
               idsToRemove.forEach((idVal) => {
                 root.child("employees/" + idVal).remove().catch(() => {});
               });
-              root.child("employees").once("value").then((snap) => {
-                const fbEmps = snap.val() || {};
-                Object.keys(fbEmps).forEach((k) => {
-                  const fe = fbEmps[k];
-                  const feName = fe && fe.name ? String(fe.name).trim().toLowerCase() : "";
-                  if (idsToRemove.has(String(k)) || (targetNameNorm && feName === targetNameNorm)) {
-                    root.child("employees/" + k).remove().catch(() => {});
-                  }
-                });
-              }).catch(() => {});
               fbWriteMeta(now);
             }
 
@@ -3258,7 +3246,7 @@
               <strong>${escapeHtml(e.name)}</strong>
               <span class="badge b-confirmed">${formatEur(e.rate)}/h · ${e.dailyHours}h/día</span>
             </div>
-            <div class="muted">Clave: <code>${escapeHtml(e.pass)}</code></div>
+            <div class="muted">Clave: <code>${escapeHtml(e.pass || "Sin clave")}</code></div>
             <div class="row-wrap">
               <button type="button" class="btn-soft btn-sm" data-editemp="${escapeHtml(e.id)}">Modificar</button>
               <button type="button" class="btn-red btn-sm" data-delemp="${escapeHtml(e.id)}">Eliminar</button>
@@ -3556,7 +3544,7 @@
           const dailyHours = Number(document.getElementById("mNewEmpHours").value) || 4;
           const id = "emp_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5);
 
-          const newEmp = { id, name, pass, rate, dailyHours };
+          const newEmp = { id, name, pass, rate, dailyHours, status: "active" };
           if (!db.chats) db.chats = {};
           if (!db.chats[id]) db.chats[id] = {};
           fbWriteEmployeeAtomic(newEmp);
@@ -3567,6 +3555,503 @@
           playToneSequence([660, 880], 70, "sine", 0.14);
           toast(`${name} añadida a empleadas registradas`);
         };
+      }
+
+      const ADMIN_PASS_KEY = "hc_admin_pass_hash_v1";
+      let adminAuthenticated = false;
+      let adminActiveTab = "owner";
+
+      function buildInviteUrl(code, role) {
+        const cleanHome = String((db && db.homeCode) || activeHomeCode || "MARTIN");
+        const cleanRole = role === "employee" ? "employee" : "owner";
+        const cleanCode = String(code || "").trim().toUpperCase();
+        try {
+          const u = new URL(window.location.href);
+          u.searchParams.set("hogar", cleanHome);
+          u.searchParams.set("rol", cleanRole);
+          u.searchParams.set("codigo", cleanCode);
+          return u.toString();
+        } catch (_) {
+          const base = (window.location.href || "").split("?")[0] || "index.html";
+          return `${base}?hogar=${encodeURIComponent(cleanHome)}&rol=${encodeURIComponent(cleanRole)}&codigo=${encodeURIComponent(cleanCode)}`;
+        }
+      }
+
+      function buildInviteWhatsAppText(code, role) {
+        const homeLabel = getDisplayHomeName(db);
+        const roleLabel = role === "employee" ? "Empleada" : "Propietario";
+        const url = buildInviteUrl(code, role);
+        return `Alta en HomeControl · Hogar: ${homeLabel} · Modo: ${roleLabel}\nCódigo de 1 solo uso: ${code}\nEnlace directo: ${url}`;
+      }
+
+      function drawQrIntoContainer(containerEl, textPayload) {
+        if (!containerEl) return;
+        containerEl.innerHTML = "";
+        if (window.QRCode) {
+          try {
+            new window.QRCode(containerEl, {
+              text: String(textPayload || "HOMECONTROL"),
+              width: 156,
+              height: 156,
+              colorDark: "#0f172a",
+              colorLight: "#ffffff",
+              correctLevel: window.QRCode.CorrectLevel.M
+            });
+            return;
+          } catch (_) {}
+        }
+        containerEl.innerHTML = `<div class="muted" style="padding:12px; font-size:11px; word-break:break-all;">${escapeHtml(textPayload)}</div>`;
+      }
+
+      let lastGeneratedInviteId = null;
+
+      function renderLatestInviteCard() {
+        const cardEl = document.getElementById("adminLatestInviteCard");
+        if (!cardEl) return;
+        const inv = lastGeneratedInviteId && db.invites ? db.invites[lastGeneratedInviteId] : null;
+        if (!inv || inv.role !== adminActiveTab) {
+          cardEl.classList.add("hidden");
+          cardEl.innerHTML = "";
+          return;
+        }
+
+        const roleText = inv.role === "employee" ? "Empleada" : "Propietario";
+        const inviteUrl = buildInviteUrl(inv.code, inv.role);
+        const waText = buildInviteWhatsAppText(inv.code, inv.role);
+        const waHref = "https://wa.me/?text=" + encodeURIComponent(waText);
+
+        cardEl.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <span class="section-kicker" style="margin:0; color:var(--blue-dark);">Código listo para enviar (${escapeHtml(roleText)})</span>
+            <span class="badge ${inv.status === "unused" ? "b-pending" : "b-confirmed"}">${inv.status === "unused" ? "1 uso" : "Usado/Revocado"}</span>
+          </div>
+          <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+            <div id="adminInviteQrBox" style="width:156px; height:156px; padding:6px; border:1px solid var(--border); border-radius:10px; background:#fff; display:grid; place-items:center; flex-shrink:0;"></div>
+            <div class="stack" style="flex:1; min-width:180px; gap:6px;">
+              <div>Código: <strong style="font-size:17px;"><code>${escapeHtml(inv.code)}</code></strong></div>
+              <div class="muted" style="font-size:11.5px; word-break:break-all;">Enlace: ${escapeHtml(inviteUrl)}</div>
+              <div class="row-wrap" style="gap:6px; margin-top:4px;">
+                <button type="button" class="btn-soft btn-sm" id="copyInviteCodeBtn">Copiar código</button>
+                <button type="button" class="btn-soft btn-sm" id="copyInviteLinkBtn">Copiar enlace</button>
+                <a class="btn-green btn-sm" href="${waHref}" target="_blank" rel="noopener noreferrer" style="text-decoration:none; display:inline-flex; align-items:center;">WhatsApp</a>
+              </div>
+            </div>
+          </div>
+        `;
+        cardEl.classList.remove("hidden");
+
+        drawQrIntoContainer(document.getElementById("adminInviteQrBox"), inviteUrl);
+
+        const copyCodeBtn = document.getElementById("copyInviteCodeBtn");
+        if (copyCodeBtn) {
+          copyCodeBtn.onclick = () => {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(inv.code).catch(() => {});
+            }
+            toast(`Código ${inv.code} copiado`);
+          };
+        }
+
+        const copyLinkBtn = document.getElementById("copyInviteLinkBtn");
+        if (copyLinkBtn) {
+          copyLinkBtn.onclick = () => {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(inviteUrl).catch(() => {});
+            }
+            toast("Enlace de invitación copiado");
+          };
+        }
+      }
+
+      function ensureAdminEngineFields(stateObj) {
+        if (!stateObj || typeof stateObj !== "object") return stateObj;
+        if (!stateObj.invites || typeof stateObj.invites !== "object") stateObj.invites = {};
+        if (!stateObj.resets || typeof stateObj.resets !== "object") stateObj.resets = {};
+        if (!stateObj.owners || typeof stateObj.owners !== "object") stateObj.owners = {};
+        return stateObj;
+      }
+
+      function getStoredAdminPassHash() {
+        try {
+          const h = localStorage.getItem(ADMIN_PASS_KEY);
+          if (h) return h;
+        } catch (_) {}
+        return hashPass("admin1234");
+      }
+
+      function setStoredAdminPassHash(rawPass) {
+        try {
+          localStorage.setItem(ADMIN_PASS_KEY, hashPass(String(rawPass || "").trim()));
+        } catch (_) {}
+      }
+
+      function generateSingleUseCode(prefix) {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        let part = "";
+        for (let i = 0; i < 6; i++) {
+          part += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return `${prefix}-${part}`;
+      }
+
+      function syncAdminStateToFirebase() {
+        ensureAdminEngineFields(db);
+        db.updatedAt = Date.now();
+        persistHomeLocalOnly(db);
+        const root = fbHomeRef();
+        if (!root || isApplyingRemote) return;
+        root.update({
+          owners: JSON.parse(JSON.stringify(db.owners || {})),
+          employees: JSON.parse(JSON.stringify(db.employees || {})),
+          invites: JSON.parse(JSON.stringify(db.invites || {})),
+          resets: JSON.parse(JSON.stringify(db.resets || {})),
+          updatedAt: db.updatedAt
+        }).catch(() => {});
+      }
+
+      function openAdminAuthModal() {
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+        if (!bg || !box) return;
+        box.innerHTML = `
+          <h3 style="margin:0 0 8px;">Acceso Administrador</h3>
+          <p class="muted" style="margin:0 0 10px;">Introduce la contraseña de administrador (inicial: <code>admin1234</code>).</p>
+          <input type="password" id="mAdminPassInput" placeholder="Contraseña de administrador" autocomplete="off" />
+          <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:12px;">
+            <button type="button" class="btn-soft btn-sm" id="mAdminCancel">Cancelar</button>
+            <button type="button" class="btn-amber btn-sm" id="mAdminConfirm">Entrar</button>
+          </div>
+        `;
+        bg.classList.remove("hidden");
+        const inp = document.getElementById("mAdminPassInput");
+        if (inp) inp.focus();
+
+        const submitAdminPass = () => {
+          const val = inp ? inp.value.trim() : "";
+          if (!val || hashPass(val) !== getStoredAdminPassHash()) {
+            toast("Contraseña de administrador incorrecta");
+            return;
+          }
+          adminAuthenticated = true;
+          bg.classList.add("hidden");
+          renderAdminScreen();
+        };
+
+        document.getElementById("mAdminCancel").onclick = () => bg.classList.add("hidden");
+        document.getElementById("mAdminConfirm").onclick = submitAdminPass;
+        if (inp) {
+          inp.onkeydown = (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              submitAdminPass();
+            }
+          };
+        }
+      }
+
+      function renderAdminScreen() {
+        ensureAdminEngineFields(db);
+        document.getElementById("loginScreen").classList.add("hidden");
+        document.getElementById("empScreen").classList.add("hidden");
+        document.getElementById("ownerScreen").classList.add("hidden");
+        document.getElementById("adminScreen").classList.remove("hidden");
+
+        document.getElementById("adminTopHome").textContent = getDisplayHomeName(db);
+
+        const knownCodes = new Set([normalizeCode(db.homeCode || activeHomeCode || "MARTIN"), "MARTIN"]);
+        Object.values(homeAliasMap || {}).forEach((hc) => {
+          if (hc) knownCodes.add(normalizeCode(hc));
+        });
+        Object.keys(localStorage).forEach((k) => {
+          if (k.startsWith(STATE_KEY_PREFIX)) {
+            knownCodes.add(normalizeCode(k.slice(STATE_KEY_PREFIX.length)));
+          }
+        });
+
+        const homeSel = document.getElementById("adminHomeSelect");
+        const curCode = normalizeCode(db.homeCode || activeHomeCode);
+        homeSel.innerHTML = Array.from(knownCodes).map((hc) => {
+          const st = hc === curCode ? db : loadHomeState(hc);
+          const label = getDisplayHomeName(st);
+          return `<option value="${escapeHtml(hc)}" ${hc === curCode ? "selected" : ""}>${escapeHtml(label)} (${escapeHtml(hc.slice(0, 14))})</option>`;
+        }).join("");
+
+        const isOwners = adminActiveTab === "owner";
+        document.getElementById("adminTabOwnersBtn").classList.toggle("active-pill", isOwners);
+        document.getElementById("adminTabEmpBtn").classList.toggle("active-pill", !isOwners);
+        document.getElementById("adminRoleScopeLabel").textContent = isOwners
+          ? "Pestaña Propietarios · Códigos OWN- y reactivación RST-"
+          : "Pestaña Empleados · Códigos STF- y reactivación RST-";
+        document.getElementById("adminGenCodeTitle").textContent = isOwners
+          ? "Generar código de 1 solo uso (Propietario · OWN-)"
+          : "Generar código de 1 solo uso (Empleada · STF-)";
+        document.getElementById("adminMembersTitle").textContent = isOwners
+          ? "Propietarios y recuperación (Opción A)"
+          : "Empleadas y recuperación (Opción A)";
+
+        renderLatestInviteCard();
+
+        const invitesArr = Object.values(db.invites || {})
+          .filter((inv) => inv && inv.role === adminActiveTab)
+          .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+
+        const invListEl = document.getElementById("adminInvitesList");
+        if (!invitesArr.length) {
+          invListEl.innerHTML = `<div class="muted">Sin códigos generados en esta pestaña.</div>`;
+        } else {
+          invListEl.innerHTML = invitesArr.map((inv) => {
+            const stBadge = inv.status === "unused"
+              ? `<span class="badge b-pending">1 uso · pendiente</span>`
+              : (inv.status === "used"
+                ? `<span class="badge b-confirmed">Usado${inv.usedBy ? " (" + escapeHtml(inv.usedBy) + ")" : ""}</span>`
+                : `<span class="badge b-over1h">Revocado</span>`);
+            return `
+              <div class="shift-item">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                  <strong><code>${escapeHtml(inv.code)}</code></strong>
+                  ${stBadge}
+                </div>
+                ${inv.note ? `<div class="muted">${escapeHtml(inv.note)}</div>` : ""}
+                ${inv.status === "unused" ? `
+                  <div class="row-wrap">
+                    <button type="button" class="btn-red btn-sm" data-rev-inv="${escapeHtml(inv.id)}">Revocar</button>
+                  </div>
+                ` : ""}
+              </div>
+            `;
+          }).join("");
+
+          invListEl.querySelectorAll("[data-rev-inv]").forEach((btn) => {
+            btn.onclick = () => {
+              const id = btn.getAttribute("data-rev-inv");
+              if (db.invites[id] && db.invites[id].status === "unused") {
+                db.invites[id].status = "revoked";
+                syncAdminStateToFirebase();
+                renderAdminScreen();
+                toast("Código revocado");
+              }
+            };
+          });
+        }
+
+        const peopleArr = isOwners
+          ? Object.values(db.owners || {})
+          : Object.values(db.employees || {});
+
+        const memListEl = document.getElementById("adminMembersList");
+        if (!peopleArr.length) {
+          memListEl.innerHTML = `<div class="muted">Sin usuarios registrados en esta pestaña.</div>`;
+        } else {
+          memListEl.innerHTML = peopleArr.map((p) => {
+            const isResetPending = p.status === "reset_pending";
+            const activeRst = Object.values(db.resets || {}).find(
+              (r) => r && r.targetId === p.id && r.role === adminActiveTab && r.status === "unused"
+            );
+            const badge = isResetPending
+              ? `<span class="badge b-pending">Reset pendiente · Clave vieja inválida</span>`
+              : `<span class="badge b-confirmed">Activo</span>`;
+            const metaDetail = !isOwners
+              ? `<div class="muted">Tarifa: ${formatEur(p.rate || 10)}/h · Jornada: ${Number(p.dailyHours) || 4}h/día</div>`
+              : "";
+            return `
+              <div class="shift-item">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                  <strong>${escapeHtml(p.name)}</strong>
+                  ${badge}
+                </div>
+                ${metaDetail}
+                ${activeRst ? `<div class="muted">Código reactivación (1 uso): <code>${escapeHtml(activeRst.code)}</code></div>` : ""}
+                <div class="row-wrap">
+                  <button type="button" class="btn-soft btn-sm" data-mod-member-id="${escapeHtml(p.id)}">Modificar</button>
+                  <button type="button" class="btn-amber btn-sm" data-rst-id="${escapeHtml(p.id)}">Emitir código reactivación (RST-)</button>
+                </div>
+              </div>
+            `;
+          }).join("");
+
+          memListEl.querySelectorAll("[data-rst-id]").forEach((btn) => {
+            btn.onclick = () => {
+              const targetId = btn.getAttribute("data-rst-id");
+              const targetPerson = isOwners ? db.owners[targetId] : db.employees[targetId];
+              if (!targetPerson) return;
+
+              Object.values(db.resets || {}).forEach((r) => {
+                if (r && r.targetId === targetId && r.status === "unused") {
+                  r.status = "revoked";
+                }
+              });
+
+              targetPerson.status = "reset_pending";
+              targetPerson.pass = null;
+
+              if (sess.loggedIn && sess.role === adminActiveTab) {
+                if (!isOwners && sess.employeeId === targetId) {
+                  clearSession();
+                } else if (isOwners && String(sess.ownerName || "").toLowerCase() === String(targetPerson.name || "").toLowerCase()) {
+                  clearSession();
+                }
+              }
+
+              const rstId = "rst_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+              const rstObj = {
+                id: rstId,
+                code: generateSingleUseCode("RST"),
+                role: adminActiveTab,
+                targetId: targetPerson.id,
+                targetName: targetPerson.name,
+                status: "unused",
+                createdAt: Date.now()
+              };
+              db.resets[rstId] = rstObj;
+              syncAdminStateToFirebase();
+              renderAdminScreen();
+              toast(`Clave anterior invalidada. Código RST-: ${rstObj.code}`);
+            };
+          });
+        }
+      }
+
+      function redeemCodeForRole(expectedRole, codeRaw, newPassRaw, optionalNameRaw = "") {
+        ensureAdminEngineFields(db);
+        const code = String(codeRaw || "").trim().toUpperCase();
+        const newPass = String(newPassRaw || "").trim();
+        if (!code) {
+          toast("Introduce el código de un solo uso");
+          return false;
+        }
+        if (newPass.length < 4) {
+          toast("Define una contraseña de al menos 4 caracteres");
+          return false;
+        }
+
+        const rstEntry = Object.values(db.resets || {}).find((r) => r && String(r.code || "").toUpperCase() === code);
+        if (rstEntry) {
+          if (rstEntry.status !== "unused") {
+            toast("Este código de reactivación ya fue utilizado o revocado");
+            return false;
+          }
+          if (rstEntry.role !== expectedRole) {
+            toast("Este código no corresponde a este tipo de acceso");
+            return false;
+          }
+          rstEntry.status = "used";
+          rstEntry.usedAt = Date.now();
+
+          if (expectedRole === "owner") {
+            const own = db.owners[rstEntry.targetId];
+            if (!own) return false;
+            const finalName = String(optionalNameRaw || "").trim() || own.name;
+            own.name = finalName;
+            own.pass = newPass;
+            own.status = "active";
+            upsertUserProfile({ name: finalName, role: "owner", homeCode: db.homeCode, rawPass: newPass });
+            syncAdminStateToFirebase();
+            sess.loggedIn = true;
+            sess.role = "owner";
+            sess.ownerName = finalName;
+            sess.selectedEmpId = Object.keys(db.employees || {})[0] || null;
+            sess.ownerTopOverlay = null;
+            sess.ownerBottomTab = "shifts";
+            sess.shiftSelectedDateISO = todayISO();
+          } else {
+            const emp = db.employees[rstEntry.targetId];
+            if (!emp) return false;
+            const finalName = String(optionalNameRaw || "").trim() || emp.name;
+            emp.name = finalName;
+            emp.pass = newPass;
+            emp.status = "active";
+            upsertUserProfile({ name: finalName, role: "employee", homeCode: db.homeCode, rawPass: newPass });
+            syncAdminStateToFirebase();
+            sess.loggedIn = true;
+            sess.role = "employee";
+            sess.employeeId = emp.id;
+            sess.empTab = "fichar";
+          }
+
+          registerAlertBaseline(db.chats);
+          refreshNow();
+          subscribeHome(db.homeCode);
+          toast("Contraseña reactivada y código quemado");
+          return true;
+        }
+
+        const invEntry = Object.values(db.invites || {}).find((i) => i && String(i.code || "").toUpperCase() === code);
+        if (!invEntry) {
+          toast("Código no válido en este hogar");
+          return false;
+        }
+        if (invEntry.status !== "unused") {
+          toast("Este código de un solo uso ya fue canjeado o revocado");
+          return false;
+        }
+        if (invEntry.role !== expectedRole) {
+          toast(`Este código es para ${invEntry.role === "owner" ? "Propietario" : "Empleada"}`);
+          return false;
+        }
+
+        if (expectedRole === "owner") {
+          const typedName = String(optionalNameRaw || "").trim() || (document.getElementById("ownerNameInput").value || "").trim() || invEntry.note || ("Propietario_" + Date.now().toString(36).slice(-3));
+          const existingOwn = Object.values(db.owners || {}).find((o) => o && String(o.name || "").trim().toLowerCase() === typedName.toLowerCase());
+          const oid = existingOwn ? existingOwn.id : ("own_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5));
+          db.owners[oid] = {
+            id: oid,
+            name: typedName,
+            pass: newPass,
+            status: "active",
+            joinedVia: invEntry.code
+          };
+          invEntry.status = "used";
+          invEntry.usedBy = typedName;
+          invEntry.usedAt = Date.now();
+          upsertUserProfile({ name: typedName, role: "owner", homeCode: db.homeCode, rawPass: newPass });
+          syncAdminStateToFirebase();
+
+          sess.loggedIn = true;
+          sess.role = "owner";
+          sess.ownerName = typedName;
+          sess.selectedEmpId = Object.keys(db.employees || {})[0] || null;
+          sess.ownerTopOverlay = null;
+          sess.ownerBottomTab = "shifts";
+          sess.shiftSelectedDateISO = todayISO();
+        } else {
+          const typedName = String(optionalNameRaw || "").trim() || (document.getElementById("empCodeNameInput").value || "").trim();
+          const selEmpId = document.getElementById("empLoginSelect").value;
+          const existingBySelect = (!typedName && selEmpId && db.employees[selEmpId]) ? db.employees[selEmpId] : null;
+          const existingByName = typedName
+            ? Object.values(db.employees || {}).find((e) => e && String(e.name || "").trim().toLowerCase() === typedName.toLowerCase())
+            : null;
+          const baseEmp = existingByName || existingBySelect || null;
+          const empName = typedName || (baseEmp ? baseEmp.name : "") || invEntry.note || ("Empleada_" + Date.now().toString(36).slice(-3));
+          const eid = baseEmp ? baseEmp.id : ("emp_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5));
+
+          db.employees[eid] = {
+            id: eid,
+            name: empName,
+            pass: newPass,
+            rate: baseEmp ? Number(baseEmp.rate) || 10 : 10,
+            dailyHours: baseEmp ? Number(baseEmp.dailyHours) || 4 : 4,
+            status: "active",
+            joinedVia: invEntry.code
+          };
+          if (!db.chats) db.chats = {};
+          if (!db.chats[eid]) db.chats[eid] = {};
+          invEntry.status = "used";
+          invEntry.usedBy = empName;
+          invEntry.usedAt = Date.now();
+          upsertUserProfile({ name: empName, role: "employee", homeCode: db.homeCode, rawPass: newPass });
+          syncAdminStateToFirebase();
+
+          sess.loggedIn = true;
+          sess.role = "employee";
+          sess.employeeId = eid;
+          sess.empTab = "fichar";
+        }
+
+        registerAlertBaseline(db.chats);
+        refreshNow();
+        subscribeHome(db.homeCode);
+        toast("Vinculación completada y código quemado");
+        return true;
       }
 
       function bindEvents() {
@@ -3643,6 +4128,7 @@
         };
 
         document.getElementById("enterOwnerBtn").onclick = () => {
+          ensureAdminEngineFields(db);
           const nameInput = document.getElementById("ownerNameInput");
           const passInput = document.getElementById("ownerPassInput");
           const name = nameInput ? nameInput.value.trim() : "";
@@ -3653,10 +4139,23 @@
             if (nameInput) nameInput.focus();
             return;
           }
-
           if (!pass) {
             toast("Debes introducir tu contraseña para entrar como propietario");
             if (passInput) passInput.focus();
+            return;
+          }
+
+          const foundOwn = Object.values(db.owners || {}).find((o) => o && String(o.name || "").trim().toLowerCase() === name.toLowerCase());
+          if (foundOwn && foundOwn.status === "reset_pending") {
+            toast("Acceso bloqueado: tienes un restablecimiento pendiente. Canjea tu código RST-.");
+            return;
+          }
+          if (foundOwn && foundOwn.pass && pass !== String(foundOwn.pass)) {
+            toast("Contraseña incorrecta");
+            if (passInput) {
+              passInput.value = "";
+              passInput.focus();
+            }
             return;
           }
 
@@ -3685,14 +4184,17 @@
           db = loadHomeState(code);
           db.homeCode = code;
           db.homeAlias = aliasName;
+          ensureAdminEngineFields(db);
 
-          if (!existingProf) {
-            upsertUserProfile({ name, role: "owner", homeCode: code, rawPass: pass });
+          if (!foundOwn) {
+            const oid = "own_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5);
+            db.owners[oid] = { id: oid, name, pass, status: "active" };
           } else {
-            existingProf.homeCode = code;
-            existingProf.passHash = hashPass(pass);
-            saveUserProfiles();
+            foundOwn.pass = pass;
+            foundOwn.status = "active";
           }
+
+          upsertUserProfile({ name, role: "owner", homeCode: code, rawPass: pass });
 
           sess.loggedIn = true;
           sess.role = "owner";
@@ -3704,10 +4206,12 @@
           if (passInput) passInput.value = "";
           registerAlertBaseline(db.chats);
           refreshNow();
+          pushFullNormalizedHomeToFirebase(db);
           subscribeHome(code);
         };
 
         document.getElementById("enterEmpBtn").onclick = () => {
+          ensureAdminEngineFields(db);
           const rawHomeInput = (document.getElementById("homeCodeInput").value || activeHomeCode).trim();
           const code = resolveTargetHomeId(rawHomeInput, false);
           activeHomeCode = code;
@@ -3720,6 +4224,10 @@
           const emp = (chosenEmpId && db.employees && db.employees[chosenEmpId]) || Object.values(db.employees || {})[0];
           if (!emp) {
             toast("No hay empleadas en este hogar");
+            return;
+          }
+          if (emp.status === "reset_pending") {
+            toast("Acceso bloqueado: tienes un restablecimiento pendiente. Canjea tu código RST-.");
             return;
           }
           const expectedPass = String(emp.pass !== undefined && emp.pass !== null ? emp.pass : emp.name).trim();
@@ -4259,6 +4767,306 @@
           renderChat("ownerChatList", empId, "owner");
         };
 
+        document.getElementById("loginAdminBtn").onclick = () => {
+          if (adminAuthenticated) {
+            renderAdminScreen();
+          } else {
+            openAdminAuthModal();
+          }
+        };
+
+        document.getElementById("adminExitBtn").onclick = () => {
+          adminAuthenticated = false;
+          document.getElementById("adminScreen").classList.add("hidden");
+          renderApp();
+        };
+
+        document.getElementById("adminTogglePassBoxBtn").onclick = () => {
+          document.getElementById("adminPassChangeCard").classList.toggle("hidden");
+        };
+
+        document.getElementById("closeAdminPassBoxBtn").onclick = () => {
+          document.getElementById("adminPassChangeCard").classList.add("hidden");
+        };
+
+        document.getElementById("saveAdminNewPassBtn").onclick = () => {
+          const p1 = (document.getElementById("adminNewPassInput").value || "").trim();
+          const p2 = (document.getElementById("adminConfirmPassInput").value || "").trim();
+          if (p1.length < 4) {
+            toast("La nueva clave debe tener al menos 4 caracteres");
+            return;
+          }
+          if (p1 !== p2) {
+            toast("Las contraseñas no coinciden");
+            return;
+          }
+          setStoredAdminPassHash(p1);
+          document.getElementById("adminNewPassInput").value = "";
+          document.getElementById("adminConfirmPassInput").value = "";
+          document.getElementById("adminPassChangeCard").classList.add("hidden");
+          toast("Contraseña de administrador actualizada");
+        };
+
+        function openAdminEditHomeModal() {
+          ensureAdminEngineFields(db);
+          const bg = document.getElementById("modalBg");
+          const box = document.getElementById("modalBox");
+          if (!bg || !box) return;
+          const currentAlias = getDisplayHomeName(db);
+          const currentMasterPass = db.masterPass || "1234";
+          const isMartinDefault = normalizeCode(db.homeCode) === "MARTIN";
+
+          box.innerHTML = `
+            <h3 style="margin:0 0 8px;">Modificar hogar</h3>
+            <div class="stack">
+              <label class="field-lbl">
+                Nombre / alias visible del hogar
+                <input type="text" id="mAdminHomeAlias" value="${escapeHtml(currentAlias)}" autocomplete="off" />
+              </label>
+              <label class="field-lbl">
+                Contraseña maestra del hogar
+                <input type="text" id="mAdminHomeMasterPass" value="${escapeHtml(currentMasterPass)}" autocomplete="off" />
+              </label>
+              <div class="muted" style="font-size:11.5px;">ID interno: <code>${escapeHtml(db.homeCode)}</code></div>
+              <div class="row-wrap" style="justify-content:space-between; gap:8px; margin-top:8px;">
+                ${!isMartinDefault ? `<button type="button" class="btn-red btn-sm" id="mAdminHomeDelete">Eliminar hogar</button>` : `<span></span>`}
+                <div class="row-wrap" style="gap:8px;">
+                  <button type="button" class="btn-soft btn-sm" id="mAdminHomeCancel">Cancelar</button>
+                  <button type="button" class="btn-blue btn-sm" id="mAdminHomeSave">Guardar cambios</button>
+                </div>
+              </div>
+            </div>
+          `;
+          bg.classList.remove("hidden");
+
+          document.getElementById("mAdminHomeCancel").onclick = () => bg.classList.add("hidden");
+          document.getElementById("mAdminHomeSave").onclick = () => {
+            const nextAliasRaw = (document.getElementById("mAdminHomeAlias").value || "").trim().toUpperCase();
+            const nextPassRaw = (document.getElementById("mAdminHomeMasterPass").value || "").trim();
+            if (!nextAliasRaw) {
+              toast("El nombre del hogar no puede estar vacío");
+              return;
+            }
+            if (nextPassRaw.length < 4) {
+              toast("La contraseña maestra debe tener al menos 4 caracteres");
+              return;
+            }
+            const prevAlias = getDisplayHomeName(db);
+            if (prevAlias && prevAlias !== nextAliasRaw && homeAliasMap[prevAlias] === db.homeCode) {
+              delete homeAliasMap[prevAlias];
+            }
+            db.homeAlias = nextAliasRaw;
+            db.masterPass = nextPassRaw;
+            homeAliasMap[nextAliasRaw] = db.homeCode;
+            saveHomeAliasMap();
+            syncAdminStateToFirebase();
+            bg.classList.add("hidden");
+            renderAdminScreen();
+            toast(`Hogar "${nextAliasRaw}" actualizado`);
+          };
+
+          const delBtn = document.getElementById("mAdminHomeDelete");
+          if (delBtn) {
+            delBtn.onclick = () => {
+              const targetHomeCode = db.homeCode;
+              const targetAlias = getDisplayHomeName(db);
+              const root = fbHomeRef(targetHomeCode);
+              if (root) {
+                root.remove().catch(() => {});
+              }
+              try {
+                localStorage.removeItem(homeStorageKey(targetHomeCode));
+              } catch (_) {}
+              Object.keys(homeAliasMap).forEach((k) => {
+                if (homeAliasMap[k] === targetHomeCode) delete homeAliasMap[k];
+              });
+              saveHomeAliasMap();
+
+              activeHomeCode = "MARTIN";
+              db = ensureAdminEngineFields(loadHomeState("MARTIN"));
+              bg.classList.add("hidden");
+              subscribeHome("MARTIN", () => renderAdminScreen());
+              toast(`Hogar "${targetAlias}" eliminado`);
+            };
+          }
+        }
+
+        function openAdminEditMemberModal(roleType, memberId) {
+          ensureAdminEngineFields(db);
+          const isOwn = roleType === "owner";
+          const person = isOwn ? (db.owners && db.owners[memberId]) : (db.employees && db.employees[memberId]);
+          if (!person) return;
+
+          const bg = document.getElementById("modalBg");
+          const box = document.getElementById("modalBox");
+          if (!bg || !box) return;
+
+          box.innerHTML = `
+            <h3 style="margin:0 0 8px;">Modificar ${isOwn ? "propietario" : "empleada"}</h3>
+            <div class="stack">
+              <label class="field-lbl">
+                Nombre
+                <input type="text" id="mAdminMemName" value="${escapeHtml(person.name || "")}" autocomplete="off" />
+              </label>
+              <label class="field-lbl">
+                Contraseña (dejar en blanco para mantener actual)
+                <input type="text" id="mAdminMemPass" placeholder="${person.pass ? "••••" : "Sin clave activa"}" autocomplete="off" />
+              </label>
+              ${!isOwn ? `
+                <div class="grid-2">
+                  <label class="field-lbl">
+                    Tarifa (€/h)
+                    <input type="number" step="0.5" id="mAdminMemRate" value="${Number(person.rate) || 10}" />
+                  </label>
+                  <label class="field-lbl">
+                    Horas diarias
+                    <input type="number" step="0.5" id="mAdminMemHours" value="${Number(person.dailyHours) || 4}" />
+                  </label>
+                </div>
+              ` : `
+                <label class="field-lbl">
+                  Estado
+                  <select id="mAdminMemStatus">
+                    <option value="active" ${person.status !== "reset_pending" ? "selected" : ""}>Activo</option>
+                    <option value="reset_pending" ${person.status === "reset_pending" ? "selected" : ""}>Reset pendiente</option>
+                  </select>
+                </label>
+              `}
+              <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:8px;">
+                <button type="button" class="btn-soft btn-sm" id="mAdminMemCancel">Cancelar</button>
+                <button type="button" class="btn-blue btn-sm" id="mAdminMemSave">Guardar</button>
+              </div>
+            </div>
+          `;
+          bg.classList.remove("hidden");
+
+          document.getElementById("mAdminMemCancel").onclick = () => bg.classList.add("hidden");
+          document.getElementById("mAdminMemSave").onclick = () => {
+            const nextName = (document.getElementById("mAdminMemName").value || "").trim();
+            const nextPass = (document.getElementById("mAdminMemPass").value || "").trim();
+            if (!nextName) {
+              toast("El nombre es obligatorio");
+              return;
+            }
+            person.name = nextName;
+            if (nextPass) {
+              person.pass = nextPass;
+              person.status = "active";
+            }
+            if (!isOwn) {
+              const rVal = Number(document.getElementById("mAdminMemRate").value);
+              const hVal = Number(document.getElementById("mAdminMemHours").value);
+              if (!isNaN(rVal) && rVal >= 0) person.rate = rVal;
+              if (!isNaN(hVal) && hVal > 0) person.dailyHours = hVal;
+            } else {
+              const stEl = document.getElementById("mAdminMemStatus");
+              if (stEl) person.status = stEl.value;
+            }
+
+            syncAdminStateToFirebase();
+            bg.classList.add("hidden");
+            renderAdminScreen();
+            toast(`${nextName} actualizado`);
+          };
+        }
+
+        document.getElementById("adminEditHomeBtn").onclick = () => {
+          openAdminEditHomeModal();
+        };
+
+        document.getElementById("adminMembersList").addEventListener("click", (e) => {
+          const modBtn = e.target.closest("[data-mod-member-id]");
+          if (!modBtn) return;
+          const mid = modBtn.getAttribute("data-mod-member-id");
+          if (mid) openAdminEditMemberModal(adminActiveTab, mid);
+        });
+
+        document.getElementById("adminHomeSelect").onchange = (e) => {
+          const nextCode = normalizeCode(e.target.value);
+          if (!nextCode) return;
+          activeHomeCode = nextCode;
+          db = ensureAdminEngineFields(loadHomeState(nextCode));
+          persistHomeLocalOnly(db);
+          subscribeHome(nextCode, () => renderAdminScreen());
+        };
+
+        document.getElementById("adminCreateHomeBtn").onclick = () => {
+          const aliasRaw = (document.getElementById("adminNewHomeInput").value || "").trim();
+          if (!aliasRaw) {
+            toast("Indica un nombre para el hogar");
+            return;
+          }
+          const upperAlias = aliasRaw.toUpperCase();
+          const newHomeId = generateUniqueFirebaseHomeId(upperAlias);
+          homeAliasMap[upperAlias] = newHomeId;
+          saveHomeAliasMap();
+
+          activeHomeCode = newHomeId;
+          const fresh = getEmptyHomeState(newHomeId);
+          fresh.homeAlias = upperAlias;
+          ensureAdminEngineFields(fresh);
+          db = fresh;
+          persistHomeLocalOnly(db);
+          pushFullNormalizedHomeToFirebase(db);
+          subscribeHome(newHomeId, () => {
+            document.getElementById("adminNewHomeInput").value = "";
+            renderAdminScreen();
+            toast(`Hogar "${upperAlias}" dado de alta`);
+          });
+        };
+
+        document.getElementById("adminTabOwnersBtn").onclick = () => {
+          adminActiveTab = "owner";
+          renderAdminScreen();
+        };
+
+        document.getElementById("adminTabEmpBtn").onclick = () => {
+          adminActiveTab = "employee";
+          renderAdminScreen();
+        };
+
+        document.getElementById("adminGenerateCodeBtn").onclick = () => {
+          ensureAdminEngineFields(db);
+          const prefix = adminActiveTab === "owner" ? "OWN" : "STF";
+          const note = (document.getElementById("adminCodeNoteInput").value || "").trim();
+          const id = "inv_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+          const codeStr = generateSingleUseCode(prefix);
+          db.invites[id] = {
+            id,
+            code: codeStr,
+            role: adminActiveTab,
+            note,
+            status: "unused",
+            createdAt: Date.now()
+          };
+          lastGeneratedInviteId = id;
+          document.getElementById("adminCodeNoteInput").value = "";
+          syncAdminStateToFirebase();
+          renderAdminScreen();
+          toast(`Código ${codeStr} generado`);
+        };
+
+        document.getElementById("redeemOwnerCodeBtn").onclick = () => {
+          const codeVal = document.getElementById("ownerCodeInput").value;
+          const passVal = document.getElementById("ownerCodePassInput").value;
+          const nameVal = document.getElementById("ownerNameInput").value;
+          if (redeemCodeForRole("owner", codeVal, passVal, nameVal)) {
+            document.getElementById("ownerCodeInput").value = "";
+            document.getElementById("ownerCodePassInput").value = "";
+          }
+        };
+
+        document.getElementById("redeemEmpCodeBtn").onclick = () => {
+          const codeVal = document.getElementById("empCodeInput").value;
+          const passVal = document.getElementById("empCodePassInput").value;
+          const nameVal = document.getElementById("empCodeNameInput").value;
+          if (redeemCodeForRole("employee", codeVal, passVal, nameVal)) {
+            document.getElementById("empCodeInput").value = "";
+            document.getElementById("empCodePassInput").value = "";
+            document.getElementById("empCodeNameInput").value = "";
+          }
+        };
+
         setInterval(() => {
           if (sess.loggedIn && sess.role === "employee" && sess.empTab === "fichar") {
             const active = getActiveShift(sess.employeeId);
@@ -4276,974 +5084,6 @@
           saveSession();
         });
       }
-
-      const ADMIN_PASS_KEY = "hc_admin_pass_hash_v1";
-      let adminAuthenticated = false;
-      let adminActiveTab = "owner";
-
-      function buildInviteUrl(code, role) {
-        const cleanHome = String((db && db.homeCode) || activeHomeCode || "MARTIN");
-        const cleanRole = role === "employee" ? "employee" : "owner";
-        const cleanCode = String(code || "").trim().toUpperCase();
-        try {
-          const u = new URL(window.location.href);
-          u.searchParams.set("hogar", cleanHome);
-          u.searchParams.set("rol", cleanRole);
-          u.searchParams.set("codigo", cleanCode);
-          return u.toString();
-        } catch (_) {
-          const base = (window.location.href || "").split("?")[0] || "index.html";
-          return `${base}?hogar=${encodeURIComponent(cleanHome)}&rol=${encodeURIComponent(cleanRole)}&codigo=${encodeURIComponent(cleanCode)}`;
-        }
-      }
-
-      function buildInviteWhatsAppText(code, role) {
-        const homeLabel = getDisplayHomeName(db);
-        const roleLabel = role === "employee" ? "Empleada" : "Propietario";
-        const url = buildInviteUrl(code, role);
-        return `Alta en HomeControl · Hogar: ${homeLabel} · Modo: ${roleLabel}\nCódigo de 1 solo uso: ${code}\nEnlace directo: ${url}`;
-      }
-
-      function drawQrToCanvas(canvasEl, textPayload) {
-        if (!canvasEl) return;
-        const ctx = canvasEl.getContext("2d");
-        if (!ctx) return;
-
-        const EXP = new Uint8Array(512);
-        const LOG = new Uint8Array(256);
-        let gx = 1;
-        for (let i = 0; i < 255; i++) {
-          EXP[i] = gx;
-          LOG[gx] = i;
-          gx <<= 1;
-          if (gx & 0x100) gx ^= 0x11d;
-        }
-        for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
-
-        function gfMul(a, b) {
-          return (a === 0 || b === 0) ? 0 : EXP[LOG[a] + LOG[b]];
-        }
-        function polyMul(p, q) {
-          const res = new Uint8Array(p.length + q.length - 1);
-          for (let i = 0; i < p.length; i++) {
-            for (let j = 0; j < q.length; j++) res[i + j] ^= gfMul(p[i], q[j]);
-          }
-          return res;
-        }
-        function rsComputeEC(data, ecLen) {
-          let gen = new Uint8Array([1]);
-          for (let i = 0; i < ecLen; i++) gen = polyMul(gen, new Uint8Array([1, EXP[i]]));
-          const ecc = new Uint8Array(ecLen);
-          for (let i = 0; i < data.length; i++) {
-            const factor = data[i] ^ ecc[0];
-            for (let j = 0; j < ecLen - 1; j++) ecc[j] = ecc[j + 1];
-            ecc[ecLen - 1] = 0;
-            for (let j = 0; j < ecLen; j++) ecc[j] ^= gfMul(gen[j + 1], factor);
-          }
-          return ecc;
-        }
-
-        const SIZE = 29;
-        const TOTAL_DATA_CW = 44;
-        const BLOCKS = [{ dataLen: 22, ecLen: 13 }, { dataLen: 22, ecLen: 13 }];
-        const bytes = new TextEncoder().encode(String(textPayload || "HOMECONTROL"));
-        const safeBytes = bytes.length <= TOTAL_DATA_CW - 2 ? bytes : bytes.slice(0, TOTAL_DATA_CW - 2);
-
-        const bits = [];
-        const pushBits = (val, len) => {
-          for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1);
-        };
-        pushBits(0b0100, 4);
-        pushBits(safeBytes.length, 8);
-        for (const b of safeBytes) pushBits(b, 8);
-        const capBits = TOTAL_DATA_CW * 8;
-        const termLen = Math.min(4, capBits - bits.length);
-        for (let i = 0; i < termLen; i++) bits.push(0);
-        while (bits.length % 8 !== 0) bits.push(0);
-
-        const cw = [];
-        for (let i = 0; i < bits.length; i += 8) {
-          let byte = 0;
-          for (let j = 0; j < 8; j++) byte = (byte << 1) | bits[i + j];
-          cw.push(byte);
-        }
-        const pads = [0xec, 0x11];
-        let pIdx = 0;
-        while (cw.length < TOTAL_DATA_CW) cw.push(pads[(pIdx++) % 2]);
-
-        const dataBlocks = [];
-        const ecBlocks = [];
-        let off = 0;
-        for (const blk of BLOCKS) {
-          const sl = new Uint8Array(cw.slice(off, off + blk.dataLen));
-          off += blk.dataLen;
-          dataBlocks.push(sl);
-          ecBlocks.push(rsComputeEC(sl, blk.ecLen));
-        }
-
-        const interleaved = [];
-        for (let i = 0; i < 22; i++) for (const b of dataBlocks) interleaved.push(b[i]);
-        for (let i = 0; i < 13; i++) for (const e of ecBlocks) interleaved.push(e[i]);
-
-        const matrix = Array.from({ length: SIZE }, () => new Int8Array(SIZE));
-        const reserved = Array.from({ length: SIZE }, () => new Uint8Array(SIZE));
-        const setMod = (r, c, dark) => {
-          if (r < 0 || c < 0 || r >= SIZE || c >= SIZE) return;
-          matrix[r][c] = dark ? 1 : -1;
-          reserved[r][c] = 1;
-        };
-        const drawFinder = (r0, c0) => {
-          for (let r = -1; r <= 7; r++) {
-            for (let c = -1; c <= 7; c++) {
-              const rr = r0 + r, cc = c0 + c;
-              if (rr < 0 || cc < 0 || rr >= SIZE || cc >= SIZE) continue;
-              const inBox = r >= 0 && r <= 6 && c >= 0 && c <= 6;
-              const dark = inBox && (r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4));
-              setMod(rr, cc, dark);
-            }
-          }
-        };
-        drawFinder(0, 0);
-        drawFinder(0, SIZE - 7);
-        drawFinder(SIZE - 7, 0);
-        for (let dr = -2; dr <= 2; dr++) {
-          for (let dc = -2; dc <= 2; dc++) {
-            const dist = Math.max(Math.abs(dr), Math.abs(dc));
-            setMod(22 + dr, 22 + dc, dist === 2 || dist === 0);
-          }
-        }
-        for (let i = 8; i < SIZE - 8; i++) {
-          if (!reserved[6][i]) setMod(6, i, i % 2 === 0);
-          if (!reserved[i][6]) setMod(i, 6, i % 2 === 0);
-        }
-        setMod(21, 8, true);
-        for (let i = 0; i < 9; i++) {
-          if (i < SIZE) { reserved[8][i] = 1; reserved[i][8] = 1; }
-        }
-        for (let i = 0; i < 8; i++) {
-          reserved[8][SIZE - 1 - i] = 1;
-          reserved[SIZE - 1 - i][8] = 1;
-        }
-
-        const bitStream = [];
-        for (const cVal of interleaved) for (let b = 7; b >= 0; b--) bitStream.push((cVal >> b) & 1);
-        let bIdx = 0;
-        let upward = true;
-        for (let col = SIZE - 1; col >= 1; col -= 2) {
-          if (col === 6) col = 5;
-          for (let step = 0; step < SIZE; step++) {
-            const row = upward ? (SIZE - 1 - step) : step;
-            for (const c of [col, col - 1]) {
-              if (!reserved[row][c]) {
-                const bit = bIdx < bitStream.length ? bitStream[bIdx++] : 0;
-                const masked = ((row + c) % 2 === 0) ? (bit ^ 1) : bit;
-                matrix[row][c] = masked === 1 ? 1 : -1;
-              }
-            }
-          }
-          upward = !upward;
-        }
-
-        const formatBits = 0x5412;
-        const bitAt = (idx) => ((formatBits >> (14 - idx)) & 1) === 1 ? 1 : -1;
-        const coordsA = [
-          [0, 8], [1, 8], [2, 8], [3, 8], [4, 8], [5, 8], [7, 8], [8, 8],
-          [8, 7], [8, 5], [8, 4], [8, 3], [8, 2], [8, 1], [8, 0]
-        ];
-        coordsA.forEach(([r, c], idx) => { matrix[r][c] = bitAt(idx); });
-        const coordsB = [
-          [8, SIZE - 1], [8, SIZE - 2], [8, SIZE - 3], [8, SIZE - 4],
-          [8, SIZE - 5], [8, SIZE - 6], [8, SIZE - 7],
-          [SIZE - 7, 8], [SIZE - 6, 8], [SIZE - 5, 8], [SIZE - 4, 8],
-          [SIZE - 3, 8], [SIZE - 2, 8], [SIZE - 1, 8]
-        ];
-        coordsB.forEach(([r, c], idx) => { matrix[r][c] = bitAt(idx); });
-
-        const pxSize = 156;
-        const quiet = 4;
-        canvasEl.width = pxSize;
-        canvasEl.height = pxSize;
-        const cellPx = Math.floor(pxSize / (SIZE + quiet * 2));
-        const drawSize = cellPx * (SIZE + quiet * 2);
-        const ox = Math.floor((pxSize - drawSize) / 2);
-        const oy = Math.floor((pxSize - drawSize) / 2);
-
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, pxSize, pxSize);
-        ctx.fillStyle = "#0f172a";
-        for (let r = 0; r < SIZE; r++) {
-          for (let c = 0; c < SIZE; c++) {
-            if (matrix[r][c] === 1) {
-              ctx.fillRect(ox + (c + quiet) * cellPx, oy + (r + quiet) * cellPx, cellPx, cellPx);
-            }
-          }
-        }
-      }
-
-      let lastGeneratedInviteId = null;
-
-      function renderLatestInviteCard() {
-        const cardEl = document.getElementById("adminLatestInviteCard");
-        if (!cardEl) return;
-        const inv = lastGeneratedInviteId && db.invites ? db.invites[lastGeneratedInviteId] : null;
-        if (!inv || inv.role !== adminActiveTab) {
-          cardEl.classList.add("hidden");
-          cardEl.innerHTML = "";
-          return;
-        }
-
-        const roleText = inv.role === "employee" ? "Empleada" : "Propietario";
-        const inviteUrl = buildInviteUrl(inv.code, inv.role);
-        const waText = buildInviteWhatsAppText(inv.code, inv.role);
-        const waHref = "https://wa.me/?text=" + encodeURIComponent(waText);
-
-        cardEl.innerHTML = `
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <span class="section-kicker" style="margin:0; color:var(--blue-dark);">Código listo para enviar (${escapeHtml(roleText)})</span>
-            <span class="badge ${inv.status === "unused" ? "b-pending" : "b-confirmed"}">${inv.status === "unused" ? "1 uso" : "Usado/Revocado"}</span>
-          </div>
-          <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
-            <canvas id="adminInviteQrCanvas" width="156" height="156" style="border:1px solid var(--border); border-radius:10px; background:#fff; flex-shrink:0;"></canvas>
-            <div class="stack" style="flex:1; min-width:180px; gap:6px;">
-              <div>Código: <strong style="font-size:17px;"><code>${escapeHtml(inv.code)}</code></strong></div>
-              <div class="muted" style="font-size:11.5px; word-break:break-all;">Enlace: ${escapeHtml(inviteUrl)}</div>
-              <div class="row-wrap" style="gap:6px; margin-top:4px;">
-                <button type="button" class="btn-soft btn-sm" id="copyInviteCodeBtn">Copiar código</button>
-                <button type="button" class="btn-soft btn-sm" id="copyInviteLinkBtn">Copiar enlace</button>
-                <a class="btn-green btn-sm" href="${waHref}" target="_blank" rel="noopener noreferrer" style="text-decoration:none; display:inline-flex; align-items:center;">WhatsApp</a>
-              </div>
-            </div>
-          </div>
-        `;
-        cardEl.classList.remove("hidden");
-
-        const qrCanvas = document.getElementById("adminInviteQrCanvas");
-        drawQrToCanvas(qrCanvas, inviteUrl);
-
-        const copyCodeBtn = document.getElementById("copyInviteCodeBtn");
-        if (copyCodeBtn) {
-          copyCodeBtn.onclick = () => {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-              navigator.clipboard.writeText(inv.code).catch(() => {});
-            }
-            toast(`Código ${inv.code} copiado`);
-          };
-        }
-
-        const copyLinkBtn = document.getElementById("copyInviteLinkBtn");
-        if (copyLinkBtn) {
-          copyLinkBtn.onclick = () => {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-              navigator.clipboard.writeText(inviteUrl).catch(() => {});
-            }
-            toast("Enlace de invitación copiado");
-          };
-        }
-      }
-
-      function ensureAdminEngineFields(stateObj) {
-        if (!stateObj || typeof stateObj !== "object") return stateObj;
-        if (!stateObj.invites || typeof stateObj.invites !== "object") stateObj.invites = {};
-        if (!stateObj.resets || typeof stateObj.resets !== "object") stateObj.resets = {};
-        if (!stateObj.owners || typeof stateObj.owners !== "object") {
-          stateObj.owners = {
-            own_fran: { id: "own_fran", name: "Fran", pass: "1234", status: "active" },
-            own_cris: { id: "own_cris", name: "Cris", pass: "1234", status: "active" }
-          };
-        }
-        return stateObj;
-      }
-
-      function getStoredAdminPassHash() {
-        try {
-          const h = localStorage.getItem(ADMIN_PASS_KEY);
-          if (h) return h;
-        } catch (_) {}
-        return hashPass("admin1234");
-      }
-
-      function setStoredAdminPassHash(rawPass) {
-        try {
-          localStorage.setItem(ADMIN_PASS_KEY, hashPass(String(rawPass || "").trim()));
-        } catch (_) {}
-      }
-
-      function generateSingleUseCode(prefix) {
-        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        let part = "";
-        for (let i = 0; i < 6; i++) {
-          part += chars[Math.floor(Math.random() * chars.length)];
-        }
-        return `${prefix}-${part}`;
-      }
-
-      function syncAdminStateToFirebase() {
-        ensureAdminEngineFields(db);
-        db.updatedAt = Date.now();
-        persistHomeLocalOnly(db);
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.update({
-          owners: JSON.parse(JSON.stringify(db.owners || {})),
-          employees: JSON.parse(JSON.stringify(db.employees || {})),
-          invites: JSON.parse(JSON.stringify(db.invites || {})),
-          resets: JSON.parse(JSON.stringify(db.resets || {})),
-          updatedAt: db.updatedAt
-        }).catch(() => {});
-      }
-
-      function openAdminAuthModal() {
-        const bg = document.getElementById("modalBg");
-        const box = document.getElementById("modalBox");
-        if (!bg || !box) return;
-        box.innerHTML = `
-          <h3 style="margin:0 0 8px;">Acceso Administrador</h3>
-          <p class="muted" style="margin:0 0 10px;">Introduce la contraseña de administrador (inicial: <code>admin1234</code>).</p>
-          <input type="password" id="mAdminPassInput" placeholder="Contraseña de administrador" autocomplete="off" />
-          <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:12px;">
-            <button type="button" class="btn-soft btn-sm" id="mAdminCancel">Cancelar</button>
-            <button type="button" class="btn-amber btn-sm" id="mAdminConfirm">Entrar</button>
-          </div>
-        `;
-        bg.classList.remove("hidden");
-        const inp = document.getElementById("mAdminPassInput");
-        if (inp) inp.focus();
-
-        const submitAdminPass = () => {
-          const val = inp ? inp.value.trim() : "";
-          if (!val || hashPass(val) !== getStoredAdminPassHash()) {
-            toast("Contraseña de administrador incorrecta");
-            return;
-          }
-          adminAuthenticated = true;
-          bg.classList.add("hidden");
-          renderAdminScreen();
-        };
-
-        document.getElementById("mAdminCancel").onclick = () => bg.classList.add("hidden");
-        document.getElementById("mAdminConfirm").onclick = submitAdminPass;
-        if (inp) {
-          inp.onkeydown = (e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              submitAdminPass();
-            }
-          };
-        }
-      }
-
-      function renderAdminScreen() {
-        ensureAdminEngineFields(db);
-        document.getElementById("loginScreen").classList.add("hidden");
-        document.getElementById("empScreen").classList.add("hidden");
-        document.getElementById("ownerScreen").classList.add("hidden");
-        document.getElementById("adminScreen").classList.remove("hidden");
-
-        document.getElementById("adminTopHome").textContent = getDisplayHomeName(db);
-
-        const knownCodes = new Set([normalizeCode(db.homeCode || activeHomeCode || "MARTIN"), "MARTIN"]);
-        Object.values(homeAliasMap || {}).forEach((hc) => {
-          if (hc) knownCodes.add(normalizeCode(hc));
-        });
-        Object.keys(localStorage).forEach((k) => {
-          if (k.startsWith(STATE_KEY_PREFIX)) {
-            knownCodes.add(normalizeCode(k.slice(STATE_KEY_PREFIX.length)));
-          }
-        });
-
-        const homeSel = document.getElementById("adminHomeSelect");
-        const curCode = normalizeCode(db.homeCode || activeHomeCode);
-        homeSel.innerHTML = Array.from(knownCodes).map((hc) => {
-          const st = hc === curCode ? db : loadHomeState(hc);
-          const label = getDisplayHomeName(st);
-          return `<option value="${escapeHtml(hc)}" ${hc === curCode ? "selected" : ""}>${escapeHtml(label)} (${escapeHtml(hc.slice(0, 14))})</option>`;
-        }).join("");
-
-        const isOwners = adminActiveTab === "owner";
-        document.getElementById("adminTabOwnersBtn").classList.toggle("active-pill", isOwners);
-        document.getElementById("adminTabEmpBtn").classList.toggle("active-pill", !isOwners);
-        document.getElementById("adminRoleScopeLabel").textContent = isOwners
-          ? "Pestaña Propietarios · Códigos OWN- y reactivación RST-"
-          : "Pestaña Empleados · Códigos STF- y reactivación RST-";
-        document.getElementById("adminGenCodeTitle").textContent = isOwners
-          ? "Generar código de 1 solo uso (Propietario · OWN-)"
-          : "Generar código de 1 solo uso (Empleada · STF-)";
-        document.getElementById("adminMembersTitle").textContent = isOwners
-          ? "Propietarios y recuperación (Opción A)"
-          : "Empleadas y recuperación (Opción A)";
-
-        renderLatestInviteCard();
-
-        const invitesArr = Object.values(db.invites || {})
-          .filter((inv) => inv && inv.role === adminActiveTab)
-          .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
-
-        const invListEl = document.getElementById("adminInvitesList");
-        if (!invitesArr.length) {
-          invListEl.innerHTML = `<div class="muted">Sin códigos generados en esta pestaña.</div>`;
-        } else {
-          invListEl.innerHTML = invitesArr.map((inv) => {
-            const stBadge = inv.status === "unused"
-              ? `<span class="badge b-pending">1 uso · pendiente</span>`
-              : (inv.status === "used"
-                ? `<span class="badge b-confirmed">Usado${inv.usedBy ? " (" + escapeHtml(inv.usedBy) + ")" : ""}</span>`
-                : `<span class="badge b-over1h">Revocado</span>`);
-            return `
-              <div class="shift-item">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                  <strong><code>${escapeHtml(inv.code)}</code></strong>
-                  ${stBadge}
-                </div>
-                ${inv.note ? `<div class="muted">${escapeHtml(inv.note)}</div>` : ""}
-                ${inv.status === "unused" ? `
-                  <div class="row-wrap">
-                    <button type="button" class="btn-red btn-sm" data-rev-inv="${escapeHtml(inv.id)}">Revocar</button>
-                  </div>
-                ` : ""}
-              </div>
-            `;
-          }).join("");
-
-          invListEl.querySelectorAll("[data-rev-inv]").forEach((btn) => {
-            btn.onclick = () => {
-              const id = btn.getAttribute("data-rev-inv");
-              if (db.invites[id] && db.invites[id].status === "unused") {
-                db.invites[id].status = "revoked";
-                syncAdminStateToFirebase();
-                renderAdminScreen();
-                toast("Código revocado");
-              }
-            };
-          });
-        }
-
-        const peopleArr = isOwners
-          ? Object.values(db.owners || {})
-          : Object.values(db.employees || {});
-
-        const memListEl = document.getElementById("adminMembersList");
-        if (!peopleArr.length) {
-          memListEl.innerHTML = `<div class="muted">Sin usuarios registrados en esta pestaña.</div>`;
-        } else {
-          memListEl.innerHTML = peopleArr.map((p) => {
-            const isResetPending = p.status === "reset_pending";
-            const activeRst = Object.values(db.resets || {}).find(
-              (r) => r && r.targetId === p.id && r.role === adminActiveTab && r.status === "unused"
-            );
-            const badge = isResetPending
-              ? `<span class="badge b-pending">Reset pendiente · Clave vieja inválida</span>`
-              : `<span class="badge b-confirmed">Activo</span>`;
-            const metaDetail = !isOwners
-              ? `<div class="muted">Tarifa: ${formatEur(p.rate || 10)}/h · Jornada: ${Number(p.dailyHours) || 4}h/día</div>`
-              : "";
-            return `
-              <div class="shift-item">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                  <strong>${escapeHtml(p.name)}</strong>
-                  ${badge}
-                </div>
-                ${metaDetail}
-                ${activeRst ? `<div class="muted">Código reactivación (1 uso): <code>${escapeHtml(activeRst.code)}</code></div>` : ""}
-                <div class="row-wrap">
-                  <button type="button" class="btn-soft btn-sm" data-mod-member-id="${escapeHtml(p.id)}">Modificar</button>
-                  <button type="button" class="btn-amber btn-sm" data-rst-id="${escapeHtml(p.id)}">Emitir código reactivación (RST-)</button>
-                </div>
-              </div>
-            `;
-          }).join("");
-
-          memListEl.querySelectorAll("[data-rst-id]").forEach((btn) => {
-            btn.onclick = () => {
-              const targetId = btn.getAttribute("data-rst-id");
-              const targetPerson = isOwners ? db.owners[targetId] : db.employees[targetId];
-              if (!targetPerson) return;
-
-              Object.values(db.resets || {}).forEach((r) => {
-                if (r && r.targetId === targetId && r.status === "unused") {
-                  r.status = "revoked";
-                }
-              });
-
-              targetPerson.status = "reset_pending";
-              targetPerson.pass = null;
-
-              if (sess.loggedIn && sess.role === adminActiveTab) {
-                if (!isOwners && sess.employeeId === targetId) {
-                  clearSession();
-                } else if (isOwners && String(sess.ownerName || "").toLowerCase() === String(targetPerson.name || "").toLowerCase()) {
-                  clearSession();
-                }
-              }
-
-              const rstId = "rst_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
-              const rstObj = {
-                id: rstId,
-                code: generateSingleUseCode("RST"),
-                role: adminActiveTab,
-                targetId: targetPerson.id,
-                targetName: targetPerson.name,
-                status: "unused",
-                createdAt: Date.now()
-              };
-              db.resets[rstId] = rstObj;
-              syncAdminStateToFirebase();
-              renderAdminScreen();
-              toast(`Clave anterior invalidada. Código RST-: ${rstObj.code}`);
-            };
-          });
-        }
-      }
-
-      function redeemCodeForRole(expectedRole, codeRaw, newPassRaw) {
-        ensureAdminEngineFields(db);
-        const code = String(codeRaw || "").trim().toUpperCase();
-        const newPass = String(newPassRaw || "").trim();
-        if (!code) {
-          toast("Introduce el código de un solo uso");
-          return false;
-        }
-        if (newPass.length < 4) {
-          toast("Define una contraseña de al menos 4 caracteres");
-          return false;
-        }
-
-        const rstEntry = Object.values(db.resets || {}).find((r) => r && r.code === code);
-        if (rstEntry) {
-          if (rstEntry.status !== "unused") {
-            toast("Este código de reactivación ya fue utilizado o revocado");
-            return false;
-          }
-          if (rstEntry.role !== expectedRole) {
-            toast("Este código no corresponde a este tipo de acceso");
-            return false;
-          }
-          rstEntry.status = "used";
-          rstEntry.usedAt = Date.now();
-
-          if (expectedRole === "owner") {
-            const own = db.owners[rstEntry.targetId];
-            if (!own) return false;
-            own.pass = newPass;
-            own.status = "active";
-            upsertUserProfile({ name: own.name, role: "owner", homeCode: db.homeCode, rawPass: newPass });
-            syncAdminStateToFirebase();
-            sess.loggedIn = true;
-            sess.role = "owner";
-            sess.ownerName = own.name;
-            sess.selectedEmpId = Object.keys(db.employees || {})[0] || null;
-            sess.ownerTopOverlay = null;
-            sess.ownerBottomTab = "shifts";
-            sess.shiftSelectedDateISO = todayISO();
-          } else {
-            const emp = db.employees[rstEntry.targetId];
-            if (!emp) return false;
-            emp.pass = newPass;
-            emp.status = "active";
-            upsertUserProfile({ name: emp.name, role: "employee", homeCode: db.homeCode, rawPass: newPass });
-            syncAdminStateToFirebase();
-            sess.loggedIn = true;
-            sess.role = "employee";
-            sess.employeeId = emp.id;
-            sess.empTab = "fichar";
-          }
-
-          registerAlertBaseline(db.chats);
-          refreshNow();
-          subscribeHome(db.homeCode);
-          toast("Contraseña reactivada y código quemado");
-          return true;
-        }
-
-        const invEntry = Object.values(db.invites || {}).find((i) => i && i.code === code);
-        if (!invEntry) {
-          toast("Código no válido");
-          return false;
-        }
-        if (invEntry.status !== "unused") {
-          toast("Este código de un solo uso ya fue canjeado o revocado");
-          return false;
-        }
-        if (invEntry.role !== expectedRole) {
-          toast(`Este código es para ${invEntry.role === "owner" ? "Propietario" : "Empleada"}`);
-          return false;
-        }
-
-        if (expectedRole === "owner") {
-          const typedName = (document.getElementById("ownerNameInput").value || "").trim() || invEntry.note || ("Propietario_" + Date.now().toString(36).slice(-3));
-          const oid = "own_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5);
-          db.owners[oid] = {
-            id: oid,
-            name: typedName,
-            pass: newPass,
-            status: "active",
-            joinedVia: invEntry.code
-          };
-          invEntry.status = "used";
-          invEntry.usedBy = typedName;
-          invEntry.usedAt = Date.now();
-          upsertUserProfile({ name: typedName, role: "owner", homeCode: db.homeCode, rawPass: newPass });
-          syncAdminStateToFirebase();
-
-          sess.loggedIn = true;
-          sess.role = "owner";
-          sess.ownerName = typedName;
-          sess.selectedEmpId = Object.keys(db.employees || {})[0] || null;
-          sess.ownerTopOverlay = null;
-          sess.ownerBottomTab = "shifts";
-          sess.shiftSelectedDateISO = todayISO();
-        } else {
-          const selEmpId = document.getElementById("empLoginSelect").value;
-          const existingEmp = selEmpId && db.employees[selEmpId] ? db.employees[selEmpId] : null;
-          const empName = existingEmp ? existingEmp.name : (invEntry.note || "Empleada");
-          const eid = existingEmp ? existingEmp.id : ("emp_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5));
-
-          db.employees[eid] = {
-            id: eid,
-            name: empName,
-            pass: newPass,
-            rate: existingEmp ? existingEmp.rate : 10,
-            dailyHours: existingEmp ? existingEmp.dailyHours : 4,
-            status: "active",
-            joinedVia: invEntry.code
-          };
-          if (!db.chats[eid]) db.chats[eid] = {};
-          invEntry.status = "used";
-          invEntry.usedBy = empName;
-          invEntry.usedAt = Date.now();
-          upsertUserProfile({ name: empName, role: "employee", homeCode: db.homeCode, rawPass: newPass });
-          syncAdminStateToFirebase();
-
-          sess.loggedIn = true;
-          sess.role = "employee";
-          sess.employeeId = eid;
-          sess.empTab = "fichar";
-        }
-
-        registerAlertBaseline(db.chats);
-        refreshNow();
-        subscribeHome(db.homeCode);
-        toast("Alta completada y código quemado");
-        return true;
-      }
-
-      const origEnterOwnerHandler = document.getElementById("enterOwnerBtn").onclick;
-      document.getElementById("enterOwnerBtn").onclick = () => {
-        ensureAdminEngineFields(db);
-        const name = (document.getElementById("ownerNameInput").value || "").trim().toLowerCase();
-        const foundOwn = Object.values(db.owners || {}).find((o) => o && String(o.name || "").trim().toLowerCase() === name);
-        if (foundOwn && foundOwn.status === "reset_pending") {
-          toast("Acceso bloqueado: tienes un restablecimiento pendiente. Canjea tu código RST-.");
-          return;
-        }
-        if (typeof origEnterOwnerHandler === "function") origEnterOwnerHandler();
-      };
-
-      const origEnterEmpHandler = document.getElementById("enterEmpBtn").onclick;
-      document.getElementById("enterEmpBtn").onclick = () => {
-        ensureAdminEngineFields(db);
-        const chosenId = document.getElementById("empLoginSelect").value;
-        const emp = chosenId && db.employees ? db.employees[chosenId] : null;
-        if (emp && emp.status === "reset_pending") {
-          toast("Acceso bloqueado: tienes un restablecimiento pendiente. Canjea tu código RST-.");
-          return;
-        }
-        if (typeof origEnterEmpHandler === "function") origEnterEmpHandler();
-      };
-
-      document.getElementById("loginAdminBtn").onclick = () => {
-        if (adminAuthenticated) {
-          renderAdminScreen();
-        } else {
-          openAdminAuthModal();
-        }
-      };
-
-      document.getElementById("adminExitBtn").onclick = () => {
-        adminAuthenticated = false;
-        document.getElementById("adminScreen").classList.add("hidden");
-        renderApp();
-      };
-
-      document.getElementById("adminTogglePassBoxBtn").onclick = () => {
-        document.getElementById("adminPassChangeCard").classList.toggle("hidden");
-      };
-
-      document.getElementById("closeAdminPassBoxBtn").onclick = () => {
-        document.getElementById("adminPassChangeCard").classList.add("hidden");
-      };
-
-      document.getElementById("saveAdminNewPassBtn").onclick = () => {
-        const p1 = (document.getElementById("adminNewPassInput").value || "").trim();
-        const p2 = (document.getElementById("adminConfirmPassInput").value || "").trim();
-        if (p1.length < 4) {
-          toast("La nueva clave debe tener al menos 4 caracteres");
-          return;
-        }
-        if (p1 !== p2) {
-          toast("Las contraseñas no coinciden");
-          return;
-        }
-        setStoredAdminPassHash(p1);
-        document.getElementById("adminNewPassInput").value = "";
-        document.getElementById("adminConfirmPassInput").value = "";
-        document.getElementById("adminPassChangeCard").classList.add("hidden");
-        toast("Contraseña de administrador actualizada");
-      };
-
-      function openAdminEditHomeModal() {
-        ensureAdminEngineFields(db);
-        const bg = document.getElementById("modalBg");
-        const box = document.getElementById("modalBox");
-        if (!bg || !box) return;
-        const currentAlias = getDisplayHomeName(db);
-        const currentMasterPass = db.masterPass || "1234";
-        const isMartinDefault = normalizeCode(db.homeCode) === "MARTIN";
-
-        box.innerHTML = `
-          <h3 style="margin:0 0 8px;">Modificar hogar</h3>
-          <div class="stack">
-            <label class="field-lbl">
-              Nombre / alias visible del hogar
-              <input type="text" id="mAdminHomeAlias" value="${escapeHtml(currentAlias)}" autocomplete="off" />
-            </label>
-            <label class="field-lbl">
-              Contraseña maestra del hogar
-              <input type="text" id="mAdminHomeMasterPass" value="${escapeHtml(currentMasterPass)}" autocomplete="off" />
-            </label>
-            <div class="muted" style="font-size:11.5px;">ID interno: <code>${escapeHtml(db.homeCode)}</code></div>
-            <div class="row-wrap" style="justify-content:space-between; gap:8px; margin-top:8px;">
-              ${!isMartinDefault ? `<button type="button" class="btn-red btn-sm" id="mAdminHomeDelete">Eliminar hogar</button>` : `<span></span>`}
-              <div class="row-wrap" style="gap:8px;">
-                <button type="button" class="btn-soft btn-sm" id="mAdminHomeCancel">Cancelar</button>
-                <button type="button" class="btn-blue btn-sm" id="mAdminHomeSave">Guardar cambios</button>
-              </div>
-            </div>
-          </div>
-        `;
-        bg.classList.remove("hidden");
-
-        document.getElementById("mAdminHomeCancel").onclick = () => bg.classList.add("hidden");
-        document.getElementById("mAdminHomeSave").onclick = () => {
-          const nextAliasRaw = (document.getElementById("mAdminHomeAlias").value || "").trim().toUpperCase();
-          const nextPassRaw = (document.getElementById("mAdminHomeMasterPass").value || "").trim();
-          if (!nextAliasRaw) {
-            toast("El nombre del hogar no puede estar vacío");
-            return;
-          }
-          if (nextPassRaw.length < 4) {
-            toast("La contraseña maestra debe tener al menos 4 caracteres");
-            return;
-          }
-          const prevAlias = getDisplayHomeName(db);
-          if (prevAlias && prevAlias !== nextAliasRaw && homeAliasMap[prevAlias] === db.homeCode) {
-            delete homeAliasMap[prevAlias];
-          }
-          db.homeAlias = nextAliasRaw;
-          db.masterPass = nextPassRaw;
-          homeAliasMap[nextAliasRaw] = db.homeCode;
-          saveHomeAliasMap();
-          syncAdminStateToFirebase();
-          bg.classList.add("hidden");
-          renderAdminScreen();
-          toast(`Hogar "${nextAliasRaw}" actualizado`);
-        };
-
-        const delBtn = document.getElementById("mAdminHomeDelete");
-        if (delBtn) {
-          delBtn.onclick = () => {
-            const targetHomeCode = db.homeCode;
-            const targetAlias = getDisplayHomeName(db);
-            const root = fbHomeRef(targetHomeCode);
-            if (root) {
-              root.remove().catch(() => {});
-            }
-            try {
-              localStorage.removeItem(homeStorageKey(targetHomeCode));
-            } catch (_) {}
-            Object.keys(homeAliasMap).forEach((k) => {
-              if (homeAliasMap[k] === targetHomeCode) delete homeAliasMap[k];
-            });
-            saveHomeAliasMap();
-
-            activeHomeCode = "MARTIN";
-            db = ensureAdminEngineFields(loadHomeState("MARTIN"));
-            bg.classList.add("hidden");
-            subscribeHome("MARTIN", () => renderAdminScreen());
-            toast(`Hogar "${targetAlias}" eliminado`);
-          };
-        }
-      }
-
-      function openAdminEditMemberModal(roleType, memberId) {
-        ensureAdminEngineFields(db);
-        const isOwn = roleType === "owner";
-        const person = isOwn ? (db.owners && db.owners[memberId]) : (db.employees && db.employees[memberId]);
-        if (!person) return;
-
-        const bg = document.getElementById("modalBg");
-        const box = document.getElementById("modalBox");
-        if (!bg || !box) return;
-
-        box.innerHTML = `
-          <h3 style="margin:0 0 8px;">Modificar ${isOwn ? "propietario" : "empleada"}</h3>
-          <div class="stack">
-            <label class="field-lbl">
-              Nombre
-              <input type="text" id="mAdminMemName" value="${escapeHtml(person.name || "")}" autocomplete="off" />
-            </label>
-            <label class="field-lbl">
-              Contraseña (dejar en blanco para mantener actual)
-              <input type="text" id="mAdminMemPass" placeholder="${person.pass ? "••••" : "Sin clave activa"}" autocomplete="off" />
-            </label>
-            ${!isOwn ? `
-              <div class="grid-2">
-                <label class="field-lbl">
-                  Tarifa (€/h)
-                  <input type="number" step="0.5" id="mAdminMemRate" value="${Number(person.rate) || 10}" />
-                </label>
-                <label class="field-lbl">
-                  Horas diarias
-                  <input type="number" step="0.5" id="mAdminMemHours" value="${Number(person.dailyHours) || 4}" />
-                </label>
-              </div>
-            ` : `
-              <label class="field-lbl">
-                Estado
-                <select id="mAdminMemStatus">
-                  <option value="active" ${person.status !== "reset_pending" ? "selected" : ""}>Activo</option>
-                  <option value="reset_pending" ${person.status === "reset_pending" ? "selected" : ""}>Reset pendiente</option>
-                </select>
-              </label>
-            `}
-            <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:8px;">
-              <button type="button" class="btn-soft btn-sm" id="mAdminMemCancel">Cancelar</button>
-              <button type="button" class="btn-blue btn-sm" id="mAdminMemSave">Guardar</button>
-            </div>
-          </div>
-        `;
-        bg.classList.remove("hidden");
-
-        document.getElementById("mAdminMemCancel").onclick = () => bg.classList.add("hidden");
-        document.getElementById("mAdminMemSave").onclick = () => {
-          const nextName = (document.getElementById("mAdminMemName").value || "").trim();
-          const nextPass = (document.getElementById("mAdminMemPass").value || "").trim();
-          if (!nextName) {
-            toast("El nombre es obligatorio");
-            return;
-          }
-          person.name = nextName;
-          if (nextPass) {
-            person.pass = nextPass;
-            person.status = "active";
-          }
-          if (!isOwn) {
-            const rVal = Number(document.getElementById("mAdminMemRate").value);
-            const hVal = Number(document.getElementById("mAdminMemHours").value);
-            if (!isNaN(rVal) && rVal >= 0) person.rate = rVal;
-            if (!isNaN(hVal) && hVal > 0) person.dailyHours = hVal;
-          } else {
-            const stEl = document.getElementById("mAdminMemStatus");
-            if (stEl) person.status = stEl.value;
-          }
-
-          syncAdminStateToFirebase();
-          bg.classList.add("hidden");
-          renderAdminScreen();
-          toast(`${nextName} actualizado`);
-        };
-      }
-
-      document.getElementById("adminEditHomeBtn").onclick = () => {
-        openAdminEditHomeModal();
-      };
-
-      document.getElementById("adminMembersList").addEventListener("click", (e) => {
-        const modBtn = e.target.closest("[data-mod-member-id]");
-        if (!modBtn) return;
-        const mid = modBtn.getAttribute("data-mod-member-id");
-        if (mid) openAdminEditMemberModal(adminActiveTab, mid);
-      });
-
-      document.getElementById("adminHomeSelect").onchange = (e) => {
-        const nextCode = normalizeCode(e.target.value);
-        if (!nextCode) return;
-        activeHomeCode = nextCode;
-        db = ensureAdminEngineFields(loadHomeState(nextCode));
-        persistHomeLocalOnly(db);
-        subscribeHome(nextCode, () => renderAdminScreen());
-      };
-
-      document.getElementById("adminCreateHomeBtn").onclick = () => {
-        const aliasRaw = (document.getElementById("adminNewHomeInput").value || "").trim();
-        if (!aliasRaw) {
-          toast("Indica un nombre para el hogar");
-          return;
-        }
-        const upperAlias = aliasRaw.toUpperCase();
-        const newHomeId = generateUniqueFirebaseHomeId(upperAlias);
-        homeAliasMap[upperAlias] = newHomeId;
-        saveHomeAliasMap();
-
-        activeHomeCode = newHomeId;
-        const fresh = getEmptyHomeState(newHomeId);
-        fresh.homeAlias = upperAlias;
-        ensureAdminEngineFields(fresh);
-        db = fresh;
-        persistHomeLocalOnly(db);
-        pushFullNormalizedHomeToFirebase(db);
-        document.getElementById("adminNewHomeInput").value = "";
-        renderAdminScreen();
-        toast(`Hogar "${upperAlias}" dado de alta`);
-      };
-
-      document.getElementById("adminTabOwnersBtn").onclick = () => {
-        adminActiveTab = "owner";
-        renderAdminScreen();
-      };
-
-      document.getElementById("adminTabEmpBtn").onclick = () => {
-        adminActiveTab = "employee";
-        renderAdminScreen();
-      };
-
-      document.getElementById("adminGenerateCodeBtn").onclick = () => {
-        ensureAdminEngineFields(db);
-        const prefix = adminActiveTab === "owner" ? "OWN" : "STF";
-        const note = (document.getElementById("adminCodeNoteInput").value || "").trim();
-        const id = "inv_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
-        const codeStr = generateSingleUseCode(prefix);
-        db.invites[id] = {
-          id,
-          code: codeStr,
-          role: adminActiveTab,
-          note,
-          status: "unused",
-          createdAt: Date.now()
-        };
-        lastGeneratedInviteId = id;
-        document.getElementById("adminCodeNoteInput").value = "";
-        syncAdminStateToFirebase();
-        renderAdminScreen();
-        toast(`Código ${codeStr} generado`);
-      };
-
-      document.getElementById("redeemOwnerCodeBtn").onclick = () => {
-        const codeVal = document.getElementById("ownerCodeInput").value;
-        const passVal = document.getElementById("ownerCodePassInput").value;
-        if (redeemCodeForRole("owner", codeVal, passVal)) {
-          document.getElementById("ownerCodeInput").value = "";
-          document.getElementById("ownerCodePassInput").value = "";
-        }
-      };
-
-      document.getElementById("redeemEmpCodeBtn").onclick = () => {
-        const codeVal = document.getElementById("empCodeInput").value;
-        const passVal = document.getElementById("empCodePassInput").value;
-        if (redeemCodeForRole("employee", codeVal, passVal)) {
-          document.getElementById("empCodeInput").value = "";
-          document.getElementById("empCodePassInput").value = "";
-        }
-      };
 
       let qrCamStream = null;
       let qrScanTimer = null;
@@ -5272,27 +5112,36 @@
           if (homeMatch) parsedHome = homeMatch[1];
         }
 
-        if (parsedHome) {
-          const hInp = document.getElementById("homeCodeInput");
-          const aliasName = parsedHome.includes("__") ? parsedHome.split("__")[0].toUpperCase() : parsedHome.toUpperCase();
-          if (hInp) hInp.value = aliasName;
-          const resolved = resolveTargetHomeId(parsedHome, false);
-          activeHomeCode = resolved;
-          db = loadHomeState(resolved);
-          subscribeHome(resolved, () => renderLogin());
-        }
-
-        if (parsedRole === "employee" || parsedCode.startsWith("STF-")) {
-          document.getElementById("chooseEmpBtn").click();
-          if (parsedCode) document.getElementById("empCodeInput").value = parsedCode;
-        } else {
-          document.getElementById("chooseOwnerBtn").click();
-          if (parsedCode) document.getElementById("ownerCodeInput").value = parsedCode;
-        }
-
         stopQrScannerCamera();
         document.getElementById("qrScannerModal").classList.add("hidden");
-        toast(parsedCode ? `Código ${parsedCode} cargado` : "QR aplicado");
+
+        const targetHomeId = parsedHome
+          ? resolveTargetHomeId(parsedHome, false)
+          : (db.homeCode || activeHomeCode || "MARTIN");
+
+        activeHomeCode = targetHomeId;
+        db = loadHomeState(targetHomeId);
+        db.homeCode = targetHomeId;
+        if (parsedHome && parsedHome.includes("__")) {
+          db.homeAlias = parsedHome.split("__")[0].toUpperCase();
+        }
+        persistHomeLocalOnly(db);
+
+        subscribeHome(targetHomeId, () => {
+          const isEmp = parsedRole === "employee" || parsedCode.startsWith("STF-");
+          if (isEmp) {
+            document.getElementById("chooseEmpBtn").click();
+            if (parsedCode) document.getElementById("empCodeInput").value = parsedCode;
+            const passInp = document.getElementById("empCodePassInput");
+            if (passInp) passInp.focus();
+          } else {
+            document.getElementById("chooseOwnerBtn").click();
+            if (parsedCode) document.getElementById("ownerCodeInput").value = parsedCode;
+            const passInp = document.getElementById("ownerCodePassInput");
+            if (passInp) passInp.focus();
+          }
+          toast(parsedCode ? `Hogar cargado y código ${parsedCode} listo para canjear` : "QR aplicado");
+        });
       }
 
       function stopQrScannerCamera() {
@@ -5431,26 +5280,21 @@
       const urlRole = (urlParams.get("rol") || "").toLowerCase();
       const urlCode = (urlParams.get("codigo") || "").trim().toUpperCase();
       const startHome = resolveTargetHomeId(urlHome || db.homeCode || "MARTIN", false);
+      activeHomeCode = startHome;
+      db = loadHomeState(startHome);
+      db.homeCode = startHome;
       sess.loggedIn = false;
       sess.role = null;
       renderLogin();
       subscribeHome(startHome, () => {
         if (!sess.loggedIn) {
           renderLogin();
-          if (urlRole === "employee") {
+          if (urlRole === "employee" || urlCode.startsWith("STF-")) {
             document.getElementById("chooseEmpBtn").click();
             if (urlCode) document.getElementById("empCodeInput").value = urlCode;
-          } else if (urlRole === "owner") {
+          } else if (urlRole === "owner" || urlCode.startsWith("OWN-") || urlCode.startsWith("RST-")) {
             document.getElementById("chooseOwnerBtn").click();
             if (urlCode) document.getElementById("ownerCodeInput").value = urlCode;
-          } else if (urlCode) {
-            if (urlCode.startsWith("STF-")) {
-              document.getElementById("chooseEmpBtn").click();
-              document.getElementById("empCodeInput").value = urlCode;
-            } else {
-              document.getElementById("chooseOwnerBtn").click();
-              document.getElementById("ownerCodeInput").value = urlCode;
-            }
           }
         } else {
           renderApp();

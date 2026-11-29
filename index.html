@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestión de Hogar — Códigos y Accesos</title>
+  <title>HomeControl — Accesos y Administración</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -25,16 +25,16 @@
     header {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
       gap: 12px; background: var(--card); border: 1px solid var(--border);
-      padding: 14px 18px; border-radius: 12px; margin-bottom: 16px;
+      padding: 14px 18px; border-radius: 12px; margin-bottom: 14px;
     }
 
     h1 { font-size: 1.15rem; }
     h2 { font-size: 1rem; margin-bottom: 10px; color: var(--accent); }
-    h3 { font-size: 0.9rem; margin-bottom: 8px; color: var(--text); }
+    h3 { font-size: 0.92rem; margin-bottom: 8px; }
 
     .badge {
       display: inline-block; padding: 3px 9px; border-radius: 999px;
-      font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+      font-size: 0.74rem; font-weight: 700; text-transform: uppercase;
     }
     .b-owner { background: rgba(56,189,248,.18); color: var(--accent); border: 1px solid rgba(56,189,248,.4); }
     .b-staff { background: rgba(34,197,94,.18); color: #4ade80; border: 1px solid rgba(34,197,94,.4); }
@@ -63,7 +63,9 @@
     button.warn { background: var(--warn); color: #1f1300; }
     button.danger { background: var(--danger); color: #fff; }
     button.success { background: var(--accent-2); color: #052510; }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.active-tab { background: var(--accent); color: #062033; }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 
     .list-item {
       background: var(--card-2); border: 1px solid var(--border);
@@ -74,7 +76,7 @@
     .code-box {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       background: #020617; border: 1px dashed var(--accent);
-      padding: 6px 10px; border-radius: 6px; color: var(--accent); font-size: 0.92rem;
+      padding: 5px 9px; border-radius: 6px; color: var(--accent); font-size: 0.9rem;
       user-select: all;
     }
 
@@ -93,188 +95,245 @@
 </head>
 <body>
 <div class="container">
+  <!-- CABECERA CON ACCESO / CASILLA DE ADMINISTRADOR ARRIBA -->
   <header>
     <div>
-      <h1 id="headerTitle">Hogar — Control de Accesos y Códigos</h1>
-      <div class="muted" id="headerSub">Sin sesión activa</div>
+      <h1 id="headerTitle">HomeControl</h1>
+      <div class="muted" id="headerSub">Portada principal · Sin sesión activa</div>
     </div>
-    <div class="row" style="margin-top:0;">
-      <span id="roleBadge" class="badge hidden"></span>
+    <div class="row" style="margin-top:0; align-items:center;">
+      <span id="sessionBadge" class="badge hidden"></span>
+      <button id="btnToggleAdminBox" class="warn">Administrador</button>
       <button id="btnLogout" class="secondary hidden">Cerrar sesión</button>
     </div>
   </header>
 
   <div id="feedback" class="msg"></div>
 
-  <!-- CONFIGURACIÓN FIREBASE OPCIONAL -->
-  <div class="card">
-    <h2>Conexión Firebase Realtime Database (Opcional en pruebas)</h2>
-    <div class="muted">Si dejas la URL vacía, funciona en modo local (`localStorage`) para probar todo el flujo. Si pones tu URL de Realtime Database (ej. <code>https://tu-proyecto-default-rtdb.firebaseio.com</code>), sincronizará los nodos del hogar.</div>
-    <div class="grid" style="margin-top:8px;">
-      <div>
-        <label for="fbUrl">Firebase Database URL</label>
-        <input id="fbUrl" type="text" placeholder="https://...firebaseio.com" />
+  <!-- CASILLA DE ADMINISTRADOR (PASSWORD + CAMBIO DE PASSWORD AHÍ MISMO) -->
+  <div id="adminAccessBox" class="card hidden">
+    <h2>Casilla de Administrador</h2>
+    <div id="adminLockedPanel">
+      <div class="muted">Introduce tu password de administrador para abrir la interfaz de administración. (Inicial por defecto en local: <code>admin123</code>).</div>
+      <div class="grid" style="margin-top:8px;">
+        <div>
+          <label for="adminLoginPass">Password de administrador</label>
+          <input id="adminLoginPass" type="password" placeholder="Password de administrador" />
+        </div>
       </div>
-      <div>
-        <label for="fbAuthToken">Auth / Secret o ID Token (si aplica)</label>
-        <input id="fbAuthToken" type="password" placeholder="Opcional" />
-      </div>
-    </div>
-    <div class="row">
-      <button id="btnSaveFb" class="secondary">Guardar conexión</button>
-      <button id="btnResetDemo" class="danger">Resetear datos de prueba</button>
-    </div>
-  </div>
-
-  <!-- VISTA NO AUTENTICADA: CREAR HOGAR / ENTRAR / CANJEAR CÓDIGO -->
-  <div id="authView" class="grid">
-    <!-- 1. Crear hogar nuevo -->
-    <div class="card">
-      <h2>1. Crear nuevo hogar (Propietario inicial)</h2>
-      <label for="newHomeName">Nombre visible del hogar</label>
-      <input id="newHomeName" type="text" placeholder="Ej. Casa Coslada" />
-
-      <label for="initOwnerName">Tu nombre de propietario</label>
-      <input id="initOwnerName" type="text" placeholder="Ej. Francisco" />
-
-      <label for="initOwnerPass">Tu contraseña</label>
-      <input id="initOwnerPass" type="password" placeholder="Mínimo 6 caracteres" />
-
       <div class="row">
-        <button id="btnCreateHome" class="success">Crear hogar</button>
+        <button id="btnEnterAdmin" class="success">Entrar en Administración</button>
+        <button id="btnCloseAdminBox" class="secondary">Cerrar casilla</button>
       </div>
     </div>
 
-    <!-- 2. Entrar con usuario y contraseña -->
-    <div class="card">
-      <h2>2. Iniciar sesión</h2>
-      <label for="loginHomeRef">ID o nombre del hogar</label>
-      <input id="loginHomeRef" type="text" placeholder="ID interno (home_...) o nombre" />
-
-      <label for="loginUsername">Tu nombre / usuario</label>
-      <input id="loginUsername" type="text" placeholder="Tu nombre registrado" />
-
-      <label for="loginPassword">Tu contraseña</label>
-      <input id="loginPassword" type="password" placeholder="Tu contraseña" />
-
-      <div class="row">
-        <button id="btnLogin">Entrar</button>
+    <div id="adminUnlockedPanel" class="hidden">
+      <div class="muted">Administrador autenticado. Puedes cambiar aquí mismo tu password de administrador o ir a la interfaz de administración.</div>
+      <div class="grid" style="margin-top:8px;">
+        <div>
+          <label for="newAdminPass">Nuevo password de administrador</label>
+          <input id="newAdminPass" type="password" placeholder="Mínimo 6 caracteres" />
+        </div>
+        <div>
+          <label for="confirmAdminPass">Confirmar nuevo password</label>
+          <input id="confirmAdminPass" type="password" placeholder="Repite el password" />
+        </div>
       </div>
-    </div>
-
-    <!-- 3. Primer acceso o reactivación con código de un solo uso -->
-    <div class="card">
-      <h2>3. Alta o reactivación con código</h2>
-      <div class="muted">Usa aquí tu código de <strong>propietario</strong>, <strong>empleado</strong> o <strong>reactivación de contraseña</strong> de un solo uso.</div>
-
-      <label for="redeemCode">Código de un solo uso</label>
-      <input id="redeemCode" type="text" placeholder="Ej. OWN-8F3A2C o RST-4K91LM" />
-
-      <label for="redeemUsername">Tu nombre / usuario</label>
-      <input id="redeemUsername" type="text" placeholder="El mismo usuario si es reactivación" />
-
-      <label for="redeemPassword">Establece tu contraseña (o nueva contraseña)</label>
-      <input id="redeemPassword" type="password" placeholder="Mínimo 6 caracteres" />
-
       <div class="row">
-        <button id="btnRedeemCode" class="warn">Canjear código y entrar</button>
+        <button id="btnChangeAdminPass" class="warn">Cambiar password de administrador</button>
+        <button id="btnOpenAdminConsole" class="success">Abrir interfaz de administración</button>
+        <button id="btnLockAdmin" class="secondary">Bloquear casilla</button>
       </div>
     </div>
   </div>
 
-  <!-- VISTA DENTRO DEL HOGAR -->
-  <div id="homeView" class="hidden">
+  <!-- PORTADA PRINCIPAL: SOLO DOS PESTAÑAS (PROPIETARIOS Y EMPLEADOS) -->
+  <div id="portalView" class="card">
+    <div class="tabs">
+      <button id="tabPortalOwner" class="active-tab">Propietarios</button>
+      <button id="tabPortalStaff" class="secondary">Empleados</button>
+    </div>
+
+    <div id="portalHint" class="muted" style="margin-bottom:10px;">
+      Acceso para <strong>Propietarios</strong>: entra con tu hogar, usuario y contraseña, o canjea un código de un solo uso / reactivación.
+    </div>
+
+    <div class="grid">
+      <!-- Login normal por rol -->
+      <div class="card" style="margin-bottom:0; background:var(--card-2);">
+        <h3>Entrar con usuario y contraseña</h3>
+        <label for="loginHomeRef">Hogar (ID interno o nombre)</label>
+        <input id="loginHomeRef" type="text" placeholder="Ej. Casa Coslada o home_..." />
+
+        <label for="loginUsername">Nombre / usuario</label>
+        <input id="loginUsername" type="text" placeholder="Tu nombre registrado" />
+
+        <label for="loginPassword">Contraseña</label>
+        <input id="loginPassword" type="password" placeholder="Tu contraseña" />
+
+        <div class="row">
+          <button id="btnLogin" class="success">Entrar</button>
+        </div>
+      </div>
+
+      <!-- Primer acceso o reactivación con código de un solo uso -->
+      <div class="card" style="margin-bottom:0; background:var(--card-2);">
+        <h3>Primer acceso o reactivación (código 1 uso)</h3>
+        <label for="redeemCode">Código de un solo uso</label>
+        <input id="redeemCode" type="text" placeholder="OWN-..., STF-... o RST-..." />
+
+        <label for="redeemUsername">Tu nombre / usuario</label>
+        <input id="redeemUsername" type="text" placeholder="Tu nombre" />
+
+        <label for="redeemPassword">Define tu contraseña (o nueva)</label>
+        <input id="redeemPassword" type="password" placeholder="Mínimo 6 caracteres" />
+
+        <div class="row">
+          <button id="btnRedeemCode" class="warn">Canjear código y entrar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SESIÓN ACTIVA DE USUARIO (PROPIETARIO O EMPLEADO) -->
+  <div id="userSessionView" class="card hidden">
+    <h2 id="sessionHomeTitle">Hogar</h2>
+    <div class="muted" id="sessionHomeMeta"></div>
+    <p class="muted" id="sessionRoleInfo" style="margin-top:10px;"></p>
+  </div>
+
+  <!-- INTERFAZ DE ADMINISTRADOR (ALTA CASA + PESTAÑAS PROPIETARIOS Y EMPLEADOS) -->
+  <div id="adminConsoleView" class="hidden">
     <div class="card">
       <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
         <div>
-          <h2 id="homeDisplayTitle" style="margin-bottom:2px;">Hogar</h2>
-          <div class="muted">ID interno: <span id="homeIdLabel"></span></div>
+          <h2>Interfaz de Administrador</h2>
+          <div class="muted">Alta de hogar, sincronización Firebase y gestión de accesos por pestañas.</div>
         </div>
-        <div id="ownerRenameBox" class="row hidden" style="margin-top:0;">
-          <input id="renameHomeInput" type="text" placeholder="Nuevo nombre visible" style="width:210px;" />
-          <button id="btnRenameHome" class="secondary">Renombrar</button>
+        <button id="btnBackToPortal" class="secondary">Volver a portada</button>
+      </div>
+
+      <div class="grid" style="margin-top:12px;">
+        <div>
+          <label for="selectActiveHome">Hogar activo en administración</label>
+          <select id="selectActiveHome"></select>
         </div>
+        <div>
+          <label for="newHomeName">Dar de alta nueva casa (nombre visible)</label>
+          <input id="newHomeName" type="text" placeholder="Ej. Casa Coslada" />
+        </div>
+        <div>
+          <label for="initOwnerName">Nombre del propietario inicial (opcional)</label>
+          <input id="initOwnerName" type="text" placeholder="Ej. Francisco" />
+        </div>
+      </div>
+      <div class="row">
+        <button id="btnCreateHome" class="success">Dar de alta casa</button>
+        <input id="renameHomeInput" type="text" placeholder="Nuevo nombre para la casa seleccionada" style="max-width:260px;" />
+        <button id="btnRenameHome" class="secondary">Renombrar casa</button>
+      </div>
+
+      <div class="grid" style="margin-top:12px;">
+        <div>
+          <label for="fbUrl">Firebase Realtime Database URL (opcional)</label>
+          <input id="fbUrl" type="text" placeholder="https://...firebaseio.com" />
+        </div>
+        <div>
+          <label for="fbAuthToken">Auth Token / Secret (opcional)</label>
+          <input id="fbAuthToken" type="password" placeholder="Opcional" />
+        </div>
+      </div>
+      <div class="row">
+        <button id="btnSaveFb" class="secondary">Guardar conexión Firebase</button>
+        <button id="btnResetDemo" class="danger">Resetear datos locales</button>
       </div>
     </div>
 
-    <!-- PANEL EXCLUSIVO DE PROPIETARIO -->
-    <div id="ownerPanel" class="hidden">
-      <div class="grid">
-        <div class="card">
-          <h2>Generar código de un solo uso</h2>
-          <label for="genRole">Tipo de acceso</label>
-          <select id="genRole">
-            <option value="owner">Segundo Propietario (owner)</option>
-            <option value="staff">Empleado / Empleada (staff)</option>
-          </select>
+    <!-- PESTAÑAS DENTRO DE LA INTERFAZ DE ADMINISTRADOR -->
+    <div class="card">
+      <div class="tabs">
+        <button id="tabAdminOwners" class="active-tab">Propietarios</button>
+        <button id="tabAdminStaff" class="secondary">Empleados</button>
+      </div>
 
-          <label for="genNote">Nota o destinatario (opcional)</label>
-          <input id="genNote" type="text" placeholder="Ej. Pareja / María mañanas" />
+      <div id="adminRoleSection">
+        <div class="grid">
+          <div class="card" style="margin-bottom:0; background:var(--card-2);">
+            <h3 id="genRoleTitle">Generar código de 1 solo uso · Propietario</h3>
+            <label for="genNote">Nota o destinatario (opcional)</label>
+            <input id="genNote" type="text" placeholder="Ej. Segundo propietario / Empleada mañanas" />
+            <div class="row">
+              <button id="btnGenerateInvite" class="success">Generar código de 1 solo uso</button>
+            </div>
+          </div>
 
-          <div class="row">
-            <button id="btnGenerateInvite">Generar código de 1 solo uso</button>
+          <div class="card" style="margin-bottom:0; background:var(--card-2);">
+            <h3>Códigos de alta generados</h3>
+            <div id="invitesList"></div>
           </div>
         </div>
 
-        <div class="card">
-          <h2>Códigos generados</h2>
-          <div id="invitesList"><div class="muted">No hay códigos generados todavía.</div></div>
+        <div class="card" style="margin-top:14px; margin-bottom:0; background:var(--card-2);">
+          <h3>Usuarios y recuperación de contraseña (Opción A)</h3>
+          <div class="muted">Al emitir un código de reactivación de 1 solo uso, la clave y sesión anteriores del usuario quedan invalidados al instante hasta que canjee el código y establezca una contraseña nueva.</div>
+          <div id="membersList" style="margin-top:8px;"></div>
         </div>
       </div>
-
-      <div class="card">
-        <h2>Miembros del hogar y recuperación (Opción A)</h2>
-        <div class="muted">Al emitir un código de reactivación para un usuario (incluido otro propietario), su acceso anterior queda bloqueado/invalidado de inmediato hasta que canjee el código nuevo y fije contraseña nueva.</div>
-        <div id="membersList" style="margin-top:8px;"></div>
-      </div>
-    </div>
-
-    <!-- PANEL DE EMPLEADO -->
-    <div id="staffPanel" class="card hidden">
-      <h2>Panel de Empleado</h2>
-      <p class="muted">Tienes acceso operativo a este hogar con tu cuenta individual. Si olvidas tu contraseña, pídele a un propietario que emita un código de reactivación de un solo uso para tu usuario.</p>
     </div>
   </div>
 </div>
 
 <script>
-  const STORAGE_KEY = "home_access_engine_v1";
-  const FB_CFG_KEY = "home_access_fb_cfg_v1";
+  const DB_KEY = "homecontrol_state_v2";
+  const FB_KEY = "homecontrol_fb_v2";
+  const ADMIN_PASS_KEY = "homecontrol_admin_hash_v2";
 
-  let session = null; // { homeId, userId, username, role }
+  let portalRoleTab = "owner";       // "owner" | "staff"
+  let adminRoleTab = "owner";        // "owner" | "staff"
+  let adminUnlocked = false;
+  let adminConsoleOpen = false;
+  let userSession = null;            // { homeId, userId, username, role }
+  let activeHomeId = null;
   let sessionWatcher = null;
 
   function loadDb() {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      try { return JSON.parse(raw); } catch (_) {}
-    }
+    try {
+      const raw = localStorage.getItem(DB_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
     return { homes: {}, invites: {}, resets: {} };
   }
 
   function saveDb(db) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    localStorage.setItem(DB_KEY, JSON.stringify(db));
   }
 
-  function loadFbCfg() {
-    try { return JSON.parse(localStorage.getItem(FB_CFG_KEY) || "{}"); } catch (_) { return {}; }
+  function loadFb() {
+    try { return JSON.parse(localStorage.getItem(FB_KEY) || "{}"); } catch (_) { return {}; }
   }
 
-  // Sincronización opcional con Firebase Realtime Database REST
-  async function syncRemotePath(path, data, method = "PUT") {
-    const cfg = loadFbCfg();
+  async function syncRemote(path, data, method = "PUT") {
+    const cfg = loadFb();
     if (!cfg.url) return;
     const base = cfg.url.replace(/\/+$/, "");
-    const authParam = cfg.token ? `?auth=${encodeURIComponent(cfg.token)}` : "";
-    const url = `${base}/${path}.json${authParam}`;
+    const auth = cfg.token ? `?auth=${encodeURIComponent(cfg.token)}` : "";
     const opts = { method };
     if (method !== "DELETE") {
       opts.headers = { "Content-Type": "application/json" };
       opts.body = JSON.stringify(data);
     }
-    const res = await fetch(url, opts);
-    if (!res.ok) {
-      throw new Error(`Firebase HTTP ${res.status}`);
+    const res = await fetch(`${base}/${path}.json${auth}`, opts);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  }
+
+  async function sha256(text) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  async function ensureDefaultAdminHash() {
+    if (!localStorage.getItem(ADMIN_PASS_KEY)) {
+      localStorage.setItem(ADMIN_PASS_KEY, await sha256("admin123"));
     }
   }
 
@@ -290,106 +349,227 @@
     el.textContent = "";
   }
 
-  // Hash simple SHA-256 en navegador (nunca contraseña en plano)
-  async function hashPassword(password) {
-    const enc = new TextEncoder().encode(password);
-    const buf = await crypto.subtle.digest("SHA-256", enc);
-    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
-  }
-
   function randomCode(prefix) {
     const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    let part = "";
     const arr = new Uint8Array(6);
     crypto.getRandomValues(arr);
-    for (let i = 0; i < arr.length; i++) {
-      part += chars[arr[i] % chars.length];
-    }
-    return `${prefix}-${part}`;
+    let body = "";
+    for (let i = 0; i < arr.length; i++) body += chars[arr[i] % chars.length];
+    return `${prefix}-${body}`;
   }
 
   function makeId(prefix) {
-    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   }
 
-  function findHomeByRef(db, ref) {
-    const clean = (ref || "").trim().toLowerCase();
-    if (!clean) return null;
+  function findHome(db, ref) {
+    const q = (ref || "").trim().toLowerCase();
+    if (!q) return null;
     if (db.homes[ref.trim()]) return db.homes[ref.trim()];
-    return Object.values(db.homes).find(h => (h.name || "").trim().toLowerCase() === clean) || null;
+    return Object.values(db.homes).find(h => (h.name || "").trim().toLowerCase() === q) || null;
   }
 
-  function findMemberByUsername(home, username) {
-    const clean = (username || "").trim().toLowerCase();
+  function findMember(home, username) {
+    const q = (username || "").trim().toLowerCase();
     if (!home || !home.members) return null;
-    return Object.values(home.members).find(m => (m.username || "").trim().toLowerCase() === clean) || null;
+    return Object.values(home.members).find(m => (m.username || "").trim().toLowerCase() === q) || null;
   }
 
-  // Vigila si la sesión activa ha sido bloqueada o puesta en reset_pending
-  function startSessionWatch() {
+  function startSessionWatcher() {
     if (sessionWatcher) clearInterval(sessionWatcher);
     sessionWatcher = setInterval(() => {
-      if (!session) return;
+      if (!userSession) return;
       const db = loadDb();
-      const home = db.homes[session.homeId];
-      const member = home && home.members ? home.members[session.userId] : null;
+      const home = db.homes[userSession.homeId];
+      const member = home && home.members ? home.members[userSession.userId] : null;
       if (!member || member.status !== "active") {
-        const reason = member && member.status === "reset_pending"
-          ? "Tu acceso se ha puesto en estado de restablecimiento de contraseña. Necesitas canjear un código de reactivación de un solo uso."
-          : "Tu sesión ha sido revocada o desactivada.";
-        session = null;
-        renderApp();
-        showMsg(reason, "err");
+        const msg = member && member.status === "reset_pending"
+          ? "Tu acceso se ha puesto en estado de restablecimiento de contraseña. Canjea tu código de reactivación de un solo uso."
+          : "Tu sesión ha sido cerrada o desactivada.";
+        userSession = null;
+        renderAll();
+        showMsg(msg, "err");
       }
     }, 1500);
   }
 
+  // Casilla de administrador
+  async function handleEnterAdmin() {
+    clearMsg();
+    await ensureDefaultAdminHash();
+    const pass = document.getElementById("adminLoginPass").value;
+    const hash = await sha256(pass);
+    if (hash !== localStorage.getItem(ADMIN_PASS_KEY)) {
+      return showMsg("Password de administrador incorrecto.", "err");
+    }
+    adminUnlocked = true;
+    adminConsoleOpen = true;
+    document.getElementById("adminLoginPass").value = "";
+    renderAll();
+    showMsg("Acceso de administrador concedido.", "ok");
+  }
+
+  async function handleChangeAdminPass() {
+    clearMsg();
+    if (!adminUnlocked) return showMsg("Entra primero con tu password de administrador.", "err");
+    const p1 = document.getElementById("newAdminPass").value;
+    const p2 = document.getElementById("confirmAdminPass").value;
+    if (p1.length < 6) return showMsg("El nuevo password debe tener al menos 6 caracteres.", "err");
+    if (p1 !== p2) return showMsg("Los passwords no coinciden.", "err");
+    localStorage.setItem(ADMIN_PASS_KEY, await sha256(p1));
+    document.getElementById("newAdminPass").value = "";
+    document.getElementById("confirmAdminPass").value = "";
+    showMsg("Password de administrador actualizado.", "ok");
+  }
+
+  // Alta de hogar
   async function handleCreateHome() {
     clearMsg();
-    const homeName = document.getElementById("newHomeName").value.trim();
-    const username = document.getElementById("initOwnerName").value.trim();
-    const password = document.getElementById("initOwnerPass").value;
-
-    if (!homeName || !username || password.length < 6) {
-      return showMsg("Indica el nombre del hogar, tu nombre y una contraseña de al menos 6 caracteres.", "err");
-    }
+    if (!adminUnlocked) return showMsg("Requiere sesión de administrador.", "err");
+    const name = document.getElementById("newHomeName").value.trim();
+    const initOwner = document.getElementById("initOwnerName").value.trim();
+    if (!name) return showMsg("Indica el nombre de la casa.", "err");
 
     const db = loadDb();
     const homeId = makeId("home");
-    const userId = makeId("usr");
-    const passHash = await hashPassword(password);
-
-    const homeObj = {
-      id: homeId,
-      name: homeName,
-      createdAt: Date.now(),
-      members: {
-        [userId]: {
-          id: userId,
-          username,
-          role: "owner",
-          status: "active",
-          passHash,
-          createdAt: Date.now()
-        }
-      }
-    };
-
-    db.homes[homeId] = homeObj;
-    saveDb(db);
-    try { await syncRemotePath(`homes/${homeId}`, homeObj, "PUT"); } catch (e) {
-      showMsg(`Guardado en local. Aviso Firebase: ${e.message}`, "info");
+    const members = {};
+    if (initOwner) {
+      const uid = makeId("usr");
+      members[uid] = {
+        id: uid,
+        username: initOwner,
+        role: "owner",
+        status: "reset_pending", // debe activar su contraseña con código
+        passHash: null,
+        createdAt: Date.now()
+      };
     }
 
-    session = { homeId, userId, username, role: "owner" };
+    const homeObj = { id: homeId, name, createdAt: Date.now(), members };
+    db.homes[homeId] = homeObj;
+    activeHomeId = homeId;
+    saveDb(db);
+    try { await syncRemote(`homes/${homeId}`, homeObj, "PUT"); } catch (_) {}
+
     document.getElementById("newHomeName").value = "";
     document.getElementById("initOwnerName").value = "";
-    document.getElementById("initOwnerPass").value = "";
-    renderApp();
-    startSessionWatch();
-    showMsg(`Hogar "${homeName}" creado. Tu ID interno es ${homeId}.`, "ok");
+    renderAll();
+    showMsg(`Casa "${name}" dada de alta (${homeId}).`, "ok");
   }
 
+  async function handleRenameHome() {
+    clearMsg();
+    if (!adminUnlocked || !activeHomeId) return;
+    const name = document.getElementById("renameHomeInput").value.trim();
+    if (!name) return showMsg("Escribe el nuevo nombre.", "err");
+    const db = loadDb();
+    const home = db.homes[activeHomeId];
+    if (!home) return;
+    home.name = name;
+    saveDb(db);
+    try { await syncRemote(`homes/${home.id}/name`, name, "PUT"); } catch (_) {}
+    document.getElementById("renameHomeInput").value = "";
+    renderAll();
+    showMsg(`Nombre actualizado a "${name}".`, "ok");
+  }
+
+  // Generar código de un solo uso según pestaña activa en admin ("owner" | "staff")
+  async function handleGenerateInvite() {
+    clearMsg();
+    if (!adminUnlocked || !activeHomeId) return showMsg("Selecciona o crea una casa primero.", "err");
+    const db = loadDb();
+    const home = db.homes[activeHomeId];
+    if (!home) return;
+
+    const note = document.getElementById("genNote").value.trim();
+    const prefix = adminRoleTab === "owner" ? "OWN" : "STF";
+    const id = makeId("inv");
+    const invite = {
+      id,
+      code: randomCode(prefix),
+      homeId: home.id,
+      role: adminRoleTab,
+      note,
+      status: "unused", // unused | used | revoked
+      createdAt: Date.now()
+    };
+
+    db.invites[id] = invite;
+    saveDb(db);
+    try { await syncRemote(`invites/${id}`, invite, "PUT"); } catch (_) {}
+
+    document.getElementById("genNote").value = "";
+    renderAll();
+    showMsg(`Código de 1 solo uso (${adminRoleTab}) generado: ${invite.code}`, "ok");
+  }
+
+  window.revokeInvite = async function(inviteId) {
+    if (!adminUnlocked) return;
+    const db = loadDb();
+    const inv = db.invites[inviteId];
+    if (!inv || inv.status !== "unused") return;
+    inv.status = "revoked";
+    saveDb(db);
+    try { await syncRemote(`invites/${inviteId}`, inv, "PUT"); } catch (_) {}
+    renderAll();
+    showMsg(`Código ${inv.code} revocado.`, "info");
+  };
+
+  // Opción A: invalidar acceso/clave anterior al instante y emitir código de reactivación de 1 solo uso
+  window.issueReset = async function(memberId) {
+    if (!adminUnlocked || !activeHomeId) return;
+    const db = loadDb();
+    const home = db.homes[activeHomeId];
+    const member = home && home.members ? home.members[memberId] : null;
+    if (!member) return;
+
+    Object.values(db.resets).forEach(r => {
+      if (r.homeId === home.id && r.userId === member.id && r.status === "unused") {
+        r.status = "revoked";
+      }
+    });
+
+    member.status = "reset_pending";
+    member.passHash = null;
+    member.resetAt = Date.now();
+
+    const rstId = makeId("rst");
+    const resetObj = {
+      id: rstId,
+      code: randomCode("RST"),
+      homeId: home.id,
+      userId: member.id,
+      username: member.username,
+      role: member.role,
+      status: "unused",
+      createdAt: Date.now()
+    };
+
+    db.resets[rstId] = resetObj;
+    saveDb(db);
+    try {
+      await syncRemote(`homes/${home.id}/members/${member.id}`, member, "PUT");
+      await syncRemote(`resets/${rstId}`, resetObj, "PUT");
+    } catch (_) {}
+
+    renderAll();
+    showMsg(`Acceso anterior de ${member.username} invalidado. Código reactivación (1 uso): ${resetObj.code}`, "warn");
+  };
+
+  window.toggleStatus = async function(memberId) {
+    if (!adminUnlocked || !activeHomeId) return;
+    const db = loadDb();
+    const home = db.homes[activeHomeId];
+    const member = home && home.members ? home.members[memberId] : null;
+    if (!member) return;
+    member.status = member.status === "active" ? "disabled" : "active";
+    if (member.status === "active") member.passHash = member.passHash || null;
+    saveDb(db);
+    try { await syncRemote(`homes/${home.id}/members/${member.id}`, member, "PUT"); } catch (_) {}
+    renderAll();
+  };
+
+  // Portada: login
   async function handleLogin() {
     clearMsg();
     const homeRef = document.getElementById("loginHomeRef").value;
@@ -397,393 +577,349 @@
     const password = document.getElementById("loginPassword").value;
 
     const db = loadDb();
-    const home = findHomeByRef(db, homeRef);
-    if (!home) return showMsg("No se ha encontrado ese hogar.", "err");
+    const home = findHome(db, homeRef);
+    if (!home) return showMsg("Hogar no encontrado.", "err");
 
-    const member = findMemberByUsername(home, username);
+    const member = findMember(home, username);
     if (!member) return showMsg("Usuario no encontrado en este hogar.", "err");
 
-    // Corte inmediato si está pendiente de reactivación o bloqueado
-    if (member.status === "reset_pending") {
-      return showMsg("Acceso bloqueado: hay un restablecimiento de contraseña pendiente. Canjea tu código de reactivación de un solo uso.", "err");
-    }
-    if (member.status !== "active") {
-      return showMsg("Este usuario no está activo en el hogar.", "err");
+    if (member.role !== portalRoleTab) {
+      return showMsg(`Este usuario pertenece a la pestaña de ${member.role === "owner" ? "Propietarios" : "Empleados"}.`, "err");
     }
 
-    const passHash = await hashPassword(password);
-    if (member.passHash !== passHash) {
+    if (member.status === "reset_pending") {
+      return showMsg("Acceso bloqueado: tienes un restablecimiento de contraseña pendiente. Canjea tu código de reactivación de 1 solo uso.", "err");
+    }
+    if (member.status !== "active" || !member.passHash) {
+      return showMsg("Usuario no activo o sin contraseña configurada.", "err");
+    }
+
+    if (await sha256(password) !== member.passHash) {
       return showMsg("Contraseña incorrecta.", "err");
     }
 
-    session = { homeId: home.id, userId: member.id, username: member.username, role: member.role };
+    userSession = { homeId: home.id, userId: member.id, username: member.username, role: member.role };
     document.getElementById("loginPassword").value = "";
-    renderApp();
-    startSessionWatch();
-    showMsg(`Bienvenido/a, ${member.username}.`, "ok");
+    startSessionWatcher();
+    renderAll();
+    showMsg(`Sesión iniciada como ${member.username}.`, "ok");
   }
 
-  async function handleRedeemCode() {
+  // Portada: canjear código de 1 solo uso (alta o reactivación)
+  async function handleRedeem() {
     clearMsg();
     const code = document.getElementById("redeemCode").value.trim().toUpperCase();
     const username = document.getElementById("redeemUsername").value.trim();
     const password = document.getElementById("redeemPassword").value;
 
     if (!code || !username || password.length < 6) {
-      return showMsg("Introduce el código, tu nombre de usuario y una contraseña de al menos 6 caracteres.", "err");
+      return showMsg("Completa código, nombre/usuario y contraseña (mínimo 6 caracteres).", "err");
     }
 
     const db = loadDb();
-    const passHash = await hashPassword(password);
+    const passHash = await sha256(password);
 
-    // 1. Comprobar si es código de reactivación (Opción A)
-    const resetEntry = Object.values(db.resets).find(r => r.code === code);
-    if (resetEntry) {
-      if (resetEntry.status !== "unused") {
-        return showMsg("Este código de reactivación ya fue utilizado o revocado.", "err");
-      }
-      const home = db.homes[resetEntry.homeId];
-      const member = home && home.members ? home.members[resetEntry.userId] : null;
-      if (!home || !member) {
-        return showMsg("El usuario asociado a este restablecimiento no existe.", "err");
-      }
+    // Reactivación (Opción A)
+    const rst = Object.values(db.resets).find(r => r.code === code);
+    if (rst) {
+      if (rst.status !== "unused") return showMsg("Este código de reactivación ya no está disponible.", "err");
+      const home = db.homes[rst.homeId];
+      const member = home && home.members ? home.members[rst.userId] : null;
+      if (!home || !member) return showMsg("Usuario no encontrado.", "err");
       if (member.username.trim().toLowerCase() !== username.toLowerCase()) {
-        return showMsg("El nombre de usuario no coincide con el usuario al que se emitió la reactivación.", "err");
+        return showMsg("El nombre de usuario no coincide con el usuario del código de reactivación.", "err");
       }
 
-      // Quemar código, actualizar contraseña y reactivar cuenta
-      resetEntry.status = "used";
-      resetEntry.usedAt = Date.now();
+      rst.status = "used";
       member.passHash = passHash;
       member.status = "active";
-      member.updatedAt = Date.now();
 
       saveDb(db);
       try {
-        await syncRemotePath(`homes/${home.id}/members/${member.id}`, member, "PUT");
-        await syncRemotePath(`resets/${resetEntry.id}`, resetEntry, "PUT");
-      } catch (e) {}
+        await syncRemote(`homes/${home.id}/members/${member.id}`, member, "PUT");
+        await syncRemote(`resets/${rst.id}`, rst, "PUT");
+      } catch (_) {}
 
-      session = { homeId: home.id, userId: member.id, username: member.username, role: member.role };
+      userSession = { homeId: home.id, userId: member.id, username: member.username, role: member.role };
       document.getElementById("redeemCode").value = "";
       document.getElementById("redeemPassword").value = "";
-      renderApp();
-      startSessionWatch();
-      showMsg("Contraseña actualizada y acceso reactivado. Código quemado (un solo uso).", "ok");
+      startSessionWatcher();
+      renderAll();
+      showMsg("Contraseña establecida y acceso reactivado. Código quemado.", "ok");
       return;
     }
 
-    // 2. Comprobar si es código de alta (propietario o empleado)
-    const invite = Object.values(db.invites).find(i => i.code === code);
-    if (!invite) {
-      return showMsg("Código no válido.", "err");
+    // Alta nueva por código de 1 solo uso
+    const inv = Object.values(db.invites).find(i => i.code === code);
+    if (!inv || inv.status !== "unused") {
+      return showMsg("Código inválido, ya usado o revocado.", "err");
     }
-    if (invite.status !== "unused") {
-      return showMsg("Este código de un solo uso ya fue canjeado o revocado.", "err");
-    }
-
-    const home = db.homes[invite.homeId];
-    if (!home) {
-      return showMsg("El hogar asociado al código ya no existe.", "err");
+    const home = db.homes[inv.homeId];
+    if (!home) return showMsg("Hogar no encontrado.", "err");
+    if (findMember(home, username)) {
+      return showMsg("Ese nombre ya existe en el hogar.", "err");
     }
 
-    if (findMemberByUsername(home, username)) {
-      return showMsg("Ya existe un miembro con ese nombre en este hogar. Elige otro nombre.", "err");
-    }
-
-    const userId = makeId("usr");
+    const uid = makeId("usr");
     const newMember = {
-      id: userId,
+      id: uid,
       username,
-      role: invite.role, // 'owner' o 'staff'
+      role: inv.role,
       status: "active",
       passHash,
-      joinedViaInvite: invite.code,
+      joinedVia: inv.code,
       createdAt: Date.now()
     };
 
-    home.members[userId] = newMember;
-    invite.status = "used";
-    invite.usedByUserId = userId;
-    invite.usedByUsername = username;
-    invite.usedAt = Date.now();
+    home.members[uid] = newMember;
+    inv.status = "used";
+    inv.usedBy = username;
 
     saveDb(db);
     try {
-      await syncRemotePath(`homes/${home.id}/members/${userId}`, newMember, "PUT");
-      await syncRemotePath(`invites/${invite.id}`, invite, "PUT");
-    } catch (e) {}
+      await syncRemote(`homes/${home.id}/members/${uid}`, newMember, "PUT");
+      await syncRemote(`invites/${inv.id}`, inv, "PUT");
+    } catch (_) {}
 
-    session = { homeId: home.id, userId, username, role: invite.role };
+    userSession = { homeId: home.id, userId: uid, username, role: inv.role };
     document.getElementById("redeemCode").value = "";
     document.getElementById("redeemPassword").value = "";
-    renderApp();
-    startSessionWatch();
-    showMsg(`Alta completada en "${home.name}" como ${invite.role === "owner" ? "Propietario" : "Empleado"}. Código quemado.`, "ok");
+    startSessionWatcher();
+    renderAll();
+    showMsg(`Alta completada en "${home.name}". Código quemado.`, "ok");
   }
 
-  async function handleGenerateInvite() {
-    if (!session || session.role !== "owner") return;
-    const role = document.getElementById("genRole").value;
-    const note = document.getElementById("genNote").value.trim();
-
+  function renderAll() {
     const db = loadDb();
-    const prefix = role === "owner" ? "OWN" : "STF";
-    const id = makeId("inv");
-    const invite = {
-      id,
-      code: randomCode(prefix),
-      homeId: session.homeId,
-      role,
-      note,
-      status: "unused", // unused | used | revoked
-      createdBy: session.username,
-      createdAt: Date.now()
-    };
+    const homeIds = Object.keys(db.homes);
+    if (!activeHomeId && homeIds.length) activeHomeId = homeIds[0];
+    if (activeHomeId && !db.homes[activeHomeId]) activeHomeId = homeIds[0] || null;
 
-    db.invites[id] = invite;
-    saveDb(db);
-    try { await syncRemotePath(`invites/${id}`, invite, "PUT"); } catch (e) {}
-
-    document.getElementById("genNote").value = "";
-    renderOwnerPanel(db);
-    showMsg(`Código de 1 solo uso generado (${role}): ${invite.code}`, "ok");
-  }
-
-  window.revokeInvite = async function(inviteId) {
-    if (!session || session.role !== "owner") return;
-    const db = loadDb();
-    const inv = db.invites[inviteId];
-    if (!inv || inv.status !== "unused") return;
-    inv.status = "revoked";
-    inv.revokedAt = Date.now();
-    saveDb(db);
-    try { await syncRemotePath(`invites/${inviteId}`, inv, "PUT"); } catch (e) {}
-    renderOwnerPanel(db);
-    showMsg(`Código ${inv.code} revocado.`, "info");
-  };
-
-  // Opción A: bloquear/invalidar acceso actual y emitir código de reactivación de 1 solo uso
-  window.issueResetCode = async function(memberId) {
-    if (!session || session.role !== "owner") return;
-    const db = loadDb();
-    const home = db.homes[session.homeId];
-    const member = home && home.members ? home.members[memberId] : null;
-    if (!member) return;
-
-    // Invalidar cualquier código de reset previo no usado de ese usuario
-    Object.values(db.resets).forEach(r => {
-      if (r.homeId === home.id && r.userId === member.id && r.status === "unused") {
-        r.status = "revoked";
-      }
-    });
-
-    // Bloquear/invalidar acceso anterior de inmediato
-    member.status = "reset_pending";
-    member.passHash = null;
-    member.resetRequestedAt = Date.now();
-
-    const resetId = makeId("rst");
-    const resetObj = {
-      id: resetId,
-      code: randomCode("RST"),
-      homeId: home.id,
-      userId: member.id,
-      username: member.username,
-      role: member.role,
-      status: "unused",
-      issuedBy: session.username,
-      createdAt: Date.now()
-    };
-
-    db.resets[resetId] = resetObj;
-    saveDb(db);
-
-    try {
-      await syncRemotePath(`homes/${home.id}/members/${member.id}`, member, "PUT");
-      await syncRemotePath(`resets/${resetId}`, resetObj, "PUT");
-    } catch (e) {}
-
-    renderOwnerPanel(db);
-    showMsg(`Acceso anterior de ${member.username} invalidado. Código de reactivación (1 uso): ${resetObj.code}`, "warn");
-  };
-
-  window.toggleMemberActive = async function(memberId) {
-    if (!session || session.role !== "owner") return;
-    const db = loadDb();
-    const home = db.homes[session.homeId];
-    const member = home && home.members ? home.members[memberId] : null;
-    if (!member || member.id === session.userId) return;
-
-    member.status = member.status === "active" ? "disabled" : "active";
-    saveDb(db);
-    try { await syncRemotePath(`homes/${home.id}/members/${member.id}`, member, "PUT"); } catch (e) {}
-    renderOwnerPanel(db);
-    showMsg(`Estado de ${member.username}: ${member.status}.`, "info");
-  };
-
-  async function handleRenameHome() {
-    if (!session || session.role !== "owner") return;
-    const newName = document.getElementById("renameHomeInput").value.trim();
-    if (!newName) return showMsg("Escribe un nombre válido para el hogar.", "err");
-
-    const db = loadDb();
-    const home = db.homes[session.homeId];
-    if (!home) return;
-    home.name = newName;
-    saveDb(db);
-    try { await syncRemotePath(`homes/${home.id}/name`, newName, "PUT"); } catch (e) {}
-
-    document.getElementById("renameHomeInput").value = "";
-    renderApp();
-    showMsg(`Nombre del hogar actualizado a "${newName}".`, "ok");
-  }
-
-  function renderOwnerPanel(db) {
-    const home = db.homes[session.homeId];
-    const invitesEl = document.getElementById("invitesList");
-    const membersEl = document.getElementById("membersList");
-
-    const homeInvites = Object.values(db.invites)
-      .filter(i => i.homeId === home.id)
-      .sort((a, b) => b.createdAt - a.createdAt);
-
-    if (!homeInvites.length) {
-      invitesEl.innerHTML = `<div class="muted">No hay códigos generados para este hogar.</div>`;
-    } else {
-      invitesEl.innerHTML = homeInvites.map(inv => {
-        const stBadge = inv.status === "unused"
-          ? `<span class="badge b-warn">1 solo uso · pendiente</span>`
-          : inv.status === "used"
-            ? `<span class="badge b-staff">usado (${inv.usedByUsername || ""})</span>`
-            : `<span class="badge b-err">revocado</span>`;
-        const roleBadge = inv.role === "owner"
-          ? `<span class="badge b-owner">Propietario</span>`
-          : `<span class="badge b-staff">Empleado</span>`;
-
-        return `
-          <div class="list-item">
-            <div>
-              <span class="code-box">${inv.code}</span>
-              ${roleBadge} ${stBadge}
-              <div class="muted" style="margin-top:4px;">${inv.note ? `Nota: ${inv.note} · ` : ""}Creado por ${inv.createdBy}</div>
-            </div>
-            <div>
-              ${inv.status === "unused" ? `<button class="danger" onclick="revokeInvite('${inv.id}')">Revocar</button>` : ""}
-            </div>
-          </div>
-        `;
-      }).join("");
-    }
-
-    const members = Object.values(home.members || {});
-    membersEl.innerHTML = members.map(m => {
-      const pendingReset = Object.values(db.resets).find(
-        r => r.homeId === home.id && r.userId === m.id && r.status === "unused"
-      );
-
-      const roleBadge = m.role === "owner"
-        ? `<span class="badge b-owner">Propietario</span>`
-        : `<span class="badge b-staff">Empleado</span>`;
-
-      const statusBadge = m.status === "active"
-        ? `<span class="badge b-staff">Activo</span>`
-        : m.status === "reset_pending"
-          ? `<span class="badge b-warn">Reset pendiente (clave vieja invalidada)</span>`
-          : `<span class="badge b-err">${m.status}</span>`;
-
-      return `
-        <div class="list-item">
-          <div>
-            <strong>${m.username}</strong> ${roleBadge} ${statusBadge}
-            ${pendingReset ? `<div style="margin-top:6px;">Código reactivación (1 uso): <span class="code-box">${pendingReset.code}</span></div>` : ""}
-          </div>
-          <div class="row" style="margin-top:0;">
-            <button class="warn" onclick="issueResetCode('${m.id}')">Emitir código reactivación</button>
-            ${m.id !== session.userId ? `<button class="secondary" onclick="toggleMemberActive('${m.id}')">${m.status === "active" ? "Desactivar" : "Activar"}</button>` : ""}
-          </div>
-        </div>
-      `;
-    }).join("");
-  }
-
-  function renderApp() {
-    const db = loadDb();
-    const authView = document.getElementById("authView");
-    const homeView = document.getElementById("homeView");
+    const adminBox = document.getElementById("adminAccessBox");
+    const adminLockedPanel = document.getElementById("adminLockedPanel");
+    const adminUnlockedPanel = document.getElementById("adminUnlockedPanel");
+    const portalView = document.getElementById("portalView");
+    const userSessionView = document.getElementById("userSessionView");
+    const adminConsoleView = document.getElementById("adminConsoleView");
     const btnLogout = document.getElementById("btnLogout");
-    const roleBadge = document.getElementById("roleBadge");
+    const sessionBadge = document.getElementById("sessionBadge");
     const headerSub = document.getElementById("headerSub");
 
-    if (!session) {
-      authView.classList.remove("hidden");
-      homeView.classList.add("hidden");
+    // Estado de casilla de administrador
+    const showAdminBox = !adminConsoleOpen && (document.getElementById("btnToggleAdminBox").dataset.open === "1" || adminUnlocked);
+    adminBox.classList.toggle("hidden", !showAdminBox && !adminUnlocked);
+    if (adminUnlocked) {
+      adminBox.classList.remove("hidden");
+      adminLockedPanel.classList.add("hidden");
+      adminUnlockedPanel.classList.remove("hidden");
+    } else {
+      adminLockedPanel.classList.remove("hidden");
+      adminUnlockedPanel.classList.add("hidden");
+    }
+
+    // Pestañas de portada
+    document.getElementById("tabPortalOwner").className = portalRoleTab === "owner" ? "active-tab" : "secondary";
+    document.getElementById("tabPortalStaff").className = portalRoleTab === "staff" ? "active-tab" : "secondary";
+    document.getElementById("portalHint").innerHTML = portalRoleTab === "owner"
+      ? "Pestaña <strong>Propietarios</strong>: entra con tu hogar, usuario y contraseña, o canjea un código de propietario / reactivación."
+      : "Pestaña <strong>Empleados</strong>: entra con tu hogar, usuario y contraseña, o canjea un código de empleado / reactivación.";
+
+    // Vistas principales
+    if (adminUnlocked && adminConsoleOpen) {
+      portalView.classList.add("hidden");
+      userSessionView.classList.add("hidden");
+      adminConsoleView.classList.remove("hidden");
       btnLogout.classList.add("hidden");
-      roleBadge.classList.add("hidden");
-      headerSub.textContent = "Sin sesión activa";
+      sessionBadge.className = "badge b-warn";
+      sessionBadge.textContent = "Administrador";
+      sessionBadge.classList.remove("hidden");
+      headerSub.textContent = "Interfaz de Administrador";
+
+      const sel = document.getElementById("selectActiveHome");
+      sel.innerHTML = homeIds.length
+        ? homeIds.map(id => `<option value="${id}" ${id === activeHomeId ? "selected" : ""}>${db.homes[id].name} (${id})</option>`).join("")
+        : `<option value="">Sin casas dadas de alta</option>`;
+
+      document.getElementById("tabAdminOwners").className = adminRoleTab === "owner" ? "active-tab" : "secondary";
+      document.getElementById("tabAdminStaff").className = adminRoleTab === "staff" ? "active-tab" : "secondary";
+      document.getElementById("genRoleTitle").textContent = adminRoleTab === "owner"
+        ? "Generar código de 1 solo uso · Propietario"
+        : "Generar código de 1 solo uso · Empleado";
+
+      const home = activeHomeId ? db.homes[activeHomeId] : null;
+      const invitesEl = document.getElementById("invitesList");
+      const membersEl = document.getElementById("membersList");
+
+      if (!home) {
+        invitesEl.innerHTML = `<div class="muted">Da de alta una casa para generar códigos.</div>`;
+        membersEl.innerHTML = `<div class="muted">Sin casa seleccionada.</div>`;
+      } else {
+        const filteredInvites = Object.values(db.invites)
+          .filter(i => i.homeId === home.id && i.role === adminRoleTab)
+          .sort((a, b) => b.createdAt - a.createdAt);
+
+        invitesEl.innerHTML = filteredInvites.length ? filteredInvites.map(inv => {
+          const st = inv.status === "unused"
+            ? `<span class="badge b-warn">1 uso · pendiente</span>`
+            : inv.status === "used"
+              ? `<span class="badge b-staff">usado${inv.usedBy ? ` (${inv.usedBy})` : ""}</span>`
+              : `<span class="badge b-err">revocado</span>`;
+          return `
+            <div class="list-item">
+              <div>
+                <span class="code-box">${inv.code}</span> ${st}
+                ${inv.note ? `<div class="muted" style="margin-top:4px;">${inv.note}</div>` : ""}
+              </div>
+              ${inv.status === "unused" ? `<button class="danger" onclick="revokeInvite('${inv.id}')">Revocar</button>` : ""}
+            </div>
+          `;
+        }).join("") : `<div class="muted">No hay códigos de ${adminRoleTab === "owner" ? "propietario" : "empleado"} en esta casa.</div>`;
+
+        const filteredMembers = Object.values(home.members || {}).filter(m => m.role === adminRoleTab);
+        membersEl.innerHTML = filteredMembers.length ? filteredMembers.map(m => {
+          const activeReset = Object.values(db.resets).find(
+            r => r.homeId === home.id && r.userId === m.id && r.status === "unused"
+          );
+          const stBadge = m.status === "active"
+            ? `<span class="badge b-staff">Activo</span>`
+            : m.status === "reset_pending"
+              ? `<span class="badge b-warn">Reset pendiente (clave vieja inválida)</span>`
+              : `<span class="badge b-err">${m.status}</span>`;
+
+          return `
+            <div class="list-item">
+              <div>
+                <strong>${m.username}</strong> ${stBadge}
+                ${activeReset ? `<div style="margin-top:6px;">Código reactivación (1 uso): <span class="code-box">${activeReset.code}</span></div>` : ""}
+              </div>
+              <div class="row" style="margin-top:0;">
+                <button class="warn" onclick="issueReset('${m.id}')">Emitir código reactivación</button>
+                <button class="secondary" onclick="toggleStatus('${m.id}')">${m.status === "active" ? "Desactivar" : "Activar"}</button>
+              </div>
+            </div>
+          `;
+        }).join("") : `<div class="muted">No hay usuarios en esta pestaña todavía.</div>`;
+      }
       return;
     }
 
-    const home = db.homes[session.homeId];
-    if (!home) {
-      session = null;
-      return renderApp();
+    adminConsoleView.classList.add("hidden");
+
+    if (userSession) {
+      const home = db.homes[userSession.homeId];
+      portalView.classList.add("hidden");
+      userSessionView.classList.remove("hidden");
+      btnLogout.classList.remove("hidden");
+      sessionBadge.className = `badge ${userSession.role === "owner" ? "b-owner" : "b-staff"}`;
+      sessionBadge.textContent = userSession.role === "owner" ? "Propietario" : "Empleado";
+      sessionBadge.classList.remove("hidden");
+      headerSub.textContent = `${userSession.username} · ${home ? home.name : userSession.homeId}`;
+      document.getElementById("sessionHomeTitle").textContent = home ? home.name : "Hogar";
+      document.getElementById("sessionHomeMeta").textContent = `ID interno: ${userSession.homeId}`;
+      document.getElementById("sessionRoleInfo").textContent = userSession.role === "owner"
+        ? "Has entrado con cuenta de Propietario."
+        : "Has entrado con cuenta de Empleado.";
+    } else {
+      portalView.classList.remove("hidden");
+      userSessionView.classList.add("hidden");
+      btnLogout.classList.add("hidden");
+      sessionBadge.classList.add("hidden");
+      headerSub.textContent = "Portada principal · Sin sesión activa";
     }
-
-    authView.classList.add("hidden");
-    homeView.classList.remove("hidden");
-    btnLogout.classList.remove("hidden");
-    roleBadge.classList.remove("hidden");
-
-    headerSub.textContent = `Usuario: ${session.username} · Hogar: ${home.name}`;
-    roleBadge.textContent = session.role === "owner" ? "Propietario" : "Empleado";
-    roleBadge.className = `badge ${session.role === "owner" ? "b-owner" : "b-staff"}`;
-
-    document.getElementById("homeDisplayTitle").textContent = home.name;
-    document.getElementById("homeIdLabel").textContent = home.id;
-
-    const isOwner = session.role === "owner";
-    document.getElementById("ownerPanel").classList.toggle("hidden", !isOwner);
-    document.getElementById("ownerRenameBox").classList.toggle("hidden", !isOwner);
-    document.getElementById("staffPanel").classList.toggle("hidden", isOwner);
-
-    if (isOwner) renderOwnerPanel(db);
   }
 
-  // Eventos
+  // Listeners
+  document.getElementById("btnToggleAdminBox").addEventListener("click", () => {
+    const btn = document.getElementById("btnToggleAdminBox");
+    if (adminUnlocked) {
+      adminConsoleOpen = true;
+      renderAll();
+      return;
+    }
+    btn.dataset.open = btn.dataset.open === "1" ? "0" : "1";
+    renderAll();
+  });
+
+  document.getElementById("btnCloseAdminBox").addEventListener("click", () => {
+    document.getElementById("btnToggleAdminBox").dataset.open = "0";
+    renderAll();
+  });
+
+  document.getElementById("btnEnterAdmin").addEventListener("click", handleEnterAdmin);
+  document.getElementById("btnChangeAdminPass").addEventListener("click", handleChangeAdminPass);
+  document.getElementById("btnOpenAdminConsole").addEventListener("click", () => {
+    adminConsoleOpen = true;
+    renderAll();
+  });
+  document.getElementById("btnLockAdmin").addEventListener("click", () => {
+    adminUnlocked = false;
+    adminConsoleOpen = false;
+    document.getElementById("btnToggleAdminBox").dataset.open = "0";
+    renderAll();
+    showMsg("Casilla de administrador bloqueada.", "info");
+  });
+
+  document.getElementById("btnBackToPortal").addEventListener("click", () => {
+    adminConsoleOpen = false;
+    renderAll();
+  });
+
+  document.getElementById("tabPortalOwner").addEventListener("click", () => {
+    portalRoleTab = "owner";
+    renderAll();
+  });
+  document.getElementById("tabPortalStaff").addEventListener("click", () => {
+    portalRoleTab = "staff";
+    renderAll();
+  });
+
+  document.getElementById("tabAdminOwners").addEventListener("click", () => {
+    adminRoleTab = "owner";
+    renderAll();
+  });
+  document.getElementById("tabAdminStaff").addEventListener("click", () => {
+    adminRoleTab = "staff";
+    renderAll();
+  });
+
+  document.getElementById("selectActiveHome").addEventListener("change", (e) => {
+    activeHomeId = e.target.value || null;
+    renderAll();
+  });
+
   document.getElementById("btnCreateHome").addEventListener("click", handleCreateHome);
-  document.getElementById("btnLogin").addEventListener("click", handleLogin);
-  document.getElementById("btnRedeemCode").addEventListener("click", handleRedeemCode);
-  document.getElementById("btnGenerateInvite").addEventListener("click", handleGenerateInvite);
   document.getElementById("btnRenameHome").addEventListener("click", handleRenameHome);
+  document.getElementById("btnGenerateInvite").addEventListener("click", handleGenerateInvite);
+  document.getElementById("btnLogin").addEventListener("click", handleLogin);
+  document.getElementById("btnRedeemCode").addEventListener("click", handleRedeem);
 
   document.getElementById("btnLogout").addEventListener("click", () => {
-    session = null;
+    userSession = null;
     if (sessionWatcher) clearInterval(sessionWatcher);
-    renderApp();
+    renderAll();
     showMsg("Sesión cerrada.", "info");
   });
 
   document.getElementById("btnSaveFb").addEventListener("click", () => {
     const url = document.getElementById("fbUrl").value.trim();
     const token = document.getElementById("fbAuthToken").value.trim();
-    localStorage.setItem(FB_CFG_KEY, JSON.stringify({ url, token }));
-    showMsg(url ? "Conexión Firebase guardada." : "Conexión Firebase vaciada; usando modo local.", "ok");
+    localStorage.setItem(FB_KEY, JSON.stringify({ url, token }));
+    showMsg(url ? "Conexión Firebase guardada." : "Modo local activado.", "ok");
   });
 
   document.getElementById("btnResetDemo").addEventListener("click", () => {
-    localStorage.removeItem(STORAGE_KEY);
-    session = null;
-    renderApp();
-    showMsg("Datos de prueba borrados.", "info");
+    localStorage.removeItem(DB_KEY);
+    userSession = null;
+    activeHomeId = null;
+    renderAll();
+    showMsg("Datos locales reseteados.", "info");
   });
 
-  // Cargar cfg guardada
-  const savedCfg = loadFbCfg();
-  if (savedCfg.url) document.getElementById("fbUrl").value = savedCfg.url;
-  if (savedCfg.token) document.getElementById("fbAuthToken").value = savedCfg.token;
+  const savedFb = loadFb();
+  if (savedFb.url) document.getElementById("fbUrl").value = savedFb.url;
+  if (savedFb.token) document.getElementById("fbAuthToken").value = savedFb.token;
 
-  renderApp();
+  ensureDefaultAdminHash().then(renderAll);
 </script>
 </body>
 </html>

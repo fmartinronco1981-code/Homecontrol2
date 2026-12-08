@@ -1962,9 +1962,28 @@
         return true;
       }
 
-      function loadOwnerHousesRegistry() {
+      function getOwnerScopeKey(emailOverride = "", ownerIdOverride = "") {
+        const em = normalizeEmail(emailOverride || (typeof sess !== "undefined" && sess.ownerEmail) || "");
+        if (em) return "em_" + emailToKey(em);
+        const oid = String(ownerIdOverride || (typeof sess !== "undefined" && sess.ownerId) || "").trim();
+        if (oid) return "oid_" + oid.replace(/[^a-zA-Z0-9_-]/g, "_");
+        return "";
+      }
+
+      function getEmpScopeKey(emailOverride = "", userIdOverride = "", empNameOverride = "") {
+        const em = normalizeEmail(emailOverride || (typeof sess !== "undefined" && sess.empEmail) || "");
+        if (em) return "em_" + emailToKey(em);
+        const uid = String(userIdOverride || (typeof sess !== "undefined" && sess.userId) || "").trim();
+        if (uid) return "uid_" + uid.replace(/[^a-zA-Z0-9_-]/g, "_");
+        const nm = normalizeUsernameKey(empNameOverride || (typeof sess !== "undefined" && sess.empUserName) || "");
+        if (nm) return "nm_" + nm;
+        return "";
+      }
+
+      function loadOwnerHousesRegistry(scopeKey = getOwnerScopeKey()) {
+        if (!scopeKey) return [];
         try {
-          const raw = localStorage.getItem(OWNER_HOUSES_KEY);
+          const raw = localStorage.getItem(OWNER_HOUSES_KEY + "_" + scopeKey);
           if (raw) {
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed)) return parsed;
@@ -1973,41 +1992,103 @@
         return [];
       }
 
-      let ownerHouses = loadOwnerHousesRegistry();
+      let ownerHouses = [];
+      let fbOwnerHousesRef = null;
+      let fbOwnerHousesScope = "";
 
-      function saveOwnerHousesRegistry() {
+      function saveOwnerHousesRegistry(scopeKey = getOwnerScopeKey()) {
+        if (!scopeKey) return;
         try {
-          localStorage.setItem(OWNER_HOUSES_KEY, JSON.stringify(ownerHouses));
+          localStorage.setItem(OWNER_HOUSES_KEY + "_" + scopeKey, JSON.stringify(ownerHouses));
         } catch (_) {}
+      }
+
+      function subscribeOwnerHousesRegistry(emailOverride = "", ownerIdOverride = "") {
+        const scopeKey = getOwnerScopeKey(emailOverride, ownerIdOverride);
+        if (!scopeKey) {
+          ownerHouses = [];
+          return;
+        }
+        if (fbOwnerHousesScope !== scopeKey) {
+          ownerHouses = loadOwnerHousesRegistry(scopeKey);
+        }
+        if (!rtdb) return;
+        if (fbOwnerHousesRef && fbOwnerHousesScope === scopeKey) return;
+        if (fbOwnerHousesRef) {
+          try { fbOwnerHousesRef.off(); } catch (_) {}
+          fbOwnerHousesRef = null;
+        }
+        fbOwnerHousesScope = scopeKey;
+        fbOwnerHousesRef = rtdb.ref("owner_houses/" + scopeKey);
+        fbOwnerHousesRef.on("value", (snap) => {
+          const val = snap.val();
+          if (val && typeof val === "object") {
+            const byCode = new Map();
+            ownerHouses.forEach((h) => { if (h && h.homeCode) byCode.set(normalizeCode(h.homeCode), h); });
+            Object.keys(val).forEach((k) => {
+              const item = val[k];
+              if (item && typeof item === "object" && (item.homeCode || k)) {
+                const code = normalizeCode(item.homeCode || k);
+                byCode.set(code, {
+                  homeCode: code,
+                  homeAlias: String(item.homeAlias || getDisplayHomeName({ homeCode: code })).toUpperCase(),
+                  ownerId: String(item.ownerId || ""),
+                  ownerEmail: normalizeEmail(item.ownerEmail || ""),
+                  updatedAt: Number(item.updatedAt || 0)
+                });
+              }
+            });
+            ownerHouses = Array.from(byCode.values());
+            saveOwnerHousesRegistry(scopeKey);
+            if (sess.loggedIn && sess.role === "owner") {
+              renderOwnerScreen();
+            }
+          }
+        });
       }
 
       function upsertOwnerHouseEntry({ homeCode, homeAlias, ownerId, ownerEmail }) {
         const cleanCode = normalizeCode(homeCode);
         if (!cleanCode) return null;
+        const resolvedEmail = normalizeEmail(ownerEmail || (typeof sess !== "undefined" && sess.ownerEmail) || "");
+        const resolvedOwnerId = String(ownerId || (typeof sess !== "undefined" && sess.ownerId) || "");
+        const scopeKey = getOwnerScopeKey(resolvedEmail, resolvedOwnerId);
+        if (!scopeKey) return null;
+
+        if (fbOwnerHousesScope !== scopeKey) {
+          ownerHouses = loadOwnerHousesRegistry(scopeKey);
+        }
+
         const cleanAlias = String(homeAlias || getDisplayHomeName({ homeCode: cleanCode })).trim().toUpperCase();
         const idx = ownerHouses.findIndex((h) => h && normalizeCode(h.homeCode) === cleanCode);
         const existing = idx >= 0 ? ownerHouses[idx] : null;
         const entry = {
           homeCode: cleanCode,
           homeAlias: cleanAlias,
-          ownerId: String(ownerId || (existing && existing.ownerId) || ""),
-          ownerEmail: normalizeEmail(ownerEmail || (existing && existing.ownerEmail) || ""),
+          ownerId: resolvedOwnerId || (existing && existing.ownerId) || "",
+          ownerEmail: resolvedEmail || (existing && existing.ownerEmail) || "",
           updatedAt: Date.now()
         };
         if (idx >= 0) ownerHouses[idx] = entry;
         else ownerHouses.push(entry);
-        saveOwnerHousesRegistry();
+        saveOwnerHousesRegistry(scopeKey);
+        if (rtdb) {
+          rtdb.ref("owner_houses/" + scopeKey + "/" + cleanCode).set(entry).catch(() => {});
+        }
         return entry;
       }
 
       function getHousesForCurrentOwner() {
+        const scopeKey = getOwnerScopeKey();
+        if (scopeKey && fbOwnerHousesScope !== scopeKey) {
+          ownerHouses = loadOwnerHousesRegistry(scopeKey);
+        }
         const byCode = new Map();
         ownerHouses.forEach((h) => {
           if (!h || !h.homeCode) return;
           const sameOwner =
-            (sess.ownerId && h.ownerId && String(h.ownerId) === String(sess.ownerId)) ||
             (sess.ownerEmail && h.ownerEmail && normalizeEmail(h.ownerEmail) === normalizeEmail(sess.ownerEmail)) ||
-            (!h.ownerId && !h.ownerEmail);
+            (sess.ownerId && h.ownerId && String(h.ownerId) === String(sess.ownerId));
           if (sameOwner) {
             byCode.set(normalizeCode(h.homeCode), {
               homeCode: normalizeCode(h.homeCode),
@@ -2019,7 +2100,7 @@
           if (u && u.role === "owner" && u.homeCode) {
             const matchUser =
               (sess.ownerEmail && u.email && normalizeEmail(u.email) === normalizeEmail(sess.ownerEmail)) ||
-              (sess.ownerName && u.name && u.name.toLowerCase() === sess.ownerName.toLowerCase());
+              (sess.ownerId && u.ownerId && String(u.ownerId) === String(sess.ownerId));
             if (matchUser) {
               const c = normalizeCode(u.homeCode);
               if (!byCode.has(c)) {
@@ -2035,9 +2116,10 @@
         return Array.from(byCode.values());
       }
 
-      function loadEmpHousesRegistry() {
+      function loadEmpHousesRegistry(scopeKey = getEmpScopeKey()) {
+        if (!scopeKey) return [];
         try {
-          const raw = localStorage.getItem(EMP_HOUSES_KEY);
+          const raw = localStorage.getItem(EMP_HOUSES_KEY + "_" + scopeKey);
           if (raw) {
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed)) return parsed;
@@ -2046,12 +2128,66 @@
         return [];
       }
 
-      let empHouses = loadEmpHousesRegistry();
+      let empHouses = [];
+      let fbEmpHousesRef = null;
+      let fbEmpHousesScope = "";
 
-      function saveEmpHousesRegistry() {
+      function saveEmpHousesRegistry(scopeKey = getEmpScopeKey()) {
+        if (!scopeKey) return;
         try {
-          localStorage.setItem(EMP_HOUSES_KEY, JSON.stringify(empHouses));
+          localStorage.setItem(EMP_HOUSES_KEY + "_" + scopeKey, JSON.stringify(empHouses));
         } catch (_) {}
+      }
+
+      function subscribeEmpHousesRegistry(emailOverride = "", userIdOverride = "", empNameOverride = "") {
+        const scopeKey = getEmpScopeKey(emailOverride, userIdOverride, empNameOverride);
+        if (!scopeKey) {
+          empHouses = [];
+          return;
+        }
+        if (fbEmpHousesScope !== scopeKey) {
+          empHouses = loadEmpHousesRegistry(scopeKey);
+        }
+        if (!rtdb) return;
+        if (fbEmpHousesRef && fbEmpHousesScope === scopeKey) return;
+        if (fbEmpHousesRef) {
+          try { fbEmpHousesRef.off(); } catch (_) {}
+          fbEmpHousesRef = null;
+        }
+        fbEmpHousesScope = scopeKey;
+        fbEmpHousesRef = rtdb.ref("employee_houses/" + scopeKey);
+        fbEmpHousesRef.on("value", (snap) => {
+          const val = snap.val();
+          if (val && typeof val === "object") {
+            const byCode = new Map();
+            empHouses.forEach((h) => { if (h && h.homeCode) byCode.set(normalizeCode(h.homeCode), h); });
+            Object.keys(val).forEach((k) => {
+              const item = val[k];
+              if (item && typeof item === "object" && (item.homeCode || k)) {
+                const code = normalizeCode(item.homeCode || k);
+                byCode.set(code, {
+                  homeCode: code,
+                  homeAlias: String(item.homeAlias || getDisplayHomeName({ homeCode: code })).toUpperCase(),
+                  ownerLabel: String(item.ownerLabel || item.homeAlias || getDisplayHomeName({ homeCode: code })),
+                  empId: String(item.empId || ""),
+                  empName: String(item.empName || ""),
+                  email: normalizeEmail(item.email || ""),
+                  linkId: String(item.linkId || ""),
+                  managedBy: item.managedBy === "employee" ? "employee" : "owner",
+                  noApp: Boolean(item.noApp),
+                  color: String(item.color || pickNextHouseColor(Array.from(byCode.values()))),
+                  updatedAt: Number(item.updatedAt || 0)
+                });
+              }
+            });
+            empHouses = Array.from(byCode.values());
+            saveEmpHousesRegistry(scopeKey);
+            if (sess.loggedIn && sess.role === "employee") {
+              syncAllEmployeeHouses();
+              renderEmployeeScreen();
+            }
+          }
+        });
       }
 
       function pickNextHouseColor(existingList = empHouses) {
@@ -2065,6 +2201,13 @@
       function upsertEmpHouseEntry({ homeCode, homeAlias, ownerLabel, empId, empName, email, linkId, managedBy, noApp, color }) {
         const cleanHome = normalizeCode(homeCode);
         if (!cleanHome) return null;
+        const resolvedEmail = normalizeEmail(email || (typeof sess !== "undefined" && sess.empEmail) || "");
+        const resolvedName = String(empName || (typeof sess !== "undefined" && sess.empUserName) || "").trim();
+        const scopeKey = getEmpScopeKey(resolvedEmail, (typeof sess !== "undefined" && sess.userId) || "", resolvedName);
+        if (scopeKey && fbEmpHousesScope !== scopeKey) {
+          empHouses = loadEmpHousesRegistry(scopeKey);
+        }
+
         const idx = empHouses.findIndex(
           (h) => h && normalizeCode(h.homeCode) === cleanHome && String(h.empId || "") === String(empId || "")
         );
@@ -2077,8 +2220,8 @@
           homeAlias: cleanAlias,
           ownerLabel: String(ownerLabel || (existing && existing.ownerLabel) || cleanAlias).trim(),
           empId: String(empId || (existing && existing.empId) || ""),
-          empName: String(empName || (existing && existing.empName) || "").trim(),
-          email: normalizeEmail(email || (existing && existing.email) || ""),
+          empName: resolvedName || (existing && existing.empName) || "",
+          email: resolvedEmail || (existing && existing.email) || "",
           linkId: String(linkId || (existing && existing.linkId) || ""),
           managedBy: managedBy === "employee" || managedBy === "owner" ? managedBy : ((existing && existing.managedBy) || "owner"),
           noApp: typeof noApp === "boolean" ? noApp : Boolean(existing && existing.noApp),
@@ -2087,7 +2230,12 @@
         };
         if (useIdx >= 0) empHouses[useIdx] = entry;
         else empHouses.push(entry);
-        saveEmpHousesRegistry();
+        if (scopeKey) {
+          saveEmpHousesRegistry(scopeKey);
+          if (rtdb) {
+            rtdb.ref("employee_houses/" + scopeKey + "/" + cleanHome).set(entry).catch(() => {});
+          }
+        }
         return entry;
       }
 
@@ -2100,9 +2248,10 @@
         return HOUSE_COLOR_PALETTE[Math.abs(hash) % HOUSE_COLOR_PALETTE.length];
       }
 
-      function loadEmpCollectedMap() {
+      function loadEmpCollectedMap(scopeKey = getEmpScopeKey()) {
+        if (!scopeKey) return {};
         try {
-          const raw = localStorage.getItem(EMP_COLLECTED_KEY);
+          const raw = localStorage.getItem(EMP_COLLECTED_KEY + "_" + scopeKey);
           if (raw) {
             const parsed = JSON.parse(raw);
             if (parsed && typeof parsed === "object") return parsed;
@@ -2111,12 +2260,44 @@
         return {};
       }
 
-      let empCollectedMap = loadEmpCollectedMap();
+      let empCollectedMap = {};
+      let fbEmpCollectedRef = null;
+      let fbEmpCollectedScope = "";
 
-      function saveEmpCollectedMap() {
+      function saveEmpCollectedMap(scopeKey = getEmpScopeKey()) {
+        if (!scopeKey) return;
         try {
-          localStorage.setItem(EMP_COLLECTED_KEY, JSON.stringify(empCollectedMap));
+          localStorage.setItem(EMP_COLLECTED_KEY + "_" + scopeKey, JSON.stringify(empCollectedMap));
         } catch (_) {}
+      }
+
+      function subscribeEmpCollectedMap(emailOverride = "", userIdOverride = "", empNameOverride = "") {
+        const scopeKey = getEmpScopeKey(emailOverride, userIdOverride, empNameOverride);
+        if (!scopeKey) {
+          empCollectedMap = {};
+          return;
+        }
+        if (fbEmpCollectedScope !== scopeKey) {
+          empCollectedMap = loadEmpCollectedMap(scopeKey);
+        }
+        if (!rtdb) return;
+        if (fbEmpCollectedRef && fbEmpCollectedScope === scopeKey) return;
+        if (fbEmpCollectedRef) {
+          try { fbEmpCollectedRef.off(); } catch (_) {}
+          fbEmpCollectedRef = null;
+        }
+        fbEmpCollectedScope = scopeKey;
+        fbEmpCollectedRef = rtdb.ref("employee_collected/" + scopeKey);
+        fbEmpCollectedRef.on("value", (snap) => {
+          const val = snap.val();
+          if (val && typeof val === "object") {
+            empCollectedMap = { ...empCollectedMap, ...val };
+            saveEmpCollectedMap(scopeKey);
+            if (sess.loggedIn && sess.role === "employee" && sess.empTab === "pay") {
+              renderEmployeeMultiHousePay();
+            }
+          }
+        });
       }
 
       function collectedKey(homeCode, empId, ym) {
@@ -2132,19 +2313,27 @@
       }
 
       function toggleEmpMonthCollected(homeCode, empId, ym, amount) {
+        const scopeKey = getEmpScopeKey();
         const k = collectedKey(homeCode, empId, ym);
         if (empCollectedMap[k]) {
           delete empCollectedMap[k];
-          saveEmpCollectedMap();
+          saveEmpCollectedMap(scopeKey);
+          if (rtdb && scopeKey) {
+            rtdb.ref("employee_collected/" + scopeKey + "/" + k).remove().catch(() => {});
+          }
           return false;
         } else {
-          empCollectedMap[k] = {
+          const item = {
             collected: true,
             paidDMY: formatDMY(todayISO()),
             amount: Number(amount) || 0,
             ts: Date.now()
           };
-          saveEmpCollectedMap();
+          empCollectedMap[k] = item;
+          saveEmpCollectedMap(scopeKey);
+          if (rtdb && scopeKey) {
+            rtdb.ref("employee_collected/" + scopeKey + "/" + k).set(item).catch(() => {});
+          }
           return true;
         }
       }
@@ -2788,6 +2977,15 @@
       function clearSession() {
         stopChatAlert();
         detachAllMultiHomeListeners();
+        if (fbOwnerHousesRef) { try { fbOwnerHousesRef.off(); } catch (_) {} fbOwnerHousesRef = null; }
+        fbOwnerHousesScope = "";
+        ownerHouses = [];
+        if (fbEmpHousesRef) { try { fbEmpHousesRef.off(); } catch (_) {} fbEmpHousesRef = null; }
+        fbEmpHousesScope = "";
+        empHouses = [];
+        if (fbEmpCollectedRef) { try { fbEmpCollectedRef.off(); } catch (_) {} fbEmpCollectedRef = null; }
+        fbEmpCollectedScope = "";
+        empCollectedMap = {};
         sess.loggedIn = false;
         sess.role = null;
         sess.ownerTopOverlay = null;
@@ -3379,17 +3577,6 @@
         const linkObj = ensureHouseEmployeeLink(db, db.homeCode, emp.id);
         fbWriteEmployeeAtomic({ ...emp }, db);
 
-        upsertEmpHouseEntry({
-          homeCode: db.homeCode,
-          homeAlias: getDisplayHomeName(db),
-          empId: emp.id,
-          empName: emp.name,
-          email: emp.email || "",
-          linkId: linkObj ? linkObj.linkId : "",
-          managedBy: isHouseManagedByOwner(db) ? "owner" : "employee",
-          noApp: Boolean(emp.noApp)
-        });
-
         sess.enteredViaOwnerMode = true;
         sess.returnOwnerName = sess.ownerName || "Propietario";
         sess.returnOwnerEmail = sess.ownerEmail || "";
@@ -3403,6 +3590,19 @@
         sess.empEmail = emp.email || "";
         sess.homeCode = db.homeCode;
         sess.empTab = "fichar";
+
+        subscribeEmpHousesRegistry(sess.empEmail, sess.userId, sess.empUserName);
+        subscribeEmpCollectedMap(sess.empEmail, sess.userId, sess.empUserName);
+        upsertEmpHouseEntry({
+          homeCode: db.homeCode,
+          homeAlias: getDisplayHomeName(db),
+          empId: emp.id,
+          empName: emp.name,
+          email: emp.email || "",
+          linkId: linkObj ? linkObj.linkId : "",
+          managedBy: isHouseManagedByOwner(db) ? "owner" : "employee",
+          noApp: Boolean(emp.noApp)
+        });
         sess.ownerTopOverlay = null;
         saveSession();
         renderApp();
@@ -3424,6 +3624,10 @@
         sess.ownerTopOverlay = null;
         sess.ownerBottomTab = "shifts";
         sess.homeCode = targetHome;
+        if (fbEmpHousesRef) { try { fbEmpHousesRef.off(); } catch (_) {} fbEmpHousesRef = null; }
+        fbEmpHousesScope = "";
+        empHouses = [];
+        subscribeOwnerHousesRegistry(ownerEmail, ownerId);
         saveSession();
 
         if (targetHome !== normalizeCode(db.homeCode)) {
@@ -3498,8 +3702,9 @@
 
         document.getElementById("homeCodeInput").value = activeHomeCode === "MARTIN" ? "MARTIN" : activeHomeCode;
         document.getElementById("homeDetectedHint").textContent = `Casa seleccionada: ${getDisplayHomeName(db)}`;
-        document.getElementById("empCountLabel").textContent = empHouses.length
-          ? `${empHouses.length} casa(s) · Sin app o con cuenta`
+        const previewEmpHouses = getEmpScopeKey() ? loadEmpHousesRegistry(getEmpScopeKey()) : [];
+        document.getElementById("empCountLabel").textContent = previewEmpHouses.length
+          ? `${previewEmpHouses.length} casa(s) · Sin app o con cuenta`
           : "Acceso directo sin app o con cuenta";
 
         const chipsWrap = document.getElementById("savedOwnerChips");
@@ -3550,7 +3755,7 @@
         });
 
         const empChipsWrap = document.getElementById("savedEmpHouseChips");
-        empChipsWrap.innerHTML = empHouses.map((h) => `
+        empChipsWrap.innerHTML = previewEmpHouses.map((h) => `
           <button type="button" class="profile-chip ${normalizeCode(h.homeCode) === activeHomeCode && (!sess.employeeId || h.empId === sess.employeeId) ? "selected" : ""}"
             data-ehome="${escapeHtml(h.homeCode)}" data-eempid="${escapeHtml(h.empId || "")}" data-euser="${escapeHtml(h.empName || "")}" data-eemail="${escapeHtml(h.email || "")}">
             <span class="home-color-dot" style="background:${escapeHtml(h.color || "#059669")};"></span>
@@ -3609,11 +3814,14 @@
         if (sess.role === "employee") {
           document.getElementById("ownerScreen").classList.add("hidden");
           document.getElementById("empScreen").classList.remove("hidden");
+          subscribeEmpHousesRegistry(sess.empEmail, sess.userId, sess.empUserName);
+          subscribeEmpCollectedMap(sess.empEmail, sess.userId, sess.empUserName);
           syncAllEmployeeHouses();
           renderEmployeeScreen();
         } else {
           document.getElementById("empScreen").classList.add("hidden");
           document.getElementById("ownerScreen").classList.remove("hidden");
+          subscribeOwnerHousesRegistry(sess.ownerEmail, sess.ownerId);
           renderOwnerScreen();
         }
         updateChatTabBlinkVisual();
@@ -5917,6 +6125,7 @@
           sess.ownerBottomTab = "shifts";
           const activeEmps = getActiveEmployees();
           sess.selectedEmpId = activeEmps.length ? activeEmps[0].id : null;
+          subscribeOwnerHousesRegistry(email, ownerRecord.ownerId);
           registerAlertBaseline(db.chats);
           refreshNow();
           subscribeHome(targetHomeId);
@@ -6094,6 +6303,8 @@
           sess.empEmail = matchedEmp.email || email;
           sess.enteredViaOwnerMode = false;
           sess.empTab = "fichar";
+          subscribeEmpHousesRegistry(sess.empEmail, sess.userId, sess.empUserName);
+          subscribeEmpCollectedMap(sess.empEmail, sess.userId, sess.empUserName);
           registerAlertBaseline(db.chats);
           refreshNow();
           subscribeHome(targetHomeId);

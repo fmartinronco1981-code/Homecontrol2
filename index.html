@@ -2152,26 +2152,83 @@
       const multiHomeCache = {};
       const multiHomeListeners = {};
 
-      async function isStrictAdminPasswordValid(rawPass) {
+      async function isStrictAdminPasswordValid(rawPass, overrideOwnerEmail = "", overrideOwnerName = "", overrideHomeCode = "") {
         const entered = String(rawPass || "").trim();
         if (!entered) return false;
-        const ownerEmailKey = sess.ownerEmail ? emailToKey(sess.ownerEmail) : "";
-        const ownerKey = normalizeUsernameKey(sess.ownerName || "");
+        const targetEmail = normalizeEmail(overrideOwnerEmail || sess.ownerEmail || "");
+        const targetName = String(overrideOwnerName || sess.ownerName || "").trim();
+        const ownerEmailKey = targetEmail ? emailToKey(targetEmail) : "";
+        const ownerKey = normalizeUsernameKey(targetName);
+
+        let targetState = db;
+        const cleanHome = overrideHomeCode ? normalizeCode(overrideHomeCode) : "";
+        if (cleanHome && cleanHome !== normalizeCode(db.homeCode)) {
+          const remote = await fetchHomeOnceFromFirebase(cleanHome);
+          targetState = remote || loadHomeState(cleanHome);
+        }
+
         const ownerRecord =
-          (ownerEmailKey && db.ownersByEmail && db.ownersByEmail[ownerEmailKey]) ||
-          (db.owners && db.owners[ownerKey]) ||
-          Object.values(db.owners || {}).find((o) => o && (
-            (sess.ownerEmail && normalizeEmail(o.email) === normalizeEmail(sess.ownerEmail)) ||
-            normalizeUsernameKey(o.name) === ownerKey
+          (ownerEmailKey && targetState.ownersByEmail && targetState.ownersByEmail[ownerEmailKey]) ||
+          (targetState.owners && targetState.owners[ownerKey]) ||
+          Object.values(targetState.owners || {}).find((o) => o && (
+            (targetEmail && normalizeEmail(o.email) === targetEmail) ||
+            (ownerKey && normalizeUsernameKey(o.name) === ownerKey)
           ));
         if (ownerRecord && (ownerRecord.passHash || ownerRecord.pass)) {
           return await verifyPasswordCredential(ownerRecord, entered);
         }
-        const globalAcc = sess.ownerEmail ? await findGlobalAccountByEmail(sess.ownerEmail) : null;
+        const globalAcc = targetEmail ? await findGlobalAccountByEmail(targetEmail) : null;
         if (globalAcc) {
           return await verifyPasswordCredential(globalAcc, entered);
         }
         return false;
+      }
+
+      function openReturnToOwnerPasswordModal() {
+        const ownerName = sess.returnOwnerName || sess.ownerName || "Propietario";
+        const ownerEmail = sess.returnOwnerEmail || sess.ownerEmail || "";
+        const ownerHome = sess.returnOwnerHomeCode || db.homeCode || "MARTIN";
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+
+        box.innerHTML = `
+          <h3 style="margin:0 0 8px;">Volver a Propietario</h3>
+          <p class="muted" style="margin:0 0 12px;">Introduce la contraseña de <strong>${escapeHtml(ownerName)}</strong>${ownerEmail ? ` (${escapeHtml(ownerEmail)})` : ""} para salir del modo fichar.</p>
+          <form id="mReturnOwnerForm" class="stack">
+            <label class="field-lbl">
+              Contraseña de propietario
+              <input type="password" id="mReturnOwnerPassInput" placeholder="Introduce tu contraseña" autocomplete="current-password" />
+            </label>
+            <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:6px;">
+              <button type="button" class="btn-soft btn-sm" id="mReturnOwnerCancel">Cancelar</button>
+              <button type="submit" class="btn-blue btn-sm" id="mReturnOwnerConfirm">Confirmar y volver</button>
+            </div>
+          </form>
+        `;
+        bg.classList.remove("hidden");
+        const passInput = document.getElementById("mReturnOwnerPassInput");
+        if (passInput) passInput.focus();
+
+        document.getElementById("mReturnOwnerCancel").onclick = () => bg.classList.add("hidden");
+        document.getElementById("mReturnOwnerForm").onsubmit = async (e) => {
+          e.preventDefault();
+          const enteredPass = passInput ? passInput.value : "";
+          if (!enteredPass.trim()) {
+            toast("Introduce la contraseña del propietario");
+            return;
+          }
+          const ok = await isStrictAdminPasswordValid(enteredPass, ownerEmail, ownerName, ownerHome);
+          if (!ok) {
+            toast("Contraseña incorrecta");
+            if (passInput) {
+              passInput.value = "";
+              passInput.focus();
+            }
+            return;
+          }
+          bg.classList.add("hidden");
+          returnToOwnerModeFromFichar();
+        };
       }
 
       const CLIENT_INSTANCE_ID = "cli_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
@@ -5505,7 +5562,7 @@
 
         const backOwnerBtn = document.getElementById("empBackToOwnerBtn");
         if (backOwnerBtn) {
-          backOwnerBtn.onclick = returnToOwnerModeFromFichar;
+          backOwnerBtn.onclick = openReturnToOwnerPasswordModal;
         }
 
         const headerFicharBtn = document.getElementById("ownerHeaderModeFicharBtn");

@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>HomeControl</title>
   <style>
     :root {
@@ -44,7 +44,6 @@
       min-height: 100dvh;
       overflow-x: hidden;
       overflow-y: auto;
-      touch-action: pan-y;
       -webkit-overflow-scrolling: touch;
       background: var(--bg-grad);
       color: var(--text);
@@ -427,12 +426,6 @@
     .top-pill.active-pill {
       background: var(--blue);
       border-color: var(--blue);
-      color: #fff;
-    }
-
-    .top-pill.active-green-pill {
-      background: var(--green);
-      border-color: var(--green);
       color: #fff;
     }
 
@@ -1001,7 +994,7 @@
 
     <div id="inviteLandingBanner" class="invite-banner hidden">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-        <strong id="inviteLandingTitle">Enlace de invitación / traspaso</strong>
+        <strong id="inviteLandingTitle">Enlace de invitación</strong>
         <button type="button" class="btn-soft btn-sm" id="cancelInviteModeBtn" style="min-height:30px; padding:3px 9px; font-size:11.5px;">Salir</button>
       </div>
       <div id="inviteLandingDesc" style="font-size:13px;"></div>
@@ -1023,7 +1016,7 @@
       </button>
       <button type="button" class="role-tile" id="chooseEmpBtn">
         <strong>EMPLEADA</strong>
-        <span class="muted" id="empCountLabel">Acceso directo sin app o con cuenta</span>
+        <span class="muted" id="empCountLabel">Acceso directo sin app</span>
       </button>
     </div>
 
@@ -1045,34 +1038,24 @@
       <input type="text" id="ownerNameInput" placeholder="Nombre visible (opcional si ya tienes cuenta)" autocomplete="name" />
       <input type="password" id="ownerPassInput" placeholder="Contraseña" autocomplete="current-password" />
 
-      <div id="ownerInvitePassConfirmWrap" class="hidden">
-        <input type="password" id="ownerPassConfirmInput" placeholder="Repite tu contraseña (si creas cuenta nueva)" autocomplete="new-password" />
-      </div>
-
       <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
         <button type="button" class="btn-soft btn-sm" id="createNewOwnerHomeBtn">+ Crear casa nueva</button>
         <button type="button" class="btn-blue" id="enterOwnerBtn">Entrar</button>
       </div>
     </div>
 
-    <!-- Panel Acceso Empleada (sin exigir email ni contraseña para empleadas sin app) -->
+    <!-- Panel Acceso Empleada sin app -->
     <div id="empLoginPanel" class="card stack hidden">
       <div style="display:flex; justify-content:space-between; align-items:center;">
-        <span class="section-kicker" id="empLoginPanelTitle" style="margin:0;">Acceso empleada</span>
+        <span class="section-kicker" id="empLoginPanelTitle" style="margin:0;">Acceso empleada sin app</span>
         <button type="button" class="btn-soft btn-sm" id="closeEmpPanelBtn">Cerrar</button>
       </div>
 
       <div id="savedEmpHouseChips" class="row-wrap"></div>
 
-      <div class="muted">Empleada sin app: selecciona una ficha/casa o escribe tu nombre y entra directo sin email ni contraseña. Si tu cuenta tiene contraseña, indícala si te la pide.</div>
+      <div class="muted">Selecciona una ficha o escribe tu nombre para entrar directo a fichar sin email ni contraseña.</div>
 
-      <input type="text" id="empUserInput" placeholder="Nombre de empleada (para entrar directo sin app)" autocomplete="name" />
-      <input type="email" id="empEmailInput" placeholder="Correo electrónico (opcional)" autocomplete="email" />
-      <input type="password" id="empPassInput" placeholder="Contraseña (opcional si es empleada sin app)" autocomplete="current-password" />
-
-      <div id="empInvitePassConfirmWrap" class="hidden">
-        <input type="password" id="empPassConfirmInput" placeholder="Repite tu contraseña (si creas cuenta con clave)" autocomplete="new-password" />
-      </div>
+      <input type="text" id="empUserInput" placeholder="Nombre de empleada" autocomplete="name" />
 
       <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
         <button type="button" class="btn-soft btn-sm" id="createEmpHouseFromLoginBtn">+ Crear casa sin app</button>
@@ -1124,14 +1107,6 @@
 
         <div id="empActiveHouseNotice" class="muted" style="font-weight:700; margin-top:12px;"></div>
         <div id="empHouseModeExplanation" class="muted" style="margin-top:4px;"></div>
-
-        <div id="empTransferOwnerBox" class="stack hidden" style="padding:10px; margin-top:10px; border:1px dashed var(--amber); border-radius:12px; background:#fffbeb;">
-          <div style="font-size:13px; font-weight:700; color:#92400e;">Casa sin app: gestionada actualmente sin propietario con app</div>
-          <div class="muted">Genera un enlace de traspaso para que el propietario entre con su email y asuma la gestión de esta casa.</div>
-          <div class="row-wrap">
-            <button type="button" class="btn-amber btn-sm" id="empGenerateOwnerTransferBtn">Activar propietario / Enlace traspaso</button>
-          </div>
-        </div>
 
         <div class="muted" id="empTodaySummary" style="margin-top:10px;">Hoy acumulado: 0h 00m</div>
       </div>
@@ -1268,14 +1243,9 @@
             <div class="section-kicker" style="margin:0;">Modificar empleada</div>
             <button type="button" class="btn-soft btn-sm" id="cancelEditEmpBtn">Cerrar</button>
           </div>
-          <select id="editEmpSelect" class="hidden"></select>
           <label class="field-lbl">
             Nombre / Usuario
             <input type="text" id="editEmpName" placeholder="Nombre" />
-          </label>
-          <label class="field-lbl">
-            Nueva contraseña (opcional · solo si tiene clave)
-            <input type="password" id="editEmpPass" placeholder="Nueva contraseña opcional" autocomplete="new-password" />
           </label>
           <div class="grid-2">
             <label class="field-lbl">
@@ -1431,16 +1401,19 @@
     (function () {
       "use strict";
 
+      // =========================================================================
+      // 1. CONSTANTES Y UTILIDADES
+      // =========================================================================
       const STATE_KEY_PREFIX = "hc_home_state_v8_";
-      const LEGACY_STATE_KEY_V7 = "hc_home_state_v7_";
-      const LEGACY_STATE_KEY_V6 = "hc_home_state_v6_";
-      const LEGACY_STATE_KEY_V5 = "hc_home_state_v5_";
       const PROFILES_KEY = "hc_user_profiles_v8";
       const OWNER_HOUSES_KEY = "hc_owner_houses_v8";
       const EMP_HOUSES_KEY = "hc_emp_houses_v8";
       const EMP_COLLECTED_KEY = "hc_emp_collected_v8";
       const SESSION_KEY = "hc_visual_session_v8";
       const HOME_ALIAS_MAP_KEY = "hc_home_alias_map_v3";
+      const DISMISSED_KEY = "hc_dismissed_overtime_v1";
+      const GRACE_MINUTES = 70;
+      const CHAT_ALERT_DURATION_MS = 3000;
 
       const HOUSE_COLOR_PALETTE = [
         "#dc2626", "#0284c7", "#059669", "#7c3aed",
@@ -1508,12 +1481,12 @@
         return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
       }
 
-      function formatMonthLabelYM(ym) {
+      function formatMonthLabelYM(ym, short = false) {
         const m = String(ym || "").match(/^(\d{4})-(\d{2})$/);
         if (!m) return String(ym || "");
         const dt = new Date(Number(m[1]), Number(m[2]) - 1, 1);
         if (isNaN(dt.getTime())) return String(ym);
-        return dt.toLocaleDateString("es-ES", { month: "long", year: "numeric" });
+        return dt.toLocaleDateString("es-ES", { month: short ? "short" : "long", year: "numeric" });
       }
 
       function sanitizePaidDateDMY(rawDate, fallbackTs) {
@@ -1566,7 +1539,7 @@
           .trim()
           .toLowerCase()
           .normalize("NFD")
-          .replace(/[̀-ͯ]/g, "")
+          .replace(/[\u0300-\u036f]/g, "")
           .replace(/[^a-z0-9_.-]/g, "_");
       }
 
@@ -1654,7 +1627,7 @@
           .trim()
           .toUpperCase()
           .normalize("NFD")
-          .replace(/[̀-ͯ]/g, "")
+          .replace(/[\u0300-\u036f]/g, "")
           .replace(/[^A-Z0-9]/g, "")
           .slice(0, 12) || "CASA";
         const randA = generateCryptoRandomString(24);
@@ -1765,10 +1738,13 @@
         if (!empOrId) return "Empleada";
         const emp = typeof empOrId === "string" ? (stateObj.employees && stateObj.employees[empOrId]) : empOrId;
         if (!emp) return String(empOrId);
-        const tag = isEmployeeArchived(emp) ? " (Baja)" : (emp.noApp ? " · Sin app" : "");
+        const tag = isEmployeeArchived(emp) ? " (Baja)" : " · Sin app";
         return `${emp.name}${tag}`;
       }
 
+      // =========================================================================
+      // 2. MODELO DE DATOS Y ALMACENAMIENTO LOCAL
+      // =========================================================================
       function getEmptyHomeState(code = "MARTIN", alias = "", managedBy = "owner") {
         const cleanCode = normalizeCode(code);
         const resolvedAlias = String(alias || (cleanCode.includes("__") ? cleanCode.split("__")[0] : cleanCode)).trim().toUpperCase();
@@ -1810,40 +1786,12 @@
           },
           invites: {},
           links: {
-            lnk_demo_wendy: {
-              linkId: "lnk_demo_wendy",
-              houseId: "MARTIN",
-              employeeId: "emp_wendy",
-              createdAt: now,
-              active: true
-            },
-            lnk_demo_ana: {
-              linkId: "lnk_demo_ana",
-              houseId: "MARTIN",
-              employeeId: "emp_ana",
-              createdAt: now,
-              active: true
-            }
+            lnk_demo_wendy: { linkId: "lnk_demo_wendy", houseId: "MARTIN", employeeId: "emp_wendy", createdAt: now, active: true },
+            lnk_demo_ana: { linkId: "lnk_demo_ana", houseId: "MARTIN", employeeId: "emp_ana", createdAt: now, active: true }
           },
           employees: {
-            emp_wendy: {
-              id: "emp_wendy",
-              name: "Yellega",
-              email: "",
-              noApp: true,
-              rate: 12,
-              dailyHours: 4,
-              archived: false
-            },
-            emp_ana: {
-              id: "emp_ana",
-              name: "Ana",
-              email: "",
-              noApp: true,
-              rate: 10,
-              dailyHours: 4,
-              archived: false
-            }
+            emp_wendy: { id: "emp_wendy", name: "Yellega", email: "", noApp: true, rate: 12, dailyHours: 4, archived: false },
+            emp_ana: { id: "emp_ana", name: "Ana", email: "", noApp: true, rate: 10, dailyHours: 4, archived: false }
           },
           shifts: {
             sh_demo_1: {
@@ -1898,13 +1846,7 @@
           return existing;
         }
         const linkId = generateLongEntityUUID("lnk");
-        const newLink = {
-          linkId,
-          houseId: hId,
-          employeeId: eId,
-          createdAt: Date.now(),
-          active: true
-        };
+        const newLink = { linkId, houseId: hId, employeeId: eId, createdAt: Date.now(), active: true };
         stateObj.links[linkId] = newLink;
         return newLink;
       }
@@ -2044,7 +1986,7 @@
               renderOwnerScreen();
             }
           }
-        });
+        }, (err) => console.warn("owner_houses listener:", err));
       }
 
       function upsertOwnerHouseEntry({ homeCode, homeAlias, ownerId, ownerEmail }) {
@@ -2073,7 +2015,7 @@
         else ownerHouses.push(entry);
         saveOwnerHousesRegistry(scopeKey);
         if (rtdb) {
-          rtdb.ref("owner_houses/" + scopeKey + "/" + cleanCode).set(entry).catch(() => {});
+          rtdb.ref("owner_houses/" + scopeKey + "/" + cleanCode).set(entry).catch((e) => console.warn("rtdb owner_houses:", e));
         }
         return entry;
       }
@@ -2174,7 +2116,7 @@
                   email: normalizeEmail(item.email || ""),
                   linkId: String(item.linkId || ""),
                   managedBy: item.managedBy === "employee" ? "employee" : "owner",
-                  noApp: Boolean(item.noApp),
+                  noApp: true,
                   color: String(item.color || pickNextHouseColor(Array.from(byCode.values()))),
                   updatedAt: Number(item.updatedAt || 0)
                 });
@@ -2187,7 +2129,7 @@
               renderEmployeeScreen();
             }
           }
-        });
+        }, (err) => console.warn("employee_houses listener:", err));
       }
 
       function pickNextHouseColor(existingList = empHouses) {
@@ -2198,7 +2140,7 @@
         return HOUSE_COLOR_PALETTE[(existingList || []).length % HOUSE_COLOR_PALETTE.length];
       }
 
-      function upsertEmpHouseEntry({ homeCode, homeAlias, ownerLabel, empId, empName, email, linkId, managedBy, noApp, color }) {
+      function upsertEmpHouseEntry({ homeCode, homeAlias, ownerLabel, empId, empName, email, linkId, managedBy, color }) {
         const cleanHome = normalizeCode(homeCode);
         if (!cleanHome) return null;
         const resolvedEmail = normalizeEmail(email || (typeof sess !== "undefined" && sess.empEmail) || "");
@@ -2224,7 +2166,7 @@
           email: resolvedEmail || (existing && existing.email) || "",
           linkId: String(linkId || (existing && existing.linkId) || ""),
           managedBy: managedBy === "employee" || managedBy === "owner" ? managedBy : ((existing && existing.managedBy) || "owner"),
-          noApp: typeof noApp === "boolean" ? noApp : Boolean(existing && existing.noApp),
+          noApp: true,
           color: String(color || (existing && existing.color) || pickNextHouseColor(empHouses)),
           updatedAt: Date.now()
         };
@@ -2233,7 +2175,7 @@
         if (scopeKey) {
           saveEmpHousesRegistry(scopeKey);
           if (rtdb) {
-            rtdb.ref("employee_houses/" + scopeKey + "/" + cleanHome).set(entry).catch(() => {});
+            rtdb.ref("employee_houses/" + scopeKey + "/" + cleanHome).set(entry).catch((e) => console.warn("rtdb employee_houses:", e));
           }
         }
         return entry;
@@ -2297,7 +2239,7 @@
               renderEmployeeMultiHousePay();
             }
           }
-        });
+        }, (err) => console.warn("employee_collected listener:", err));
       }
 
       function collectedKey(homeCode, empId, ym) {
@@ -2319,20 +2261,15 @@
           delete empCollectedMap[k];
           saveEmpCollectedMap(scopeKey);
           if (rtdb && scopeKey) {
-            rtdb.ref("employee_collected/" + scopeKey + "/" + k).remove().catch(() => {});
+            rtdb.ref("employee_collected/" + scopeKey + "/" + k).remove().catch((e) => console.warn("rtdb collected remove:", e));
           }
           return false;
         } else {
-          const item = {
-            collected: true,
-            paidDMY: formatDMY(todayISO()),
-            amount: Number(amount) || 0,
-            ts: Date.now()
-          };
+          const item = { collected: true, paidDMY: formatDMY(todayISO()), amount: Number(amount) || 0, ts: Date.now() };
           empCollectedMap[k] = item;
           saveEmpCollectedMap(scopeKey);
           if (rtdb && scopeKey) {
-            rtdb.ref("employee_collected/" + scopeKey + "/" + k).set(item).catch(() => {});
+            rtdb.ref("employee_collected/" + scopeKey + "/" + k).set(item).catch((e) => console.warn("rtdb collected set:", e));
           }
           return true;
         }
@@ -2420,11 +2357,13 @@
         };
       }
 
+      // =========================================================================
+      // 3. AUDIO Y ALERTAS DE CHAT
+      // =========================================================================
       const CLIENT_INSTANCE_ID = "cli_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
       const seenAlertMessageIds = new Set();
       let hasInitializedAlertBaseline = false;
 
-      const CHAT_ALERT_DURATION_MS = 3000;
       let audioCtxRef = null;
       let chatAlertActive = false;
       let chatTiTiTimer = null;
@@ -2675,6 +2614,9 @@
         return msg;
       }
 
+      // =========================================================================
+      // 4. ESTADO INICIAL Y NORMALIZACIÓN
+      // =========================================================================
       let homeAliasMap = {};
       try {
         homeAliasMap = JSON.parse(localStorage.getItem(HOME_ALIAS_MAP_KEY) || "{}") || {};
@@ -2823,10 +2765,7 @@
               userId: String(e.userId || ""),
               name: String(e.name || e.email || eid),
               email: normalizeEmail(e.email || ""),
-              noApp: e.noApp !== undefined ? Boolean(e.noApp) : !normalizeEmail(e.email || ""),
-              passSalt: e.passSalt || null,
-              passHash: e.passHash || null,
-              pass: e.pass !== undefined && e.pass !== null ? String(e.pass) : undefined,
+              noApp: true,
               rate: Number(e.rate) || 10,
               dailyHours: Number(e.dailyHours) || 4,
               archived: isArch,
@@ -2934,12 +2873,6 @@
         try {
           const raw = localStorage.getItem(homeStorageKey(cleanCode));
           if (raw) return normalizeHomeObject(JSON.parse(raw), cleanCode);
-          const v7 = localStorage.getItem(LEGACY_STATE_KEY_V7 + cleanCode);
-          if (v7) return normalizeHomeObject(JSON.parse(v7), cleanCode);
-          const v6 = localStorage.getItem(LEGACY_STATE_KEY_V6 + cleanCode);
-          if (v6) return normalizeHomeObject(JSON.parse(v6), cleanCode);
-          const legacyV5 = localStorage.getItem(LEGACY_STATE_KEY_V5 + cleanCode);
-          if (legacyV5) return normalizeHomeObject(JSON.parse(legacyV5), cleanCode);
         } catch (_) {}
         return getDefaultState(cleanCode);
       }
@@ -3006,6 +2939,9 @@
         renderApp();
       }
 
+      // =========================================================================
+      // 5. FIREBASE REALTIME DATABASE
+      // =========================================================================
       const FIREBASE_CONFIG = {
         apiKey: "AIzaSyDYZFEZOYVwZmRnP9GYlYHz-vuEceD3O84",
         authDomain: "homecontrol-casa.firebaseapp.com",
@@ -3064,7 +3000,9 @@
           const snap = await rtdb.ref("accounts_by_email/" + emailToKey(cleanEmail)).once("value");
           const val = snap.val();
           if (val && typeof val === "object") return val;
-        } catch (_) {}
+        } catch (err) {
+          console.warn("findGlobalAccountByEmail error:", err);
+        }
         return null;
       }
 
@@ -3102,7 +3040,7 @@
           updates[`users/${userId}`] = account;
           updates[`owners/${ownerId}`] = { ownerId, userId, email: cleanEmail, name: account.name, createdAt: now };
           updates[`employees/${employeeId}`] = { employeeId, userId, email: cleanEmail, name: account.name, createdAt: now };
-          rtdb.ref().update(updates).catch(() => {});
+          rtdb.ref().update(updates).catch((err) => console.warn("saveOrUpdateGlobalAccount error:", err));
         }
 
         return { account, isNew: true, validPassword: true };
@@ -3125,7 +3063,7 @@
           ownerId: stateObj.ownerId || "",
           ownerEmail: stateObj.ownerEmail || "",
           updatedAt: now
-        }).catch(() => {});
+        }).catch((e) => console.warn("fbWriteMeta:", e));
         root.child("managedBy").set(stateObj.managedBy || "owner").catch(() => {});
         root.child("updatedAt").set(now).catch(() => {});
       }
@@ -3138,7 +3076,7 @@
         persistHomeLocalOnly(stateObj);
         const root = fbHomeRef(stateObj.homeCode);
         if (!root || isApplyingRemote) return;
-        root.child("links/" + linkObj.linkId).set(JSON.parse(JSON.stringify(linkObj))).catch(() => {});
+        root.child("links/" + linkObj.linkId).set(JSON.parse(JSON.stringify(linkObj))).catch((e) => console.warn("fbWriteLink:", e));
         fbWriteMeta(now, stateObj);
       }
 
@@ -3150,7 +3088,7 @@
         persistHomeLocalOnly(stateObj);
         const root = fbHomeRef(stateObj.homeCode);
         if (!root || isApplyingRemote) return;
-        root.child("owners/" + ownerObj.id).set(JSON.parse(JSON.stringify(ownerObj))).catch(() => {});
+        root.child("owners/" + ownerObj.id).set(JSON.parse(JSON.stringify(ownerObj))).catch((e) => console.warn("fbWriteOwner:", e));
         fbWriteMeta(now, stateObj);
       }
 
@@ -3162,7 +3100,7 @@
         persistHomeLocalOnly(stateObj);
         const root = fbHomeRef(stateObj.homeCode);
         if (!root || isApplyingRemote) return;
-        root.child("invites/" + inviteObj.token).set(JSON.parse(JSON.stringify(inviteObj))).catch(() => {});
+        root.child("invites/" + inviteObj.token).set(JSON.parse(JSON.stringify(inviteObj))).catch((e) => console.warn("fbWriteInvite:", e));
         fbWriteMeta(now, stateObj);
       }
 
@@ -3176,7 +3114,7 @@
 
         const root = fbHomeRef(stateObj.homeCode);
         if (!root || isApplyingRemote) return;
-        root.child("shifts/" + cleanShift.id).set(JSON.parse(JSON.stringify(cleanShift))).catch(() => {});
+        root.child("shifts/" + cleanShift.id).set(JSON.parse(JSON.stringify(cleanShift))).catch((e) => console.warn("fbWriteShift:", e));
         fbWriteMeta(now, stateObj);
       }
 
@@ -3187,7 +3125,7 @@
         persistHomeLocalOnly(stateObj);
         const root = fbHomeRef(stateObj.homeCode);
         if (!root || isApplyingRemote) return;
-        root.child("shifts/" + shiftId).remove().catch(() => {});
+        root.child("shifts/" + shiftId).remove().catch((e) => console.warn("fbRemoveShift:", e));
         fbWriteMeta(now, stateObj);
       }
 
@@ -3201,7 +3139,7 @@
 
         const root = fbHomeRef(stateObj.homeCode);
         if (!root || isApplyingRemote) return;
-        root.child("tasks/" + cleanTask.id).set(JSON.parse(JSON.stringify(cleanTask))).catch(() => {});
+        root.child("tasks/" + cleanTask.id).set(JSON.parse(JSON.stringify(cleanTask))).catch((e) => console.warn("fbWriteTask:", e));
         fbWriteMeta(now, stateObj);
       }
 
@@ -3212,7 +3150,7 @@
         persistHomeLocalOnly(stateObj);
         const root = fbHomeRef(stateObj.homeCode);
         if (!root || isApplyingRemote) return;
-        root.child("tasks/" + taskId).remove().catch(() => {});
+        root.child("tasks/" + taskId).remove().catch((e) => console.warn("fbRemoveTask:", e));
         fbWriteMeta(now, stateObj);
       }
 
@@ -3228,7 +3166,7 @@
 
         const root = fbHomeRef(stateObj.homeCode);
         if (!root || isApplyingRemote) return;
-        root.child("chats/" + empId + "/" + msgObj.id).set(JSON.parse(JSON.stringify(msgObj))).catch(() => {});
+        root.child("chats/" + empId + "/" + msgObj.id).set(JSON.parse(JSON.stringify(msgObj))).catch((e) => console.warn("fbWriteChatMsg:", e));
         fbWriteMeta(now, stateObj);
       }
 
@@ -3236,13 +3174,13 @@
         if (!empObj || !empObj.id) return;
         const now = Date.now();
         if (!stateObj.employees) stateObj.employees = {};
-        stateObj.employees[empObj.id] = empObj;
+        stateObj.employees[empObj.id] = { ...empObj, noApp: true };
         ensureHouseEmployeeLink(stateObj, stateObj.homeCode, empObj.id);
         persistHomeLocalOnly(stateObj);
 
         const root = fbHomeRef(stateObj.homeCode);
         if (!root || isApplyingRemote) return;
-        root.child("employees/" + empObj.id).set(JSON.parse(JSON.stringify(empObj))).catch(() => {});
+        root.child("employees/" + empObj.id).set(JSON.parse(JSON.stringify(stateObj.employees[empObj.id]))).catch((e) => console.warn("fbWriteEmployee:", e));
         if (stateObj.links) {
           root.child("links").set(JSON.parse(JSON.stringify(stateObj.links))).catch(() => {});
         }
@@ -3267,7 +3205,7 @@
         persistHomeLocalOnly(db);
         const root = fbHomeRef();
         if (!root || isApplyingRemote) return;
-        root.child("employees/" + empId).set(JSON.parse(JSON.stringify(archivedEmp))).catch(() => {});
+        root.child("employees/" + empId).set(JSON.parse(JSON.stringify(archivedEmp))).catch((e) => console.warn("fbArchiveEmployee:", e));
         if (db.links) root.child("links").set(JSON.parse(JSON.stringify(db.links))).catch(() => {});
         fbWriteMeta(now);
       }
@@ -3284,7 +3222,7 @@
         persistHomeLocalOnly(db);
         const root = fbHomeRef();
         if (!root || isApplyingRemote) return;
-        root.child("employees/" + empId).remove().catch(() => {});
+        root.child("employees/" + empId).remove().catch((e) => console.warn("fbRemoveEmployee:", e));
         if (db.links) root.child("links").set(JSON.parse(JSON.stringify(db.links))).catch(() => {});
         fbWriteMeta(now);
       }
@@ -3297,7 +3235,7 @@
         persistHomeLocalOnly(db);
         const root = fbHomeRef();
         if (!root || isApplyingRemote) return;
-        root.child("closures/" + closureKey).set(JSON.parse(JSON.stringify(closureObj))).catch(() => {});
+        root.child("closures/" + closureKey).set(JSON.parse(JSON.stringify(closureObj))).catch((e) => console.warn("fbWriteClosure:", e));
         fbWriteMeta(now);
       }
 
@@ -3308,7 +3246,7 @@
         persistHomeLocalOnly(db);
         const root = fbHomeRef();
         if (!root || isApplyingRemote) return;
-        root.child("closures/" + closureKey).remove().catch(() => {});
+        root.child("closures/" + closureKey).remove().catch((e) => console.warn("fbRemoveClosure:", e));
         fbWriteMeta(now);
       }
 
@@ -3339,7 +3277,7 @@
           chats: JSON.parse(JSON.stringify(stateObj.chats || {})),
           closures: JSON.parse(JSON.stringify(stateObj.closures || {}))
         };
-        root.set(payload).catch(() => {});
+        root.set(payload).catch((e) => console.warn("pushFullNormalizedHomeToFirebase:", e));
       }
 
       async function fetchHomeOnceFromFirebase(code) {
@@ -3392,12 +3330,10 @@
           isApplyingRemote = true;
           try {
             if (val) {
-              const remoteState = normalizeHomeObject(val, cleanCode);
-              db = remoteState;
+              db = normalizeHomeObject(val, cleanCode);
               persistHomeLocalOnly(db);
             } else if (cleanCode === "MARTIN") {
-              const localState = loadHomeState(cleanCode);
-              db = normalizeHomeObject(localState, cleanCode);
+              db = normalizeHomeObject(loadHomeState(cleanCode), cleanCode);
               persistHomeLocalOnly(db);
               isApplyingRemote = false;
               pushFullNormalizedHomeToFirebase(db);
@@ -3410,7 +3346,7 @@
               registerAlertBaseline(db.chats);
             }
 
-            if (sess.loggedIn && normalizeCode(db.homeCode) === cleanCode) {
+            if (initialDone && sess.loggedIn && normalizeCode(db.homeCode) === cleanCode) {
               renderApp();
             }
           } finally {
@@ -3480,7 +3416,6 @@
                 email: matchedEmp.email || sess.empEmail,
                 linkId: (foundLink && foundLink.linkId) || h.linkId,
                 managedBy: norm.managedBy || "owner",
-                noApp: Boolean(matchedEmp.noApp),
                 color: h.color
               });
             }
@@ -3492,10 +3427,10 @@
         });
       }
 
-      const GRACE_MINUTES = 70;
-      const DISMISSED_KEY = "hc_dismissed_overtime_v1";
+      // =========================================================================
+      // 6. CÁLCULO DE TURNOS Y HORAS EXTRA
+      // =========================================================================
       const notifiedOvertime = new Set();
-
       let dismissedOvertime = {};
       try {
         dismissedOvertime = JSON.parse(localStorage.getItem(DISMISSED_KEY) || "{}") || {};
@@ -3565,9 +3500,72 @@
         return getAllShiftsList(stateObj).find((s) => s.employeeId === empId && s.status === "active") || null;
       }
 
-      // ==========================================
-      // ENTRADA EN MODO FICHAR DESDE PROPIETARIO
-      // ==========================================
+      // Función única para crear una casa sin app y entrar a fichar
+      async function createNoAppHouseAndEnter({ empName, houseLabel, rate = 12, dailyHours = 4, color = null }) {
+        await ensureFirebaseAuthReady();
+        const chosenColor = color || pickNextHouseColor(empHouses);
+        const newHomeId = generateUniqueFirebaseHomeId(houseLabel);
+        const newState = getEmptyHomeState(newHomeId, houseLabel.toUpperCase(), "employee");
+        const empId = generateLongEntityUUID("emp");
+        const curEmp = (db && db.employees && sess.employeeId && db.employees[sess.employeeId]) || {};
+
+        newState.employees[empId] = {
+          id: empId,
+          userId: sess.userId || curEmp.userId || "",
+          name: empName,
+          email: "",
+          noApp: true,
+          rate: Number(rate) || 12,
+          dailyHours: Number(dailyHours) || 4,
+          archived: false
+        };
+        const linkObj = ensureHouseEmployeeLink(newState, newHomeId, empId);
+        newState.chats[empId] = {
+          m1: {
+            id: "m1",
+            sender: "sys",
+            name: "Sistema",
+            text: `Casa sin app "${houseLabel}" creada por ${empName}.`,
+            ts: Date.now()
+          }
+        };
+
+        homeAliasMap[houseLabel.toUpperCase()] = newHomeId;
+        saveHomeAliasMap();
+        persistHomeLocalOnly(newState);
+        pushFullNormalizedHomeToFirebase(newState);
+
+        upsertEmpHouseEntry({
+          homeCode: newHomeId,
+          homeAlias: houseLabel.toUpperCase(),
+          ownerLabel: houseLabel,
+          empId,
+          empName,
+          email: "",
+          linkId: linkObj ? linkObj.linkId : "",
+          managedBy: "employee",
+          color: chosenColor
+        });
+
+        activeHomeCode = newHomeId;
+        db = newState;
+        sess.loggedIn = true;
+        sess.role = "employee";
+        sess.homeCode = newHomeId;
+        sess.employeeId = empId;
+        sess.empUserName = empName;
+        sess.empEmail = "";
+        sess.enteredViaOwnerMode = false;
+        sess.empTab = "fichar";
+        registerAlertBaseline(db.chats);
+        refreshNow();
+        subscribeHome(newHomeId);
+        syncAllEmployeeHouses();
+      }
+
+      // =========================================================================
+      // 7. VISTAS Y RENDERIZADO
+      // =========================================================================
       function enterEmployeeFicharModeFromOwner(empId) {
         const emp = empId && db.employees ? db.employees[empId] : null;
         if (!emp || isEmployeeArchived(emp)) {
@@ -3575,7 +3573,7 @@
           return;
         }
         const linkObj = ensureHouseEmployeeLink(db, db.homeCode, emp.id);
-        fbWriteEmployeeAtomic({ ...emp }, db);
+        fbWriteEmployeeAtomic({ ...emp, noApp: true }, db);
 
         sess.enteredViaOwnerMode = true;
         sess.returnOwnerName = sess.ownerName || "Propietario";
@@ -3587,21 +3585,20 @@
         sess.role = "employee";
         sess.employeeId = emp.id;
         sess.empUserName = emp.name;
-        sess.empEmail = emp.email || "";
+        sess.empEmail = "";
         sess.homeCode = db.homeCode;
         sess.empTab = "fichar";
 
-        subscribeEmpHousesRegistry(sess.empEmail, sess.userId, sess.empUserName);
-        subscribeEmpCollectedMap(sess.empEmail, sess.userId, sess.empUserName);
+        subscribeEmpHousesRegistry("", sess.userId, sess.empUserName);
+        subscribeEmpCollectedMap("", sess.userId, sess.empUserName);
         upsertEmpHouseEntry({
           homeCode: db.homeCode,
           homeAlias: getDisplayHomeName(db),
           empId: emp.id,
           empName: emp.name,
-          email: emp.email || "",
+          email: "",
           linkId: linkObj ? linkObj.linkId : "",
-          managedBy: isHouseManagedByOwner(db) ? "owner" : "employee",
-          noApp: Boolean(emp.noApp)
+          managedBy: isHouseManagedByOwner(db) ? "owner" : "employee"
         });
         sess.ownerTopOverlay = null;
         saveSession();
@@ -3649,41 +3646,23 @@
         const roleWrap = document.getElementById("roleSelectorWrap");
         const ownerPanel = document.getElementById("ownerLoginPanel");
         const empPanel = document.getElementById("empLoginPanel");
-        const ownerConfirmWrap = document.getElementById("ownerInvitePassConfirmWrap");
-        const empConfirmWrap = document.getElementById("empInvitePassConfirmWrap");
 
         if (pendingInvite && pendingInvite.homeCode && pendingInvite.token) {
           invBanner.classList.remove("hidden");
           const hLabel = pendingInvite.homeAlias || getDisplayHomeName({ homeCode: pendingInvite.homeCode });
-          document.getElementById("inviteLandingTitle").textContent =
-            pendingInvite.role === "owner"
-              ? `Traspaso / Invitación Propietario · ${hLabel}`
-              : `Invitación Empleada · ${hLabel}`;
+          document.getElementById("inviteLandingTitle").textContent = `Invitación Empleada · ${hLabel}`;
           document.getElementById("inviteLandingDesc").textContent =
-            pendingInvite.role === "owner"
-              ? "Introduce tu email y contraseña para asumir la gestión de esta casa."
-              : "Entra directo con tu nombre si es sin app o introduce tu email/contraseña si usas cuenta.";
+            "Entra directo con tu nombre para fichar en esta casa sin necesidad de email ni contraseña.";
 
           homeCard.classList.add("hidden");
           roleWrap.classList.add("hidden");
-
-          if (pendingInvite.role === "owner") {
-            ownerPanel.classList.remove("hidden");
-            empPanel.classList.add("hidden");
-            ownerConfirmWrap.classList.remove("hidden");
-            document.getElementById("ownerLoginPanelTitle").textContent = `Asumir gestión · ${hLabel}`;
-            document.getElementById("enterOwnerBtn").textContent = "Vincular y asumir gestión";
-            document.getElementById("createNewOwnerHomeBtn").classList.add("hidden");
-          } else {
-            empPanel.classList.remove("hidden");
-            ownerPanel.classList.add("hidden");
-            empConfirmWrap.classList.remove("hidden");
-            document.getElementById("empLoginPanelTitle").textContent = `Vincular casa · ${hLabel}`;
-            document.getElementById("enterEmpBtn").textContent = "Entrar a fichar";
-            document.getElementById("createEmpHouseFromLoginBtn").classList.add("hidden");
-            if (pendingInvite.presetName && !document.getElementById("empUserInput").value) {
-              document.getElementById("empUserInput").value = pendingInvite.presetName;
-            }
+          empPanel.classList.remove("hidden");
+          ownerPanel.classList.add("hidden");
+          document.getElementById("empLoginPanelTitle").textContent = `Vincular casa · ${hLabel}`;
+          document.getElementById("enterEmpBtn").textContent = "Entrar a fichar";
+          document.getElementById("createEmpHouseFromLoginBtn").classList.add("hidden");
+          if (pendingInvite.presetName && !document.getElementById("empUserInput").value) {
+            document.getElementById("empUserInput").value = pendingInvite.presetName;
           }
           return;
         }
@@ -3691,12 +3670,10 @@
         invBanner.classList.add("hidden");
         homeCard.classList.remove("hidden");
         roleWrap.classList.remove("hidden");
-        ownerConfirmWrap.classList.add("hidden");
-        empConfirmWrap.classList.add("hidden");
         document.getElementById("ownerLoginPanelTitle").textContent = "Acceso propietario";
         document.getElementById("enterOwnerBtn").textContent = "Entrar";
         document.getElementById("createNewOwnerHomeBtn").classList.remove("hidden");
-        document.getElementById("empLoginPanelTitle").textContent = "Acceso empleada";
+        document.getElementById("empLoginPanelTitle").textContent = "Acceso empleada sin app";
         document.getElementById("enterEmpBtn").textContent = "Entrar a fichar";
         document.getElementById("createEmpHouseFromLoginBtn").classList.remove("hidden");
 
@@ -3704,8 +3681,8 @@
         document.getElementById("homeDetectedHint").textContent = `Casa seleccionada: ${getDisplayHomeName(db)}`;
         const previewEmpHouses = getEmpScopeKey() ? loadEmpHousesRegistry(getEmpScopeKey()) : [];
         document.getElementById("empCountLabel").textContent = previewEmpHouses.length
-          ? `${previewEmpHouses.length} casa(s) · Sin app o con cuenta`
-          : "Acceso directo sin app o con cuenta";
+          ? `${previewEmpHouses.length} casa(s) · Acceso directo sin app`
+          : "Acceso directo sin app";
 
         const chipsWrap = document.getElementById("savedOwnerChips");
         const currentEmail = normalizeEmail(document.getElementById("ownerEmailInput").value);
@@ -3757,7 +3734,7 @@
         const empChipsWrap = document.getElementById("savedEmpHouseChips");
         empChipsWrap.innerHTML = previewEmpHouses.map((h) => `
           <button type="button" class="profile-chip ${normalizeCode(h.homeCode) === activeHomeCode && (!sess.employeeId || h.empId === sess.employeeId) ? "selected" : ""}"
-            data-ehome="${escapeHtml(h.homeCode)}" data-eempid="${escapeHtml(h.empId || "")}" data-euser="${escapeHtml(h.empName || "")}" data-eemail="${escapeHtml(h.email || "")}">
+            data-ehome="${escapeHtml(h.homeCode)}" data-eempid="${escapeHtml(h.empId || "")}" data-euser="${escapeHtml(h.empName || "")}">
             <span class="home-color-dot" style="background:${escapeHtml(h.color || "#059669")};"></span>
             ${escapeHtml(h.empName || "")} · ${escapeHtml(h.ownerLabel || h.homeAlias)}
           </button>
@@ -3768,14 +3745,11 @@
             const hCode = normalizeCode(btn.getAttribute("data-ehome"));
             const eEmpId = btn.getAttribute("data-eempid") || "";
             const eUser = btn.getAttribute("data-euser") || "";
-            const eEmail = btn.getAttribute("data-eemail") || "";
             activeHomeCode = hCode;
             if (eEmpId) sess.employeeId = eEmpId;
             if (eUser) document.getElementById("empUserInput").value = eUser;
-            if (eEmail) document.getElementById("empEmailInput").value = eEmail;
             const remote = await fetchHomeOnceFromFirebase(hCode);
-            if (remote) db = remote;
-            else db = loadHomeState(hCode);
+            db = remote || loadHomeState(hCode);
             renderLogin();
           };
         });
@@ -3827,9 +3801,6 @@
         updateChatTabBlinkVisual();
       }
 
-      // ==========================================
-      // VISTA EMPLEADA / MODO FICHAR (CON FICHAJE)
-      // ==========================================
       function updateEmployeeChronoAndButtons(emp) {
         const activeSh = emp ? getActiveShift(emp.id) : null;
         const stateLbl = document.getElementById("empShiftStateLabel");
@@ -3892,10 +3863,7 @@
 
       function renderEmployeeScreen() {
         const emp = db.employees[sess.employeeId] ||
-          getActiveEmployees(db).find((e) =>
-            (sess.empEmail && normalizeEmail(e.email) === normalizeEmail(sess.empEmail)) ||
-            normalizeUsernameKey(e.name) === normalizeUsernameKey(sess.empUserName)
-          ) ||
+          getActiveEmployees(db).find((e) => normalizeUsernameKey(e.name) === normalizeUsernameKey(sess.empUserName)) ||
           getActiveEmployees(db)[0];
 
         if (!emp || isEmployeeArchived(emp)) {
@@ -3906,7 +3874,6 @@
         }
         sess.employeeId = emp.id;
         sess.empUserName = emp.name;
-        if (emp.email) sess.empEmail = normalizeEmail(emp.email);
         saveSession();
 
         const backOwnerBtn = document.getElementById("empBackToOwnerBtn");
@@ -3922,10 +3889,9 @@
           homeAlias: getDisplayHomeName(db),
           empId: emp.id,
           empName: emp.name,
-          email: emp.email || sess.empEmail,
+          email: "",
           linkId: linkObj ? linkObj.linkId : "",
-          managedBy: managedByOwner ? "owner" : "employee",
-          noApp: Boolean(emp.noApp)
+          managedBy: managedByOwner ? "owner" : "employee"
         });
         const activeHouseColor = (currentHouseEntry && currentHouseEntry.color) || getHouseColor(db.homeCode);
         const activeHouseTitle = (currentHouseEntry && (currentHouseEntry.ownerLabel || currentHouseEntry.homeAlias)) || getDisplayHomeName(db);
@@ -3938,19 +3904,9 @@
         houseBadge.style.border = `1px solid ${activeHouseColor}55`;
 
         const modeBadge = document.getElementById("empHouseModeBadge");
-        if (emp.noApp) {
-          modeBadge.textContent = "Empleada sin app";
-          modeBadge.style.background = "#e0f2fe";
-          modeBadge.style.color = "#0369a1";
-        } else if (managedByOwner) {
-          modeBadge.textContent = "Casa con app";
-          modeBadge.style.background = "#d1fae5";
-          modeBadge.style.color = "#065f46";
-        } else {
-          modeBadge.textContent = "Casa sin app";
-          modeBadge.style.background = "#fef3c7";
-          modeBadge.style.color = "#92400e";
-        }
+        modeBadge.textContent = managedByOwner ? "Casa con app" : "Casa sin app";
+        modeBadge.style.background = managedByOwner ? "#d1fae5" : "#fef3c7";
+        modeBadge.style.color = managedByOwner ? "#065f46" : "#92400e";
 
         const pillsRow = document.getElementById("empHousePillsRow");
         pillsRow.innerHTML = empHouses.map((h) => {
@@ -3988,23 +3944,10 @@
 
           const noticeEl = document.getElementById("empActiveHouseNotice");
           const modeExpEl = document.getElementById("empHouseModeExplanation");
-          const transferBox = document.getElementById("empTransferOwnerBox");
-
           noticeEl.innerHTML = `<span class="home-color-dot" style="background:${escapeHtml(activeHouseColor)}; vertical-align:middle; margin-right:5px;"></span> Casa: <strong>${escapeHtml(activeHouseTitle)}</strong> · Tarifa: <strong>${formatEur(emp.rate)}/h</strong>`;
-
-          if (emp.noApp) {
-            modeExpEl.textContent = "Ficha sin app: puedes fichar entrada y salida directamente en este dispositivo sin necesidad de email ni cuenta propia.";
-          } else if (managedByOwner) {
-            modeExpEl.textContent = "Ficha entrada y salida aquí. El propietario revisa y confirma los turnos desde su vista.";
-          } else {
-            modeExpEl.textContent = "Casa sin app: ficha entrada y salida aquí o genera un enlace para traspasar la gestión a un propietario.";
-          }
-
-          if (!managedByOwner && !emp.noApp) {
-            transferBox.classList.remove("hidden");
-          } else {
-            transferBox.classList.add("hidden");
-          }
+          modeExpEl.textContent = managedByOwner
+            ? "Ficha entrada y salida aquí. El propietario revisa y confirma los turnos desde su vista."
+            : "Casa sin app: ficha entrada y salida directamente en este dispositivo.";
 
           const tISO = todayISO();
           const todayMins = getAllShiftsList()
@@ -4066,7 +4009,6 @@
         const matchedEmp = getAllEmployeesIncludingArchived(state).find(
           (e) => (preferredEmpId && e.id === preferredEmpId) ||
             (hInfo && e.id === hInfo.empId) ||
-            (sess.empEmail && normalizeEmail(e.email) === normalizeEmail(sess.empEmail)) ||
             normalizeUsernameKey(e.name) === normalizeUsernameKey(sess.empUserName)
         );
         if (!matchedEmp) {
@@ -4078,7 +4020,6 @@
         sess.homeCode = cleanCode;
         sess.employeeId = matchedEmp.id;
         sess.empUserName = matchedEmp.name;
-        if (matchedEmp.email) sess.empEmail = normalizeEmail(matchedEmp.email);
         saveSession();
         subscribeHome(cleanCode, () => renderEmployeeScreen());
         renderEmployeeScreen();
@@ -4089,7 +4030,7 @@
         const box = document.getElementById("modalBox");
         box.innerHTML = `
           <h3 style="margin:0 0 8px;">Vincular casa existente</h3>
-          <p class="muted" style="margin:0 0 12px;">Pega el código, ID o enlace de una casa existente para vincularla con su ID de relación.</p>
+          <p class="muted" style="margin:0 0 12px;">Pega el código, ID o enlace de una casa existente para vincularla.</p>
           <div class="stack">
             <label class="field-lbl">
               Código, ID o enlace de la casa
@@ -4129,11 +4070,9 @@
           const dailyHours = Number(document.getElementById("mLinkHouseHours").value) || 4;
           const curEmp = db.employees[sess.employeeId] || {};
           const empName = curEmp.name || sess.empUserName || "Empleada";
-          const empEmail = normalizeEmail(curEmp.email || sess.empEmail || "");
 
-          let existingEmpInTarget = getAllEmployeesIncludingArchived(targetState).find(
-            (e) => (empEmail && normalizeEmail(e.email) === empEmail) ||
-              normalizeUsernameKey(e.name) === normalizeUsernameKey(empName)
+          const existingEmpInTarget = getAllEmployeesIncludingArchived(targetState).find(
+            (e) => normalizeUsernameKey(e.name) === normalizeUsernameKey(empName)
           );
 
           const empId = existingEmpInTarget ? existingEmpInTarget.id : generateLongEntityUUID("emp");
@@ -4142,10 +4081,8 @@
             id: empId,
             userId: sess.userId || (existingEmpInTarget && existingEmpInTarget.userId) || curEmp.userId || "",
             name: empName,
-            email: empEmail || (existingEmpInTarget && existingEmpInTarget.email) || "",
-            noApp: !empEmail && !(existingEmpInTarget && existingEmpInTarget.email),
-            passSalt: curEmp.passSalt || (existingEmpInTarget && existingEmpInTarget.passSalt) || null,
-            passHash: curEmp.passHash || (existingEmpInTarget && existingEmpInTarget.passHash) || null,
+            email: "",
+            noApp: true,
             rate,
             dailyHours,
             archived: false
@@ -4165,10 +4102,9 @@
             homeAlias: getDisplayHomeName(targetState),
             empId,
             empName,
-            email: empEmail,
+            email: "",
             linkId: linkObj ? linkObj.linkId : "",
-            managedBy: isHouseManagedByOwner(targetState) ? "owner" : "employee",
-            noApp: Boolean(empRecord.noApp)
+            managedBy: isHouseManagedByOwner(targetState) ? "owner" : "employee"
           });
 
           bg.classList.add("hidden");
@@ -4226,10 +4162,7 @@
           const code = normalizeCode(h.homeCode);
           const hState = (code === normalizeCode(db.homeCode)) ? db : (multiHomeCache[code] || loadHomeState(code));
           const empObj = (h.empId && hState.employees && hState.employees[h.empId]) ||
-            getAllEmployeesIncludingArchived(hState).find((e) =>
-              (sess.empEmail && normalizeEmail(e.email) === normalizeEmail(sess.empEmail)) ||
-              normalizeUsernameKey(e.name) === normalizeUsernameKey(h.empName || sess.empUserName)
-            );
+            getAllEmployeesIncludingArchived(hState).find((e) => normalizeUsernameKey(e.name) === normalizeUsernameKey(h.empName || sess.empUserName));
           if (!empObj) return;
 
           const col = h.color || getHouseColor(code);
@@ -4282,7 +4215,7 @@
           const dk = `${y}-${pad2(m + 1)}-${pad2(d)}`;
           const info = dayMap[dk];
           const housesOnDay = info ? Object.values(info.byHouse) : [];
-          let styleAttr = "";
+          let styleAttr = `style="cursor:pointer;"`;
           let extraCls = "";
 
           if (housesOnDay.length === 1) {
@@ -4297,8 +4230,6 @@
               return `${item.color}55 ${p1}%, ${item.color}55 ${p2}%`;
             }).join(", ");
             styleAttr = `style="background:linear-gradient(135deg, ${stops}); border-color:${escapeHtml(housesOnDay[0].color)}; cursor:pointer;"`;
-          } else {
-            styleAttr = `style="cursor:pointer;"`;
           }
 
           if (dk === selDay) extraCls += " is-selected-day";
@@ -4349,7 +4280,7 @@
         const y = empPayDate.getFullYear();
         const m = empPayDate.getMonth();
         const ym = `${y}-${pad2(m + 1)}`;
-        const monthYearText = empPayDate.toLocaleDateString("es-ES", { month: "long", year: "numeric" });
+        const monthYearText = formatMonthLabelYM(ym, false);
         const monthYearCap = monthYearText.charAt(0).toUpperCase() + monthYearText.slice(1);
         document.getElementById("empPayMonthTitle").textContent = monthYearCap;
 
@@ -4376,10 +4307,7 @@
           const code = normalizeCode(h.homeCode);
           const hState = (code === normalizeCode(db.homeCode)) ? db : (multiHomeCache[code] || loadHomeState(code));
           const empObj = (h.empId && hState.employees && hState.employees[h.empId]) ||
-            getAllEmployeesIncludingArchived(hState).find((e) =>
-              (sess.empEmail && normalizeEmail(e.email) === normalizeEmail(sess.empEmail)) ||
-              normalizeUsernameKey(e.name) === normalizeUsernameKey(h.empName || sess.empUserName)
-            );
+            getAllEmployeesIncludingArchived(hState).find((e) => normalizeUsernameKey(e.name) === normalizeUsernameKey(h.empName || sess.empUserName));
 
           const col = h.color || getHouseColor(code);
           const label = h.ownerLabel || h.homeAlias || getDisplayHomeName(hState);
@@ -4400,11 +4328,8 @@
           const collected = empId ? isEmpMonthCollected(code, empId, ym) : false;
           const collectedInfo = empId ? getEmpMonthCollectedInfo(code, empId, ym) : null;
 
-          if (collected) {
-            totalCollectedEur += confEur;
-          } else {
-            totalOwedEur += confEur;
-          }
+          if (collected) totalCollectedEur += confEur;
+          else totalOwedEur += confEur;
           totalPendingConfEur += pendEur;
 
           return `
@@ -4517,80 +4442,18 @@
           const houseLabel = (document.getElementById("mEmpNewHouseName").value || "").trim();
           const rate = Number(document.getElementById("mEmpNewHouseRate").value) || 12;
           const dailyHours = Number(document.getElementById("mEmpNewHouseHours").value) || 4;
-
           if (!houseLabel) {
             toast("Escribe el nombre de la casa o propietario");
             return;
           }
-
-          await ensureFirebaseAuthReady();
-          const newHomeId = generateUniqueFirebaseHomeId(houseLabel);
-          const newState = getEmptyHomeState(newHomeId, houseLabel.toUpperCase(), "employee");
-
           const curEmp = db.employees[sess.employeeId] || {};
           const empName = curEmp.name || sess.empUserName || "Empleada";
-          const empEmail = normalizeEmail(curEmp.email || sess.empEmail || "");
-          const empId = generateLongEntityUUID("emp");
-
-          newState.employees[empId] = {
-            id: empId,
-            userId: sess.userId || curEmp.userId || "",
-            name: empName,
-            email: empEmail,
-            noApp: !empEmail,
-            passSalt: curEmp.passSalt || null,
-            passHash: curEmp.passHash || null,
-            rate,
-            dailyHours,
-            archived: false
-          };
-          const linkObj = ensureHouseEmployeeLink(newState, newHomeId, empId);
-          newState.chats[empId] = {
-            m1: {
-              id: "m1",
-              sender: "sys",
-              name: "Sistema",
-              text: `Casa sin app "${houseLabel}" creada por ${empName}.`,
-              ts: Date.now()
-            }
-          };
-
-          homeAliasMap[houseLabel.toUpperCase()] = newHomeId;
-          saveHomeAliasMap();
-
-          persistHomeLocalOnly(newState);
-          pushFullNormalizedHomeToFirebase(newState);
-
-          upsertEmpHouseEntry({
-            homeCode: newHomeId,
-            homeAlias: houseLabel.toUpperCase(),
-            ownerLabel: houseLabel,
-            empId,
-            empName,
-            email: empEmail,
-            linkId: linkObj ? linkObj.linkId : "",
-            managedBy: "employee",
-            noApp: !empEmail,
-            color: chosenColor
-          });
-
           bg.classList.add("hidden");
-          activeHomeCode = newHomeId;
-          db = newState;
-          sess.homeCode = newHomeId;
-          sess.employeeId = empId;
-          sess.empUserName = empName;
-          saveSession();
-          syncAllEmployeeHouses();
-          subscribeHome(newHomeId, () => renderEmployeeScreen());
-          renderEmployeeScreen();
+          await createNoAppHouseAndEnter({ empName, houseLabel, rate, dailyHours, color: chosenColor });
           toast(`Casa sin app "${houseLabel}" creada`);
         };
       }
 
-      // ==========================================
-      // VISTA PROPIETARIO (MULTI-CASA + EMPLEADA SIN APP + MODO FICHAR)
-      // ==========================================
       async function switchOwnerActiveHouse(targetCode) {
         const cleanCode = normalizeCode(targetCode);
         if (cleanCode === normalizeCode(db.homeCode)) return;
@@ -4694,7 +4557,7 @@
                 if (reopenBtn) reopenBtn.classList.toggle("hidden", !savedClosure);
                 const titleEl = document.getElementById("ownPayMonthTitle");
                 if (titleEl) {
-                  const baseMonthTxt = ownCalDate.toLocaleDateString("es-ES", { month: "short", year: "numeric" });
+                  const baseMonthTxt = formatMonthLabelYM(ym, true);
                   titleEl.innerHTML = savedClosure
                     ? `${escapeHtml(baseMonthTxt)} <span class="badge b-confirmed" style="margin-left:6px;">Cerrado</span>`
                     : escapeHtml(baseMonthTxt);
@@ -4988,11 +4851,9 @@
         editingEmpId = null;
         const card = document.getElementById("editEmpCard");
         const nameInp = document.getElementById("editEmpName");
-        const passInp = document.getElementById("editEmpPass");
         const rateInp = document.getElementById("editEmpRate");
         const hrsInp = document.getElementById("editEmpHours");
         if (nameInp) nameInp.value = "";
-        if (passInp) passInp.value = "";
         if (rateInp) rateInp.value = "";
         if (hrsInp) hrsInp.value = "";
         if (card) card.classList.add("hidden");
@@ -5007,7 +4868,6 @@
         editingEmpId = emp.id;
         const card = document.getElementById("editEmpCard");
         document.getElementById("editEmpName").value = emp.name || "";
-        document.getElementById("editEmpPass").value = "";
         document.getElementById("editEmpRate").value = emp.rate != null ? emp.rate : 10;
         document.getElementById("editEmpHours").value = emp.dailyHours != null ? emp.dailyHours : 4;
         if (card) {
@@ -5106,15 +4966,14 @@
 
         listEl.innerHTML = emps.map((e) => {
           const archived = isEmployeeArchived(e);
-          const isNoApp = Boolean(e.noApp || !e.email);
           const linkObj = db.links && Object.values(db.links).find((l) => l && l.employeeId === e.id);
           return `
             <div class="shift-item" ${archived ? 'style="opacity:0.82;"' : ""}>
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
                 <strong>${escapeHtml(e.name)}</strong>
-                <span class="badge ${archived ? "b-archived" : (isNoApp ? "b-active" : "b-confirmed")}">${archived ? "Baja · Historial conservado" : `${formatEur(e.rate)}/h · ${e.dailyHours}h/día`}</span>
+                <span class="badge ${archived ? "b-archived" : "b-active"}">${archived ? "Baja · Historial conservado" : `${formatEur(e.rate)}/h · ${e.dailyHours}h/día`}</span>
               </div>
-              <div class="muted">${isNoApp ? "Empleada sin app (fichaje directo en tablet)" : `Email: ${escapeHtml(e.email)}`} ${linkObj ? `· Vínculo: ${escapeHtml(linkObj.linkId.slice(0, 12))}…` : ""}</div>
+              <div class="muted">Empleada sin app (fichaje directo en tablet) ${linkObj ? `· Vínculo: ${escapeHtml(linkObj.linkId.slice(0, 12))}…` : ""}</div>
               <div class="row-wrap">
                 ${!archived ? `<button type="button" class="btn-green btn-sm" data-ficharemp="${escapeHtml(e.id)}">Modo fichar</button>` : ""}
                 <button type="button" class="btn-soft btn-sm" data-editemp="${escapeHtml(e.id)}">Modificar</button>
@@ -5210,7 +5069,7 @@
         const titleEl = document.getElementById(titleId);
         if (!titleEl || !monthCursor) return;
         const ym = `${monthCursor.getFullYear()}-${pad2(monthCursor.getMonth() + 1)}`;
-        const baseMonthTxt = monthCursor.toLocaleDateString("es-ES", { month: "short", year: "numeric" });
+        const baseMonthTxt = formatMonthLabelYM(ym, true);
         const closed = isMonthClosed(empId, ym);
         titleEl.innerHTML = closed
           ? `${escapeHtml(baseMonthTxt)} <span class="badge b-confirmed" style="margin-left:6px;">Cerrado</span>`
@@ -5307,9 +5166,7 @@
           if (m.sender === "sys") {
             return `<div class="bubble sys">${escapeHtml(m.text)}<div class="bubble-meta">${formatHHMM(m.ts)}</div></div>`;
           }
-          const sameRole = m.sender === viewerRole;
-          const sameAuthor = currentViewerName && String(m.name || "").trim().toLowerCase() === currentViewerName;
-          const mine = Boolean(sameRole && (!currentViewerName || sameAuthor || viewerRole === "emp"));
+          const mine = m.sender === viewerRole && (!currentViewerName || String(m.name || "").trim().toLowerCase() === currentViewerName);
           return `
             <div class="bubble ${mine ? "mine" : "theirs"}">
               <div>${escapeHtml(m.text)}</div>
@@ -5399,7 +5256,6 @@
         };
       }
 
-      // Alta de empleada sin app desde el propietario (sin pedir email ni contraseña de empleada)
       function openNewEmployeeModal() {
         const bg = document.getElementById("modalBg");
         const box = document.getElementById("modalBox");
@@ -5438,15 +5294,7 @@
           const dailyHours = Number(document.getElementById("mNewEmpHours").value) || 4;
 
           const id = generateLongEntityUUID("emp");
-          const newEmp = {
-            id,
-            name,
-            email: "",
-            noApp: true,
-            rate,
-            dailyHours,
-            archived: false
-          };
+          const newEmp = { id, name, email: "", noApp: true, rate, dailyHours, archived: false };
           if (!db.chats) db.chats = {};
           if (!db.chats[id]) db.chats[id] = {};
           fbWriteEmployeeAtomic(newEmp);
@@ -5510,7 +5358,7 @@
                 eid,
                 empLabel,
                 ym,
-                monthLabel: formatMonthLabelYM(ym),
+                monthLabel: formatMonthLabelYM(ym, false),
                 amount: Number(c.amount) || 0,
                 paidDMY: sanitizePaidDateDMY(c.paidDMY, c.closedAt || c.ts)
               };
@@ -5644,7 +5492,6 @@
         };
       }
 
-      // Añadir otra casa al propietario ya autenticado o desde login
       function openOwnerAddAnotherHouseModal() {
         const bg = document.getElementById("modalBg");
         const box = document.getElementById("modalBox");
@@ -5668,84 +5515,87 @@
                 <input type="text" id="mOwnNewHouseUser" placeholder="Ej: Carlos" autocomplete="name" />
               </label>
               <label class="field-lbl">
-                Contraseña (mín. 4 caracteres)
-                <input type="password" id="mOwnNewHousePass" placeholder="Contraseña segura" autocomplete="new-password" />
+                Tu contraseña
+                <input type="password" id="mOwnNewHousePass" placeholder="Contraseña" autocomplete="current-password" />
               </label>
             `}
             <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:6px;">
               <button type="button" class="btn-soft btn-sm" id="mOwnNewHouseCancel">Cancelar</button>
-              <button type="button" class="btn-blue btn-sm" id="mOwnNewHouseSave">Crear y activar casa</button>
+              <button type="button" class="btn-blue btn-sm" id="mOwnNewHouseSave">Crear y abrir casa</button>
             </div>
           </div>
         `;
         bg.classList.remove("hidden");
         document.getElementById("mOwnNewHouseCancel").onclick = () => bg.classList.add("hidden");
+
         document.getElementById("mOwnNewHouseSave").onclick = async () => {
           const houseName = (document.getElementById("mOwnNewHouseName").value || "").trim();
-          if (!houseName) { toast("Escribe el nombre de la casa"); return; }
+          if (!houseName) { toast("Escribe el nombre de la nueva casa"); return; }
 
-          let email = alreadyLogged ? normalizeEmail(sess.ownerEmail) : normalizeEmail(document.getElementById("mOwnNewHouseEmail").value);
-          let ownerName = alreadyLogged ? (sess.ownerName || "Propietario") : (document.getElementById("mOwnNewHouseUser").value || "").trim();
-          let acc = null;
+          let email = sess.ownerEmail || "";
+          let userName = sess.ownerName || "";
+          let userId = sess.userId || "";
+          let ownerId = sess.ownerId || "";
+          let cred = null;
 
-          if (alreadyLogged) {
-            const globalAcc = email ? await findGlobalAccountByEmail(email) : null;
-            acc = globalAcc || {
-              userId: sess.userId || "",
-              ownerId: sess.ownerId || generateLongEntityUUID("own"),
-              email,
-              name: ownerName,
-              passSalt: null,
-              passHash: null
-            };
-          } else {
+          if (!alreadyLogged) {
+            email = normalizeEmail(document.getElementById("mOwnNewHouseEmail").value);
+            userName = (document.getElementById("mOwnNewHouseUser").value || "").trim();
             const passRaw = (document.getElementById("mOwnNewHousePass").value || "").trim();
             if (!email || !email.includes("@")) { toast("Introduce un email válido"); return; }
-            if (!passRaw || passRaw.length < 4) { toast("Contraseña mínimo 4 caracteres"); return; }
-            const accRes = await saveOrUpdateGlobalAccount({ email, name: ownerName || email.split("@")[0], passRaw, preferredRole: "owner" });
-            if (!accRes || !accRes.account) { toast("No se pudo crear/verificar cuenta"); return; }
+            if (!passRaw || passRaw.length < 4) { toast("Introduce tu contraseña (mín. 4 caracteres)"); return; }
+
+            const accRes = await saveOrUpdateGlobalAccount({ email, name: userName || email.split("@")[0], passRaw, preferredRole: "owner" });
+            if (!accRes || !accRes.account) { toast("No se pudo verificar la cuenta"); return; }
             if (!accRes.isNew && !accRes.validPassword) {
-              toast("Ese email ya tiene cuenta y la contraseña no coincide");
+              toast("Contraseña incorrecta para ese email");
               return;
             }
-            acc = accRes.account;
-            ownerName = ownerName || acc.name || email.split("@")[0];
+            userName = userName || accRes.account.name || email.split("@")[0];
+            userId = accRes.account.userId;
+            ownerId = accRes.account.ownerId;
+            cred = { passSalt: accRes.account.passSalt, passHash: accRes.account.passHash };
+          } else {
+            const acc = await findGlobalAccountByEmail(email);
+            if (acc) {
+              userId = userId || acc.userId;
+              ownerId = ownerId || acc.ownerId;
+              cred = { passSalt: acc.passSalt, passHash: acc.passHash };
+            }
           }
 
           const newHomeId = generateUniqueFirebaseHomeId(houseName);
-          const newState = getEmptyHomeState(newHomeId, houseName.toUpperCase(), "owner");
-          newState.ownerId = acc.ownerId;
-          newState.ownerEmail = email;
-          const ownerKey = normalizeUsernameKey(ownerName);
-
-          newState.owners[ownerKey] = {
+          const cleanState = getEmptyHomeState(newHomeId, houseName.toUpperCase(), "owner");
+          cleanState.ownerId = ownerId;
+          cleanState.ownerEmail = email;
+          const ownerKey = normalizeUsernameKey(userName);
+          cleanState.owners[ownerKey] = {
             id: ownerKey,
-            ownerId: acc.ownerId,
-            userId: acc.userId,
-            name: ownerName,
+            ownerId,
+            userId,
+            name: userName,
             email,
-            passSalt: acc.passSalt || null,
-            passHash: acc.passHash || null,
+            ...(cred || {}),
             createdAt: Date.now()
           };
 
           homeAliasMap[houseName.toUpperCase()] = newHomeId;
           saveHomeAliasMap();
-          persistHomeLocalOnly(newState);
-          pushFullNormalizedHomeToFirebase(newState);
-          upsertOwnerLocalShortcut({ name: ownerName, email, userId: acc.userId, ownerId: acc.ownerId, homeCode: newHomeId, homeAlias: houseName.toUpperCase() });
-          upsertOwnerHouseEntry({ homeCode: newHomeId, homeAlias: houseName.toUpperCase(), ownerId: acc.ownerId, ownerEmail: email });
+          persistHomeLocalOnly(cleanState);
+          pushFullNormalizedHomeToFirebase(cleanState);
+          upsertOwnerLocalShortcut({ name: userName, email, userId, ownerId, homeCode: newHomeId, homeAlias: houseName.toUpperCase() });
+          upsertOwnerHouseEntry({ homeCode: newHomeId, homeAlias: houseName.toUpperCase(), ownerId, ownerEmail: email });
 
           bg.classList.add("hidden");
           activeHomeCode = newHomeId;
-          db = newState;
+          db = cleanState;
           sess.loggedIn = true;
           sess.role = "owner";
-          sess.userId = acc.userId;
-          sess.ownerId = acc.ownerId;
+          sess.userId = userId;
+          sess.ownerId = ownerId;
           sess.ownerEmail = email;
           sess.homeCode = newHomeId;
-          sess.ownerName = ownerName;
+          sess.ownerName = userName;
           sess.enteredViaOwnerMode = false;
           sess.selectedEmpId = null;
           sess.ownerTopOverlay = null;
@@ -5753,88 +5603,72 @@
           registerAlertBaseline(db.chats);
           refreshNow();
           subscribeHome(newHomeId);
-          toast(`Casa ${houseName} creada`);
+          toast(`Casa "${houseName}" creada`);
         };
       }
 
-      // ==========================================
-      // EVENTOS DE ACCESO, FICHAJE Y NAVEGACIÓN
-      // ==========================================
+      // =========================================================================
+      // 8. EVENTOS DE INTERFAZ
+      // =========================================================================
       function bindEvents() {
-        document.querySelectorAll(".logout-btn").forEach((b) => {
-          b.onclick = () => {
-            clearSession();
-            renderLogin();
-          };
-        });
-
-        const backOwnerBtn = document.getElementById("empBackToOwnerBtn");
-        if (backOwnerBtn) {
-          backOwnerBtn.onclick = openReturnToOwnerPasswordModal;
-        }
-
-        const headerFicharBtn = document.getElementById("ownerHeaderModeFicharBtn");
-        if (headerFicharBtn) {
-          headerFicharBtn.onclick = () => {
-            if (!sess.selectedEmpId) { toast("Selecciona una empleada"); return; }
-            enterEmployeeFicharModeFromOwner(sess.selectedEmpId);
-          };
-        }
-
-        document.getElementById("ownerQuickCreateHouseBtn").onclick = openOwnerAddAnotherHouseModal;
-        document.getElementById("openCreateNewUserBtn").onclick = openCreateNewUserModal;
+        document.getElementById("openCreateNewUserBtn").onclick = () => openCreateNewUserModal();
 
         document.getElementById("cancelInviteModeBtn").onclick = () => {
           pendingInvite = null;
-          try {
-            window.history.replaceState({}, document.title, window.location.pathname);
-          } catch (_) {}
           renderLogin();
         };
 
-        const loadHomeAction = async () => {
-          const rawVal = document.getElementById("homeCodeInput").value.trim();
-          if (!rawVal) return;
+        document.getElementById("loadHomeBtn").onclick = async () => {
+          const rawVal = (document.getElementById("homeCodeInput").value || "").trim();
+          if (!rawVal) { toast("Escribe o pega un código o enlace"); return; }
           const parsed = parseHomeInputOrUrl(rawVal);
-          if (parsed.homeId && parsed.token && (parsed.role === "owner" || parsed.role === "emp")) {
-            await handleIncomingUrlParams(parsed.homeId, parsed.role, parsed.token, parsed.alias, "");
+          if (parsed.homeId && parsed.token) {
+            pendingInvite = {
+              homeCode: parsed.homeId,
+              role: parsed.role || "emp",
+              token: parsed.token,
+              homeAlias: parsed.alias || "",
+              presetName: ""
+            };
+            renderLogin();
             return;
           }
-          const resolved = resolveTargetHomeId(rawVal);
-          activeHomeCode = resolved;
-          const remote = await fetchHomeOnceFromFirebase(resolved);
-          db = remote || loadHomeState(resolved);
+          const resolvedId = resolveTargetHomeId(rawVal);
+          activeHomeCode = resolvedId;
+          const remote = await fetchHomeOnceFromFirebase(resolvedId);
+          db = remote || loadHomeState(resolvedId);
+          saveSession();
+          subscribeHome(resolvedId, () => renderLogin());
           renderLogin();
-          toast(`Hogar cargado: ${getDisplayHomeName(db)}`);
+          toast(`Casa cargada: ${getDisplayHomeName(db)}`);
         };
 
-        document.getElementById("loadHomeBtn").onclick = loadHomeAction;
-        document.getElementById("homeCodeInput").onchange = loadHomeAction;
-
         document.getElementById("chooseOwnerBtn").onclick = () => {
-          document.getElementById("chooseOwnerBtn").classList.add("active-owner");
-          document.getElementById("chooseEmpBtn").classList.remove("active-emp");
-          document.getElementById("ownerLoginPanel").classList.remove("hidden");
+          const panel = document.getElementById("ownerLoginPanel");
+          const isOpen = !panel.classList.contains("hidden");
+          panel.classList.toggle("hidden", isOpen);
           document.getElementById("empLoginPanel").classList.add("hidden");
-          renderLogin();
+          document.getElementById("chooseOwnerBtn").classList.toggle("active-owner", !isOpen);
+          document.getElementById("chooseEmpBtn").classList.remove("active-emp");
         };
 
         document.getElementById("chooseEmpBtn").onclick = () => {
-          document.getElementById("chooseEmpBtn").classList.add("active-emp");
-          document.getElementById("chooseOwnerBtn").classList.remove("active-owner");
-          document.getElementById("empLoginPanel").classList.remove("hidden");
+          const panel = document.getElementById("empLoginPanel");
+          const isOpen = !panel.classList.contains("hidden");
+          panel.classList.toggle("hidden", isOpen);
           document.getElementById("ownerLoginPanel").classList.add("hidden");
-          renderLogin();
+          document.getElementById("chooseEmpBtn").classList.toggle("active-emp", !isOpen);
+          document.getElementById("chooseOwnerBtn").classList.remove("active-owner");
         };
 
         document.getElementById("closeOwnerPanelBtn").onclick = () => {
-          document.getElementById("chooseOwnerBtn").classList.remove("active-owner");
           document.getElementById("ownerLoginPanel").classList.add("hidden");
+          document.getElementById("chooseOwnerBtn").classList.remove("active-owner");
         };
 
         document.getElementById("closeEmpPanelBtn").onclick = () => {
-          document.getElementById("chooseEmpBtn").classList.remove("active-emp");
           document.getElementById("empLoginPanel").classList.add("hidden");
+          document.getElementById("chooseEmpBtn").classList.remove("active-emp");
         };
 
         document.getElementById("deleteSelectedOwnerProfileBtn").onclick = () => {
@@ -5842,457 +5676,192 @@
           openDeleteOwnerProfileModal(selectedOwnerProfileId);
         };
 
-        document.getElementById("createNewOwnerHomeBtn").onclick = openOwnerAddAnotherHouseModal;
-        document.getElementById("createEmpHouseFromLoginBtn").onclick = () => {
-          const bg = document.getElementById("modalBg");
-          const box = document.getElementById("modalBox");
-          const defaultColor = pickNextHouseColor(empHouses);
-          box.innerHTML = `
-            <h3 style="margin:0 0 8px;">Crear casa sin app</h3>
-            <p class="muted" style="margin:0 0 12px;">Entra directo como empleada sin necesidad de email ni contraseña.</p>
-            <div class="stack">
-              <label class="field-lbl">
-                Tu nombre
-                <input type="text" id="mLoginEmpName" placeholder="Ej: Wendy o Elena" autocomplete="name" />
-              </label>
-              <label class="field-lbl">
-                Nombre de la casa
-                <input type="text" id="mLoginEmpHouse" placeholder="Ej: Casa I" autocomplete="off" />
-              </label>
-              <div class="grid-2">
-                <label class="field-lbl">
-                  Tarifa (€/h)
-                  <input type="number" step="0.5" id="mLoginEmpRate" value="12" />
-                </label>
-                <label class="field-lbl">
-                  Horas diarias
-                  <input type="number" step="0.5" id="mLoginEmpHours" value="4" />
-                </label>
-              </div>
-              <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:6px;">
-                <button type="button" class="btn-soft btn-sm" id="mLoginEmpCancel">Cancelar</button>
-                <button type="button" class="btn-green btn-sm" id="mLoginEmpCreate">Crear y entrar a fichar</button>
-              </div>
-            </div>
-          `;
-          bg.classList.remove("hidden");
-          document.getElementById("mLoginEmpCancel").onclick = () => bg.classList.add("hidden");
-          document.getElementById("mLoginEmpCreate").onclick = async () => {
-            const empName = (document.getElementById("mLoginEmpName").value || "").trim();
-            const houseLabel = (document.getElementById("mLoginEmpHouse").value || "").trim();
-            const rate = Number(document.getElementById("mLoginEmpRate").value) || 12;
-            const dailyHours = Number(document.getElementById("mLoginEmpHours").value) || 4;
-            if (!empName) { toast("Escribe tu nombre"); return; }
-            if (!houseLabel) { toast("Escribe el nombre de la casa"); return; }
+        document.getElementById("createNewOwnerHomeBtn").onclick = () => openOwnerAddAnotherHouseModal();
 
-            await ensureFirebaseAuthReady();
-            const newHomeId = generateUniqueFirebaseHomeId(houseLabel);
-            const newState = getEmptyHomeState(newHomeId, houseLabel.toUpperCase(), "employee");
-            const empId = generateLongEntityUUID("emp");
+        document.getElementById("enterOwnerBtn").onclick = async () => {
+          const email = normalizeEmail(document.getElementById("ownerEmailInput").value);
+          const typedName = (document.getElementById("ownerNameInput").value || "").trim();
+          const passRaw = (document.getElementById("ownerPassInput").value || "").trim();
 
-            newState.employees[empId] = {
-              id: empId,
-              name: empName,
-              email: "",
-              noApp: true,
-              rate,
-              dailyHours,
-              archived: false
-            };
-            const linkObj = ensureHouseEmployeeLink(newState, newHomeId, empId);
-            newState.chats[empId] = {
-              m1: { id: "m1", sender: "sys", name: "Sistema", text: `Casa sin app "${houseLabel}" creada por ${empName}.`, ts: Date.now() }
-            };
+          if (!email || !email.includes("@")) { toast("Introduce tu correo electrónico"); return; }
+          if (!passRaw || passRaw.length < 4) { toast("Introduce tu contraseña (mín. 4 caracteres)"); return; }
 
-            homeAliasMap[houseLabel.toUpperCase()] = newHomeId;
-            saveHomeAliasMap();
-            persistHomeLocalOnly(newState);
-            pushFullNormalizedHomeToFirebase(newState);
+          const rawHomeInput = (document.getElementById("homeCodeInput").value || "").trim();
+          let targetHomeId = resolveTargetHomeId(rawHomeInput || activeHomeCode || "MARTIN");
+
+          let remoteState = await fetchHomeOnceFromFirebase(targetHomeId);
+          let targetState = remoteState || loadHomeState(targetHomeId);
+
+          const accRes = await saveOrUpdateGlobalAccount({ email, name: typedName || email.split("@")[0], passRaw, preferredRole: "owner" });
+          if (!accRes || !accRes.account) { toast("No se pudo verificar la cuenta"); return; }
+
+          const acc = accRes.account;
+          const displayName = typedName || acc.name || email.split("@")[0];
+          const ownerKey = normalizeUsernameKey(displayName);
+          const ownerEmailKey = emailToKey(email);
+
+          const existingOwner =
+            (targetState.ownersByEmail && targetState.ownersByEmail[ownerEmailKey]) ||
+            (targetState.owners && targetState.owners[ownerKey]) ||
+            Object.values(targetState.owners || {}).find((o) => o && (
+              (email && normalizeEmail(o.email) === email) ||
+              normalizeUsernameKey(o.name) === ownerKey
+            ));
+
+          if (existingOwner && (existingOwner.passHash || existingOwner.pass)) {
+            const ok = await verifyPasswordCredential(existingOwner, passRaw);
+            if (!ok) {
+              toast("Contraseña incorrecta");
+              return;
+            }
+          } else if (!accRes.isNew && !accRes.validPassword) {
+            toast("Contraseña incorrecta");
+            return;
+          }
+
+          if (!targetState.owners) targetState.owners = {};
+          targetState.owners[ownerKey] = {
+            ...(existingOwner || {}),
+            id: ownerKey,
+            ownerId: acc.ownerId,
+            userId: acc.userId,
+            name: displayName,
+            email,
+            passSalt: acc.passSalt,
+            passHash: acc.passHash,
+            createdAt: (existingOwner && existingOwner.createdAt) || Date.now()
+          };
+          if (!targetState.ownerId) targetState.ownerId = acc.ownerId;
+          if (!targetState.ownerEmail) targetState.ownerEmail = email;
+
+          activeHomeCode = targetHomeId;
+          db = targetState;
+          persistHomeLocalOnly(db);
+          fbWriteOwnerAtomic(db.owners[ownerKey], db);
+          upsertOwnerLocalShortcut({ name: displayName, email, userId: acc.userId, ownerId: acc.ownerId, homeCode: targetHomeId, homeAlias: getDisplayHomeName(db) });
+          upsertOwnerHouseEntry({ homeCode: targetHomeId, homeAlias: getDisplayHomeName(db), ownerId: acc.ownerId, ownerEmail: email });
+
+          const activeEmps = getActiveEmployees(db);
+          sess.loggedIn = true;
+          sess.role = "owner";
+          sess.userId = acc.userId;
+          sess.ownerId = acc.ownerId;
+          sess.ownerEmail = email;
+          sess.homeCode = targetHomeId;
+          sess.ownerName = displayName;
+          sess.enteredViaOwnerMode = false;
+          sess.selectedEmpId = activeEmps.length ? activeEmps[0].id : null;
+          sess.ownerTopOverlay = null;
+          sess.ownerBottomTab = "shifts";
+          registerAlertBaseline(db.chats);
+          refreshNow();
+          subscribeHome(targetHomeId);
+          toast(`Bienvenido, ${displayName}`);
+        };
+
+        // Acceso directo empleada sin app (sin email ni contraseña)
+        document.getElementById("enterEmpBtn").onclick = async () => {
+          const empName = (document.getElementById("empUserInput").value || "").trim();
+          if (!empName) { toast("Escribe tu nombre"); return; }
+
+          await ensureFirebaseAuthReady();
+
+          if (pendingInvite && pendingInvite.homeCode) {
+            const invHomeId = normalizeCode(pendingInvite.homeCode);
+            const remoteInv = await fetchHomeOnceFromFirebase(invHomeId);
+            const invState = remoteInv || loadHomeState(invHomeId);
+
+            let matchedEmp = getActiveEmployees(invState).find(
+              (e) => normalizeUsernameKey(e.name) === normalizeUsernameKey(empName)
+            );
+            if (!matchedEmp && pendingInvite.empId && invState.employees && invState.employees[pendingInvite.empId]) {
+              const targetE = invState.employees[pendingInvite.empId];
+              if (!isEmployeeArchived(targetE)) {
+                matchedEmp = { ...targetE, name: empName, noApp: true };
+                invState.employees[targetE.id] = matchedEmp;
+              }
+            }
+            if (!matchedEmp) {
+              const newEmpId = generateLongEntityUUID("emp");
+              matchedEmp = { id: newEmpId, name: empName, email: "", noApp: true, rate: 12, dailyHours: 4, archived: false };
+              if (!invState.employees) invState.employees = {};
+              invState.employees[newEmpId] = matchedEmp;
+              if (!invState.chats) invState.chats = {};
+              if (!invState.chats[newEmpId]) invState.chats[newEmpId] = {};
+            }
+
+            const linkObj = ensureHouseEmployeeLink(invState, invHomeId, matchedEmp.id);
+            if (pendingInvite.token && invState.invites && invState.invites[pendingInvite.token]) {
+              invState.invites[pendingInvite.token].used = true;
+              invState.invites[pendingInvite.token].usedAt = Date.now();
+              invState.invites[pendingInvite.token].usedByName = empName;
+            }
+
+            pendingInvite = null;
+            activeHomeCode = invHomeId;
+            db = invState;
+            persistHomeLocalOnly(db);
+            pushFullNormalizedHomeToFirebase(db);
 
             upsertEmpHouseEntry({
-              homeCode: newHomeId,
-              homeAlias: houseLabel.toUpperCase(),
-              ownerLabel: houseLabel,
-              empId,
-              empName,
+              homeCode: invHomeId,
+              homeAlias: getDisplayHomeName(db),
+              empId: matchedEmp.id,
+              empName: matchedEmp.name,
               email: "",
               linkId: linkObj ? linkObj.linkId : "",
-              managedBy: "employee",
-              noApp: true,
-              color: defaultColor
+              managedBy: isHouseManagedByOwner(db) ? "owner" : "employee"
             });
 
-            bg.classList.add("hidden");
-            activeHomeCode = newHomeId;
-            db = newState;
             sess.loggedIn = true;
             sess.role = "employee";
-            sess.homeCode = newHomeId;
-            sess.employeeId = empId;
-            sess.empUserName = empName;
+            sess.homeCode = invHomeId;
+            sess.employeeId = matchedEmp.id;
+            sess.empUserName = matchedEmp.name;
             sess.empEmail = "";
             sess.enteredViaOwnerMode = false;
             sess.empTab = "fichar";
             registerAlertBaseline(db.chats);
             refreshNow();
-            subscribeHome(newHomeId);
-            toast(`Lista para fichar en ${houseLabel}`);
-          };
-        };
-
-        document.getElementById("enterOwnerBtn").onclick = async () => {
-          const email = normalizeEmail(document.getElementById("ownerEmailInput").value);
-          const typedName = document.getElementById("ownerNameInput").value.trim();
-          const pass = document.getElementById("ownerPassInput").value.trim();
-          const passConf = (document.getElementById("ownerPassConfirmInput").value || "").trim();
-
-          if (!email || !email.includes("@")) { toast("Introduce tu correo electrónico (email)"); return; }
-          if (!pass || pass.length < 4) { toast("Introduce tu contraseña (mín. 4 caracteres)"); return; }
-
-          if (pendingInvite && pendingInvite.homeCode && pendingInvite.role === "owner") {
-            if (passConf && pass !== passConf) { toast("Las contraseñas no coinciden"); return; }
-            const targetHomeId = normalizeCode(pendingInvite.homeCode);
-            const remoteState = await fetchHomeOnceFromFirebase(targetHomeId);
-            const targetState = remoteState || loadHomeState(targetHomeId);
-
-            const accRes = await saveOrUpdateGlobalAccount({
-              email,
-              name: typedName || email.split("@")[0],
-              passRaw: pass,
-              preferredRole: "owner"
-            });
-            if (!accRes || !accRes.account) { toast("No se pudo verificar tu cuenta"); return; }
-            if (!accRes.isNew && !accRes.validPassword) {
-              toast("Ese email ya tiene cuenta y la contraseña no coincide");
-              return;
-            }
-
-            const acc = accRes.account;
-            const ownerName = typedName || acc.name || email.split("@")[0];
-            const ownerKey = normalizeUsernameKey(ownerName);
-            const now = Date.now();
-
-            targetState.managedBy = "owner";
-            targetState.ownerId = acc.ownerId;
-            targetState.ownerEmail = email;
-            targetState.updatedAt = now;
-            if (!targetState.owners) targetState.owners = {};
-            targetState.owners[ownerKey] = {
-              id: ownerKey,
-              ownerId: acc.ownerId,
-              userId: acc.userId,
-              name: ownerName,
-              email,
-              passSalt: acc.passSalt,
-              passHash: acc.passHash,
-              createdAt: now
-            };
-            if (targetState.invites && targetState.invites[pendingInvite.token]) {
-              targetState.invites[pendingInvite.token].used = true;
-              targetState.invites[pendingInvite.token].usedBy = email;
-              targetState.invites[pendingInvite.token].usedAt = now;
-            }
-
-            const hAlias = getDisplayHomeName(targetState);
-            homeAliasMap[hAlias] = targetHomeId;
-            saveHomeAliasMap();
-            persistHomeLocalOnly(targetState);
-            pushFullNormalizedHomeToFirebase(targetState);
-            upsertOwnerLocalShortcut({ name: ownerName, email, userId: acc.userId, ownerId: acc.ownerId, homeCode: targetHomeId, homeAlias: hAlias });
-            upsertOwnerHouseEntry({ homeCode: targetHomeId, homeAlias: hAlias, ownerId: acc.ownerId, ownerEmail: email });
-
-            pendingInvite = null;
-            try { window.history.replaceState({}, document.title, window.location.pathname); } catch (_) {}
-
-            activeHomeCode = targetHomeId;
-            db = targetState;
-            sess.loggedIn = true;
-            sess.role = "owner";
-            sess.userId = acc.userId;
-            sess.ownerId = acc.ownerId;
-            sess.ownerEmail = email;
-            sess.homeCode = targetHomeId;
-            sess.ownerName = ownerName;
-            sess.enteredViaOwnerMode = false;
-            sess.ownerTopOverlay = null;
-            sess.ownerBottomTab = "shifts";
-            const activeEmps = getActiveEmployees(db);
-            sess.selectedEmpId = activeEmps.length ? activeEmps[0].id : null;
-            registerAlertBaseline(db.chats);
-            refreshNow();
-            subscribeHome(targetHomeId);
-            toast(`Has asumido la gestión de ${hAlias}`);
+            subscribeHome(invHomeId);
+            syncAllEmployeeHouses();
+            toast(`Conectada a ${getDisplayHomeName(db)}`);
             return;
           }
 
-          const rawInput = document.getElementById("homeCodeInput").value.trim();
-          const targetHomeId = resolveTargetHomeId(rawInput || activeHomeCode);
-          const remoteHome = await fetchHomeOnceFromFirebase(targetHomeId);
-          if (remoteHome) {
-            db = remoteHome;
-          } else {
-            db = loadHomeState(targetHomeId);
-          }
-          activeHomeCode = targetHomeId;
+          const rawHomeInput = (document.getElementById("homeCodeInput").value || "").trim();
+          let targetHomeId = resolveTargetHomeId(rawHomeInput || activeHomeCode || "MARTIN");
 
-          const globalAcc = await findGlobalAccountByEmail(email);
-          let matchedOwner = null;
-          if (db.owners) {
-            matchedOwner = Object.values(db.owners).find(
-              (o) => o && (
-                (o.email && normalizeEmail(o.email) === email) ||
-                (typedName && normalizeUsernameKey(o.name) === normalizeUsernameKey(typedName))
-              )
-            ) || null;
-          }
+          let remoteState = await fetchHomeOnceFromFirebase(targetHomeId);
+          let targetState = remoteState || loadHomeState(targetHomeId);
 
-          let authOk = false;
-          let resolvedUserId = (globalAcc && globalAcc.userId) || (matchedOwner && matchedOwner.userId) || "";
-          let resolvedOwnerId = (globalAcc && globalAcc.ownerId) || (matchedOwner && matchedOwner.ownerId) || db.ownerId || "";
-          let resolvedName = typedName || (matchedOwner && matchedOwner.name) || (globalAcc && globalAcc.name) || email.split("@")[0];
-          let resolvedCred = null;
-
-          if (globalAcc) {
-            authOk = await verifyPasswordCredential(globalAcc, pass);
-            resolvedCred = { passSalt: globalAcc.passSalt, passHash: globalAcc.passHash };
-          } else if (matchedOwner && (matchedOwner.passHash || matchedOwner.pass)) {
-            authOk = await verifyPasswordCredential(matchedOwner, pass);
-            resolvedCred = { passSalt: matchedOwner.passSalt, passHash: matchedOwner.passHash };
-          } else {
-            const accRes = await saveOrUpdateGlobalAccount({
-              email,
-              name: resolvedName,
-              passRaw: pass,
-              preferredRole: "owner"
-            });
-            if (accRes && accRes.account) {
-              authOk = accRes.isNew ? true : accRes.validPassword;
-              resolvedUserId = accRes.account.userId;
-              resolvedOwnerId = accRes.account.ownerId;
-              resolvedName = typedName || accRes.account.name || resolvedName;
-              resolvedCred = { passSalt: accRes.account.passSalt, passHash: accRes.account.passHash };
-            }
-          }
-
-          if (!authOk) {
-            toast("Email o contraseña incorrectos");
-            return;
-          }
-
-          const ownerKey = normalizeUsernameKey(resolvedName);
-          if (!db.owners) db.owners = {};
-          const existingOwn = db.owners[ownerKey] || matchedOwner || {};
-          const ownerRecord = {
-            id: ownerKey,
-            ownerId: resolvedOwnerId || existingOwn.ownerId || generateLongEntityUUID("own"),
-            userId: resolvedUserId || existingOwn.userId || "",
-            name: resolvedName,
-            email,
-            passSalt: (resolvedCred && resolvedCred.passSalt) || existingOwn.passSalt || null,
-            passHash: (resolvedCred && resolvedCred.passHash) || existingOwn.passHash || null,
-            createdAt: existingOwn.createdAt || Date.now()
-          };
-          db.managedBy = "owner";
-          if (!db.ownerId) db.ownerId = ownerRecord.ownerId;
-          if (!db.ownerEmail) db.ownerEmail = email;
-          fbWriteOwnerAtomic(ownerRecord);
-
-          const hAlias = getDisplayHomeName(db);
-          upsertOwnerLocalShortcut({
-            name: resolvedName,
-            email,
-            userId: resolvedUserId,
-            ownerId: ownerRecord.ownerId,
-            homeCode: targetHomeId,
-            homeAlias: hAlias
-          });
-          upsertOwnerHouseEntry({
-            homeCode: targetHomeId,
-            homeAlias: hAlias,
-            ownerId: ownerRecord.ownerId,
-            ownerEmail: email
-          });
-
-          sess.loggedIn = true;
-          sess.role = "owner";
-          sess.userId = resolvedUserId;
-          sess.ownerId = ownerRecord.ownerId;
-          sess.ownerEmail = email;
-          sess.homeCode = targetHomeId;
-          sess.ownerName = resolvedName;
-          sess.enteredViaOwnerMode = false;
-          sess.ownerTopOverlay = null;
-          sess.ownerBottomTab = "shifts";
-          const activeEmps = getActiveEmployees();
-          sess.selectedEmpId = activeEmps.length ? activeEmps[0].id : null;
-          subscribeOwnerHousesRegistry(email, ownerRecord.ownerId);
-          registerAlertBaseline(db.chats);
-          refreshNow();
-          subscribeHome(targetHomeId);
-        };
-
-        // Acceso Empleada: permite entrar SIN email ni contraseña para empleadas sin app
-        document.getElementById("enterEmpBtn").onclick = async () => {
-          const typedName = document.getElementById("empUserInput").value.trim();
-          const email = normalizeEmail(document.getElementById("empEmailInput").value);
-          const pass = document.getElementById("empPassInput").value.trim();
-          const passConf = (document.getElementById("empPassConfirmInput").value || "").trim();
-
-          if (pendingInvite && pendingInvite.homeCode && pendingInvite.role === "emp") {
-            if (pass && passConf && pass !== passConf) { toast("Las contraseñas no coinciden"); return; }
-            const targetHomeId = normalizeCode(pendingInvite.homeCode);
-            const remoteHome = await fetchHomeOnceFromFirebase(targetHomeId);
-            const targetState = remoteHome || loadHomeState(targetHomeId);
-
-            let matchedEmp = null;
-            if (pendingInvite.empId && targetState.employees && targetState.employees[pendingInvite.empId]) {
-              matchedEmp = targetState.employees[pendingInvite.empId];
-            }
-            if (!matchedEmp && targetState.employees) {
-              matchedEmp = Object.values(targetState.employees).find(
-                (e) => e && !isEmployeeArchived(e) && (
-                  (email && e.email && normalizeEmail(e.email) === email) ||
-                  (typedName && normalizeUsernameKey(e.name) === normalizeUsernameKey(typedName)) ||
-                  (pendingInvite.presetName && normalizeUsernameKey(e.name) === normalizeUsernameKey(pendingInvite.presetName))
-                )
-              ) || null;
-            }
-
-            if (!matchedEmp) {
-              const empName = typedName || pendingInvite.presetName || (email ? email.split("@")[0] : "Empleada");
-              const newEmpId = generateLongEntityUUID("emp");
-              const cred = pass ? await createPasswordCredential(pass) : { passSalt: null, passHash: null };
-              matchedEmp = {
-                id: newEmpId,
-                name: empName,
-                email: email || "",
-                noApp: !email && !pass,
-                passSalt: cred.passSalt,
-                passHash: cred.passHash,
-                rate: 12,
-                dailyHours: 4,
-                archived: false
-              };
-              if (!targetState.employees) targetState.employees = {};
-              targetState.employees[newEmpId] = matchedEmp;
-              if (!targetState.chats) targetState.chats = {};
-              if (!targetState.chats[newEmpId]) targetState.chats[newEmpId] = {};
-            }
-
-            const linkObj = ensureHouseEmployeeLink(targetState, targetHomeId, matchedEmp.id);
-            if (targetState.invites && targetState.invites[pendingInvite.token]) {
-              targetState.invites[pendingInvite.token].used = true;
-              targetState.invites[pendingInvite.token].usedAt = Date.now();
-            }
-
-            persistHomeLocalOnly(targetState);
-            pushFullNormalizedHomeToFirebase(targetState);
-
-            const hAlias = getDisplayHomeName(targetState);
-            upsertEmpHouseEntry({
-              homeCode: targetHomeId,
-              homeAlias: hAlias,
-              empId: matchedEmp.id,
-              empName: matchedEmp.name,
-              email: matchedEmp.email || email,
-              linkId: linkObj ? linkObj.linkId : "",
-              managedBy: isHouseManagedByOwner(targetState) ? "owner" : "employee",
-              noApp: Boolean(matchedEmp.noApp)
-            });
-
-            pendingInvite = null;
-            try { window.history.replaceState({}, document.title, window.location.pathname); } catch (_) {}
-
-            activeHomeCode = targetHomeId;
-            db = targetState;
-            sess.loggedIn = true;
-            sess.role = "employee";
-            sess.homeCode = targetHomeId;
-            sess.employeeId = matchedEmp.id;
-            sess.empUserName = matchedEmp.name;
-            sess.empEmail = matchedEmp.email || email;
-            sess.enteredViaOwnerMode = false;
-            sess.empTab = "fichar";
-            registerAlertBaseline(db.chats);
-            refreshNow();
-            subscribeHome(targetHomeId);
-            toast(`Vinculada a ${hAlias}`);
-            return;
-          }
-
-          const rawInput = document.getElementById("homeCodeInput").value.trim();
-          const targetHomeId = resolveTargetHomeId(rawInput || activeHomeCode);
-          const remoteHome = await fetchHomeOnceFromFirebase(targetHomeId);
-          db = remoteHome || loadHomeState(targetHomeId);
-          activeHomeCode = targetHomeId;
-
-          const allEmps = getAllEmployeesIncludingArchived(db);
-          let matchedEmp = allEmps.find((e) =>
-            (sess.employeeId && e.id === sess.employeeId) ||
-            (email && e.email && normalizeEmail(e.email) === email) ||
-            (typedName && normalizeUsernameKey(e.name) === normalizeUsernameKey(typedName))
-          ) || null;
-
-          if (!matchedEmp && typedName) {
-            const newEmpId = generateLongEntityUUID("emp");
-            matchedEmp = {
-              id: newEmpId,
-              name: typedName,
-              email: email || "",
-              noApp: !email && !pass,
-              rate: 12,
-              dailyHours: 4,
-              archived: false
-            };
-            if (!db.employees) db.employees = {};
-            db.employees[newEmpId] = matchedEmp;
-            if (!db.chats) db.chats = {};
-            if (!db.chats[newEmpId]) db.chats[newEmpId] = {};
-            fbWriteEmployeeAtomic(matchedEmp);
-          }
+          let matchedEmp = getActiveEmployees(targetState).find(
+            (e) => normalizeUsernameKey(e.name) === normalizeUsernameKey(empName)
+          );
 
           if (!matchedEmp) {
-            const firstActive = getActiveEmployees(db)[0];
-            if (firstActive && !email && !pass) {
-              matchedEmp = firstActive;
-            } else {
-              toast("Escribe tu nombre o selecciona una ficha de empleada");
-              return;
-            }
+            const newEmpId = generateLongEntityUUID("emp");
+            matchedEmp = { id: newEmpId, name: empName, email: "", noApp: true, rate: 12, dailyHours: 4, archived: false };
+            if (!targetState.employees) targetState.employees = {};
+            targetState.employees[newEmpId] = matchedEmp;
+            if (!targetState.chats) targetState.chats = {};
+            if (!targetState.chats[newEmpId]) targetState.chats[newEmpId] = {};
           }
 
-          if (isEmployeeArchived(matchedEmp)) {
-            toast("Esa ficha de empleada está dada de baja en esta casa");
-            return;
-          }
+          const linkObj = ensureHouseEmployeeLink(targetState, targetHomeId, matchedEmp.id);
+          activeHomeCode = targetHomeId;
+          db = targetState;
+          persistHomeLocalOnly(db);
+          fbWriteEmployeeAtomic(matchedEmp, db);
 
-          // Solo validar contraseña si la ficha tiene clave configurada y el usuario escribe algo o tiene cuenta estricta
-          if (matchedEmp.passHash || matchedEmp.pass) {
-            if (pass) {
-              const ok = await verifyPasswordCredential(matchedEmp, pass);
-              if (!ok) {
-                toast("Contraseña de empleada incorrecta");
-                return;
-              }
-            } else if (!matchedEmp.noApp) {
-              toast("Introduce tu contraseña de empleada");
-              return;
-            }
-          }
-
-          const linkObj = ensureHouseEmployeeLink(db, targetHomeId, matchedEmp.id);
-          if (linkObj) fbWriteLinkAtomic(linkObj);
-
-          const hAlias = getDisplayHomeName(db);
           upsertEmpHouseEntry({
             homeCode: targetHomeId,
-            homeAlias: hAlias,
+            homeAlias: getDisplayHomeName(db),
             empId: matchedEmp.id,
             empName: matchedEmp.name,
-            email: matchedEmp.email || email,
+            email: "",
             linkId: linkObj ? linkObj.linkId : "",
-            managedBy: isHouseManagedByOwner(db) ? "owner" : "employee",
-            noApp: Boolean(matchedEmp.noApp)
+            managedBy: isHouseManagedByOwner(db) ? "owner" : "employee"
           });
 
           sess.loggedIn = true;
@@ -6300,93 +5869,38 @@
           sess.homeCode = targetHomeId;
           sess.employeeId = matchedEmp.id;
           sess.empUserName = matchedEmp.name;
-          sess.empEmail = matchedEmp.email || email;
+          sess.empEmail = "";
           sess.enteredViaOwnerMode = false;
           sess.empTab = "fichar";
-          subscribeEmpHousesRegistry(sess.empEmail, sess.userId, sess.empUserName);
-          subscribeEmpCollectedMap(sess.empEmail, sess.userId, sess.empUserName);
           registerAlertBaseline(db.chats);
           refreshNow();
           subscribeHome(targetHomeId);
+          syncAllEmployeeHouses();
+          toast(`Lista para fichar, ${matchedEmp.name}`);
         };
 
-        // Fichar entrada
-        document.getElementById("punchInBtn").onclick = () => {
-          const emp = db.employees[sess.employeeId];
-          if (!emp || isEmployeeArchived(emp)) return;
-          if (getActiveShift(emp.id)) { toast("Ya hay un turno en curso"); return; }
-          const now = Date.now();
-          const shId = "sh_" + now;
-          const linkObj = ensureHouseEmployeeLink(db, db.homeCode, emp.id);
-          const newShift = {
-            id: shId,
-            linkId: linkObj ? linkObj.linkId : "",
-            employeeId: emp.id,
-            dateISO: todayISO(),
-            startTs: now,
-            endTs: null,
-            status: "active",
-            updatedAt: now
+        document.getElementById("createEmpHouseFromLoginBtn").onclick = async () => {
+          const empName = (document.getElementById("empUserInput").value || "").trim();
+          if (!empName) { toast("Escribe tu nombre"); return; }
+          const houseLabel = `${empName} · Casa`;
+          await createNoAppHouseAndEnter({ empName, houseLabel, rate: 12, dailyHours: 4 });
+          toast(`Casa sin app creada para ${empName}`);
+        };
+
+        document.querySelectorAll(".logout-btn").forEach((btn) => {
+          btn.onclick = () => {
+            clearSession();
+            renderLogin();
+            toast("Sesión cerrada");
           };
-          fbWriteShiftAtomic(newShift);
-          playPunchInLocalTone();
-          const msg = createChatMessageObject(emp.id, {
-            sender: "emp",
-            name: emp.name,
-            text: `Entrada fichada a las ${formatHHMM(now)}`,
-            alertTarget: "owners",
-            actorRole: "emp",
-            actorName: emp.name
-          });
-          fbWriteChatMsgAtomic(emp.id, msg);
-          refreshNow();
-          toast("Entrada fichada");
+        });
+
+        document.getElementById("empBackToOwnerBtn").onclick = () => {
+          openReturnToOwnerPasswordModal();
         };
 
-        // Fichar salida
-        document.getElementById("punchOutBtn").onclick = () => {
-          const emp = db.employees[sess.employeeId];
-          if (!emp) return;
-          const active = getActiveShift(emp.id);
-          if (!active) { toast("No hay turno activo"); return; }
-          const now = Date.now();
-          const closedShift = { ...active, endTs: now, status: "pending", updatedAt: now };
-          fbWriteShiftAtomic(closedShift);
-          playPunchOutLocalTone();
-          const msg = createChatMessageObject(emp.id, {
-            sender: "emp",
-            name: emp.name,
-            text: `Salida fichada a las ${formatHHMM(now)} · Total: ${formatHM(shiftMinutes(closedShift))}`,
-            alertTarget: "owners",
-            actorRole: "emp",
-            actorName: emp.name
-          });
-          fbWriteChatMsgAtomic(emp.id, msg);
-          refreshNow();
-          toast("Salida fichada. Pendiente de confirmar.");
-        };
-
-        document.getElementById("empOpenNewHouseModalBtn").onclick = openEmployeeCreateHouseModal;
-        document.getElementById("empLinkExistingHouseBtn").onclick = openEmployeeLinkExistingHouseModal;
-
-        document.getElementById("empGenerateOwnerTransferBtn").onclick = () => {
-          const emp = db.employees[sess.employeeId];
-          const tok = "inv_own_" + generateCryptoRandomString(24);
-          fbWriteInviteAtomic({
-            token: tok,
-            role: "owner",
-            transferFromEmployee: true,
-            createdBy: emp ? emp.name : (sess.empUserName || "Empleada"),
-            createdAt: Date.now(),
-            used: false
-          });
-          const url = buildInviteUrl(db.homeCode, "owner", tok, { casa: getDisplayHomeName(db) });
-          openShareLinkModal(
-            "Enlace traspaso a Propietario",
-            "Comparte este enlace con el propietario para que entre con su email y asuma la gestión de esta casa:",
-            url
-          );
-        };
+        document.getElementById("empLinkExistingHouseBtn").onclick = () => openEmployeeLinkExistingHouseModal();
+        document.getElementById("empOpenNewHouseModalBtn").onclick = () => openEmployeeCreateHouseModal();
 
         document.querySelectorAll("[data-emp-nav]").forEach((btn) => {
           btn.onclick = () => {
@@ -6397,16 +5911,85 @@
           };
         });
 
-        document.getElementById("empPrevMonthBtn").onclick = () => { empCalDate.setMonth(empCalDate.getMonth() - 1); renderEmployeeMultiHouseCalendar(); };
-        document.getElementById("empNextMonthBtn").onclick = () => { empCalDate.setMonth(empCalDate.getMonth() + 1); renderEmployeeMultiHouseCalendar(); };
-        document.getElementById("empPayPrevMonthBtn").onclick = () => { empPayDate.setMonth(empPayDate.getMonth() - 1); renderEmployeeMultiHousePay(); };
-        document.getElementById("empPayNextMonthBtn").onclick = () => { empPayDate.setMonth(empPayDate.getMonth() + 1); renderEmployeeMultiHousePay(); };
+        document.getElementById("punchInBtn").onclick = () => {
+          const emp = db.employees[sess.employeeId];
+          if (!emp) return;
+          if (getActiveShift(emp.id)) { toast("Ya tienes un turno en curso"); return; }
+          const now = Date.now();
+          const tISO = todayISO();
+          const shId = "sh_" + now;
+          const linkObj = ensureHouseEmployeeLink(db, db.homeCode, emp.id);
+          const newShift = {
+            id: shId,
+            linkId: linkObj ? linkObj.linkId : "",
+            employeeId: emp.id,
+            dateISO: tISO,
+            startTs: now,
+            endTs: null,
+            status: "active",
+            updatedAt: now
+          };
+          fbWriteShiftAtomic(newShift);
+          const msg = createChatMessageObject(emp.id, {
+            sender: "emp",
+            name: emp.name,
+            text: `Fichó entrada a las ${formatHHMM(now)} (${getDisplayHomeName(db)})`,
+            alertTarget: "owners",
+            actorRole: "emp",
+            actorName: emp.name
+          });
+          fbWriteChatMsgAtomic(emp.id, msg);
+          playPunchInLocalTone();
+          refreshNow();
+          toast("Entrada fichada");
+        };
+
+        document.getElementById("punchOutBtn").onclick = () => {
+          const emp = db.employees[sess.employeeId];
+          if (!emp) return;
+          const activeSh = getActiveShift(emp.id);
+          if (!activeSh) { toast("No hay turno activo"); return; }
+          const now = Date.now();
+          const mins = Math.max(1, Math.floor((now - Number(activeSh.startTs)) / 60000));
+          const updatedShift = { ...activeSh, endTs: now, status: "pending" };
+          fbWriteShiftAtomic(updatedShift);
+          const msg = createChatMessageObject(emp.id, {
+            sender: "emp",
+            name: emp.name,
+            text: `Fichó salida a las ${formatHHMM(now)} · Duración ${formatHM(mins)} (${getDisplayHomeName(db)})`,
+            alertTarget: "owners",
+            actorRole: "emp",
+            actorName: emp.name
+          });
+          fbWriteChatMsgAtomic(emp.id, msg);
+          playPunchOutLocalTone();
+          refreshNow();
+          toast("Salida fichada. Pendiente de confirmar.");
+        };
+
+        document.getElementById("empPrevMonthBtn").onclick = () => {
+          empCalDate = new Date(empCalDate.getFullYear(), empCalDate.getMonth() - 1, 1);
+          renderEmployeeMultiHouseCalendar();
+        };
+        document.getElementById("empNextMonthBtn").onclick = () => {
+          empCalDate = new Date(empCalDate.getFullYear(), empCalDate.getMonth() + 1, 1);
+          renderEmployeeMultiHouseCalendar();
+        };
+
+        document.getElementById("empPayPrevMonthBtn").onclick = () => {
+          empPayDate = new Date(empPayDate.getFullYear(), empPayDate.getMonth() - 1, 1);
+          renderEmployeeMultiHousePay();
+        };
+        document.getElementById("empPayNextMonthBtn").onclick = () => {
+          empPayDate = new Date(empPayDate.getFullYear(), empPayDate.getMonth() + 1, 1);
+          renderEmployeeMultiHousePay();
+        };
 
         document.getElementById("empChatForm").onsubmit = (e) => {
           e.preventDefault();
           const emp = db.employees[sess.employeeId];
           const inp = document.getElementById("empChatInput");
-          const txt = inp.value.trim();
+          const txt = (inp.value || "").trim();
           if (!emp || !txt) return;
           const msg = createChatMessageObject(emp.id, {
             sender: "emp",
@@ -6421,6 +6004,8 @@
           refreshNow();
         };
 
+        document.getElementById("ownerQuickCreateHouseBtn").onclick = () => openOwnerAddAnotherHouseModal();
+
         document.getElementById("ownerEmpSelect").onchange = (e) => {
           sess.selectedEmpId = e.target.value || null;
           clearAndHideEditEmpCard();
@@ -6428,9 +6013,17 @@
           renderOwnerScreen();
         };
 
+        document.getElementById("ownerHeaderModeFicharBtn").onclick = () => {
+          const curId = sess.selectedEmpId || (getActiveEmployees()[0] && getActiveEmployees()[0].id);
+          if (!curId) { toast("Crea o selecciona una empleada activa"); return; }
+          enterEmployeeFicharModeFromOwner(curId);
+        };
+
+        document.getElementById("openNewEmpModalBtn").onclick = () => openNewEmployeeModal();
+
         document.getElementById("topBtnEmployees").onclick = () => {
-          clearAndHideEditEmpCard();
           sess.ownerTopOverlay = sess.ownerTopOverlay === "employees" ? null : "employees";
+          if (sess.ownerTopOverlay !== "employees") clearAndHideEditEmpCard();
           saveSession();
           renderOwnerScreen();
         };
@@ -6443,7 +6036,7 @@
         };
 
         document.getElementById("topBtnShareHome").onclick = () => {
-          const tok = "inv_emp_" + generateCryptoRandomString(24);
+          const tok = "inv_home_" + generateCryptoRandomString(24);
           fbWriteInviteAtomic({
             token: tok,
             role: "emp",
@@ -6452,7 +6045,7 @@
             used: false
           });
           const url = buildInviteUrl(db.homeCode, "emp", tok, { casa: getDisplayHomeName(db) });
-          openShareLinkModal("Invitar a este hogar", "Comparte este enlace para vincular esta casa:", url);
+          openShareLinkModal(`Invitar empleada a ${getDisplayHomeName(db)}`, "Comparte este enlace para vincular esta casa:", url);
         };
 
         document.querySelectorAll("[data-own-nav]").forEach((btn) => {
@@ -6466,28 +6059,61 @@
           };
         });
 
-        document.getElementById("ownShiftPrevMonthBtn").onclick = () => { ownCalDate.setMonth(ownCalDate.getMonth() - 1); renderOwnerScreen(); };
-        document.getElementById("ownShiftNextMonthBtn").onclick = () => { ownCalDate.setMonth(ownCalDate.getMonth() + 1); renderOwnerScreen(); };
+        document.getElementById("cancelEditEmpBtn").onclick = () => {
+          clearAndHideEditEmpCard();
+          renderOwnerScreen();
+        };
+
+        document.getElementById("saveEditEmpBtn").onclick = () => {
+          const targetId = editingEmpId || sess.selectedEmpId;
+          const emp = targetId && db.employees[targetId];
+          if (!emp) { clearAndHideEditEmpCard(); return; }
+          const newName = (document.getElementById("editEmpName").value || "").trim();
+          if (!newName) { toast("El nombre no puede estar vacío"); return; }
+          const newRate = Number(document.getElementById("editEmpRate").value) || 10;
+          const newHours = Number(document.getElementById("editEmpHours").value) || 4;
+          const updatedEmp = { ...emp, name: newName, rate: newRate, dailyHours: newHours, noApp: true };
+          fbWriteEmployeeAtomic(updatedEmp);
+          sess.selectedEmpId = emp.id;
+          clearAndHideEditEmpCard();
+          refreshNow();
+          toast("Empleada actualizada");
+        };
+
         document.getElementById("ownShiftTodayBtn").onclick = () => {
-          const nowD = new Date();
-          ownCalDate = new Date(nowD.getFullYear(), nowD.getMonth(), 1);
-          sess.shiftSelectedDateISO = todayISO();
+          const tISO = todayISO();
+          sess.shiftSelectedDateISO = tISO;
+          const [y, m] = tISO.split("-").map(Number);
+          ownCalDate = new Date(y, m - 1, 1);
           saveSession();
           renderOwnerScreen();
         };
-        document.getElementById("ownPayPrevMonthBtn").onclick = () => { ownCalDate.setMonth(ownCalDate.getMonth() - 1); renderOwnerScreen(); };
-        document.getElementById("ownPayNextMonthBtn").onclick = () => { ownCalDate.setMonth(ownCalDate.getMonth() + 1); renderOwnerScreen(); };
+
+        document.getElementById("ownShiftPrevMonthBtn").onclick = () => {
+          ownCalDate = new Date(ownCalDate.getFullYear(), ownCalDate.getMonth() - 1, 1);
+          renderOwnerScreen();
+        };
+        document.getElementById("ownShiftNextMonthBtn").onclick = () => {
+          ownCalDate = new Date(ownCalDate.getFullYear(), ownCalDate.getMonth() + 1, 1);
+          renderOwnerScreen();
+        };
+
+        document.getElementById("ownPayPrevMonthBtn").onclick = () => {
+          ownCalDate = new Date(ownCalDate.getFullYear(), ownCalDate.getMonth() - 1, 1);
+          renderOwnerScreen();
+        };
+        document.getElementById("ownPayNextMonthBtn").onclick = () => {
+          ownCalDate = new Date(ownCalDate.getFullYear(), ownCalDate.getMonth() + 1, 1);
+          renderOwnerScreen();
+        };
 
         document.getElementById("saveMonthPayBtn").onclick = () => {
-          const emp = db.employees[sess.selectedEmpId];
+          const emp = sess.selectedEmpId && db.employees[sess.selectedEmpId];
           if (!emp) return;
           const ym = `${ownCalDate.getFullYear()}-${pad2(ownCalDate.getMonth() + 1)}`;
           const amt = Number(document.getElementById("ownPayAmountInput").value) || 0;
-          const rawDate = document.getElementById("ownPayDateInput").value.trim();
-          const parsedIso = parseDMYtoISO(rawDate);
-          if (!parsedIso) { toast("Usa fecha válida dd/mm/aaaa"); return; }
-          const paidDMY = formatDMY(parsedIso);
-          const closureKey = `${emp.id}_${ym}`;
+          const rawDate = (document.getElementById("ownPayDateInput").value || "").trim();
+          const paidDMY = sanitizePaidDateDMY(rawDate, Date.now());
           const closureObj = {
             employeeId: emp.id,
             employeeName: emp.name,
@@ -6496,12 +6122,12 @@
             paidDMY,
             closedAt: Date.now()
           };
-          fbWriteClosureAtomic(closureKey, closureObj);
+          fbWriteClosureAtomic(`${emp.id}_${ym}`, closureObj);
           const closedBy = sess.ownerName || "Propietario";
           const msg = createChatMessageObject(emp.id, {
             sender: "owner",
             name: closedBy,
-            text: `Cierre de mes (${formatMonthLabelYM(ym)}) · Importe abonado: ${formatEur(amt)} · Fecha pago: ${paidDMY} por ${closedBy}`,
+            text: `Cierre de mes (${formatMonthLabelYM(ym, false)}) · Importe ${formatEur(amt)} · Fecha de pago ${paidDMY} por ${closedBy}`,
             alertTarget: "all_except_sender",
             actorRole: "owner",
             actorName: closedBy
@@ -6512,85 +6138,66 @@
         };
 
         document.getElementById("reopenMonthPayBtn").onclick = () => {
-          const emp = db.employees[sess.selectedEmpId];
+          const emp = sess.selectedEmpId && db.employees[sess.selectedEmpId];
           if (!emp) return;
           const ym = `${ownCalDate.getFullYear()}-${pad2(ownCalDate.getMonth() + 1)}`;
-          const closureKey = `${emp.id}_${ym}`;
-          if (!db.closures || !db.closures[closureKey]) { toast("Este mes no está cerrado"); return; }
-          const reopenBy = sess.ownerName || "Propietario";
-          fbRemoveClosureAtomic(closureKey);
+          const key = `${emp.id}_${ym}`;
+          if (!db.closures || !db.closures[key]) {
+            toast("Este mes no está cerrado");
+            return;
+          }
+          fbRemoveClosureAtomic(key);
+          const reopenedBy = sess.ownerName || "Propietario";
           const msg = createChatMessageObject(emp.id, {
             sender: "owner",
-            name: reopenBy,
-            text: `Mes reabierto (${formatMonthLabelYM(ym)}) por ${reopenBy}`,
+            name: reopenedBy,
+            text: `Mes reabierto (${formatMonthLabelYM(ym, false)}) por ${reopenedBy}`,
             alertTarget: "all_except_sender",
             actorRole: "owner",
-            actorName: reopenBy
+            actorName: reopenedBy
           });
           fbWriteChatMsgAtomic(emp.id, msg);
           refreshNow();
-          toast("Mes reabierto.");
+          toast("Mes reabierto");
         };
 
-        document.getElementById("openPayHistoryBtn").onclick = openPayHistoryModal;
-        document.getElementById("openNewEmpModalBtn").onclick = openNewEmployeeModal;
-        document.getElementById("cancelEditEmpBtn").onclick = () => clearAndHideEditEmpCard();
-
-        document.getElementById("saveEditEmpBtn").onclick = async () => {
-          const id = editingEmpId || sess.selectedEmpId;
-          const emp = id && db.employees[id];
-          if (!emp) return;
-          const newName = document.getElementById("editEmpName").value.trim();
-          const newPass = document.getElementById("editEmpPass").value.trim();
-          const newRate = Number(document.getElementById("editEmpRate").value);
-          const newHours = Number(document.getElementById("editEmpHours").value);
-          if (!newName) { toast("Nombre no vacío"); return; }
-
-          let cred = { passSalt: emp.passSalt || null, passHash: emp.passHash || null };
-          if (newPass) {
-            if (newPass.length < 4) { toast("Contraseña mínimo 4 caracteres"); return; }
-            cred = await createPasswordCredential(newPass);
-          }
-
-          const updatedEmp = {
-            ...emp,
-            name: newName,
-            passSalt: cred.passSalt,
-            passHash: cred.passHash,
-            rate: isNaN(newRate) ? emp.rate : newRate,
-            dailyHours: isNaN(newHours) ? emp.dailyHours : newHours
-          };
-          delete updatedEmp.pass;
-          fbWriteEmployeeAtomic(updatedEmp);
-
-          upsertEmpHouseEntry({
-            homeCode: db.homeCode,
-            homeAlias: getDisplayHomeName(db),
-            empId: id,
-            empName: newName,
-            email: updatedEmp.email || "",
-            managedBy: isHouseManagedByOwner(db) ? "owner" : "employee",
-            noApp: Boolean(updatedEmp.noApp)
-          });
-
-          clearAndHideEditEmpCard();
-          refreshNow();
-          toast("Empleada actualizada");
-        };
+        document.getElementById("openPayHistoryBtn").onclick = () => openPayHistoryModal();
 
         document.getElementById("taskEmpSelect").onchange = (e) => {
-          sess.selectedEmpId = e.target.value || sess.selectedEmpId;
-          saveSession();
-          renderOwnerTasks(db.employees[sess.selectedEmpId]);
+          const chosenId = e.target.value || "";
+          if (chosenId && db.employees[chosenId] && !isEmployeeArchived(db.employees[chosenId])) {
+            sess.selectedEmpId = chosenId;
+            saveSession();
+            renderOwnerTasks(db.employees[chosenId]);
+          }
         };
 
-        const taskDateInput = document.getElementById("specialTaskDateInput");
+        const taskDateInp = document.getElementById("specialTaskDateInput");
         const taskDateBox = document.getElementById("specialTaskDateBox");
         const btnOpenTaskCal = document.getElementById("btnOpenTaskCalendar");
 
-        if (taskDateInput) {
-          taskDateInput.addEventListener("change", () => {
-            const val = taskDateInput.value;
+        if (btnOpenTaskCal) {
+          btnOpenTaskCal.onclick = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openDatePicker(taskDateInp);
+          };
+        }
+        if (taskDateBox) {
+          taskDateBox.onclick = (e) => {
+            if (e.target === btnOpenTaskCal) return;
+            openDatePicker(taskDateInp);
+          };
+          taskDateBox.onkeydown = (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              openDatePicker(taskDateInp);
+            }
+          };
+        }
+        if (taskDateInp) {
+          taskDateInp.onchange = () => {
+            const val = taskDateInp.value;
             if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
               sess.taskFilterISO = val;
               syncTaskDateControls(val);
@@ -6598,39 +6205,20 @@
               const activeEmpId = document.getElementById("taskEmpSelect").value || sess.selectedEmpId;
               renderOwnerTasks(activeEmpId ? db.employees[activeEmpId] : null);
             }
-          });
-        }
-        if (btnOpenTaskCal) {
-          btnOpenTaskCal.addEventListener("click", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            openDatePicker(taskDateInput);
-          });
-        }
-        if (taskDateBox) {
-          taskDateBox.addEventListener("click", () => openDatePicker(taskDateInput));
-          taskDateBox.addEventListener("keydown", (e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              openDatePicker(taskDateInput);
-            }
-          });
+          };
         }
 
         document.getElementById("assignSpecialTaskBtn").onclick = () => {
-          const targetEmpId = document.getElementById("taskEmpSelect").value || sess.selectedEmpId;
-          const emp = targetEmpId && db.employees[targetEmpId];
-          const title = document.getElementById("specialTaskInput").value.trim();
-          const chosenISO = (taskDateInput && /^\d{4}-\d{2}-\d{2}$/.test(taskDateInput.value))
-            ? taskDateInput.value
-            : (sess.taskFilterISO || todayISO());
-
+          const selEmpId = document.getElementById("taskEmpSelect").value || sess.selectedEmpId;
+          const emp = selEmpId && db.employees[selEmpId];
           if (!emp || isEmployeeArchived(emp)) { toast("Selecciona una empleada activa"); return; }
-          if (!title) { toast("Escribe la tarea"); return; }
+          const title = (document.getElementById("specialTaskInput").value || "").trim();
+          if (!title) { toast("Escribe una tarea"); return; }
 
-          sess.selectedEmpId = emp.id;
-          sess.taskFilterISO = chosenISO;
-          const tkId = "tk_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+          const rawDateVal = document.getElementById("specialTaskDateInput").value;
+          const chosenISO = /^\d{4}-\d{2}-\d{2}$/.test(rawDateVal) ? rawDateVal : (sess.taskFilterISO || todayISO());
+          const now = Date.now();
+          const tkId = "tk_" + now + "_" + Math.random().toString(36).slice(2, 6);
           const linkObj = ensureHouseEmployeeLink(db, db.homeCode, emp.id);
           const newTask = {
             id: tkId,
@@ -6639,8 +6227,8 @@
             dateISO: chosenISO,
             title,
             done: false,
-            createdAt: Date.now(),
-            updatedAt: Date.now()
+            createdAt: now,
+            updatedAt: now
           };
           fbWriteTaskAtomic(newTask);
 
@@ -6648,14 +6236,17 @@
           const msg = createChatMessageObject(emp.id, {
             sender: "owner",
             name: assignedBy,
-            text: `Nueva tarea asignada para ${formatDMY(chosenISO)}: "${title}" por ${assignedBy}`,
+            text: `Nueva tarea asignada para el ${formatDMY(chosenISO)}: "${title}" por ${assignedBy}`,
             alertTarget: "all_except_sender",
             actorRole: "owner",
             actorName: assignedBy
           });
           fbWriteChatMsgAtomic(emp.id, msg);
 
+          sess.selectedEmpId = emp.id;
+          sess.taskFilterISO = chosenISO;
           document.getElementById("specialTaskInput").value = "";
+          syncTaskDateControls(chosenISO);
           refreshNow();
           toast(`Tarea asignada para ${formatDMY(chosenISO)}`);
         };
@@ -6664,7 +6255,7 @@
           e.preventDefault();
           const empId = sess.selectedEmpId;
           const inp = document.getElementById("ownerChatInput");
-          const txt = inp.value.trim();
+          const txt = (inp.value || "").trim();
           if (!empId || !txt) return;
           const senderName = sess.ownerName || "Propietario";
           const msg = createChatMessageObject(empId, {
@@ -6681,92 +6272,76 @@
         };
 
         document.getElementById("modalBg").onclick = (e) => {
-          if (e.target.id === "modalBg") e.target.classList.add("hidden");
+          if (e.target.id === "modalBg") {
+            document.getElementById("modalBg").classList.add("hidden");
+          }
         };
-      }
 
-      async function handleIncomingUrlParams(hogarParam, rolParam, invParam, casaParam, usuarioParam) {
-        const cleanHome = normalizeCode(hogarParam);
-        if (!cleanHome) return;
-        activeHomeCode = cleanHome;
-        const remote = await fetchHomeOnceFromFirebase(cleanHome);
-        db = remote || loadHomeState(cleanHome);
-        if (casaParam && !db.homeAlias) {
-          db.homeAlias = String(casaParam).trim().toUpperCase();
-        }
-
-        if (invParam && (rolParam === "owner" || rolParam === "emp")) {
-          const invRecord = db.invites && db.invites[invParam];
-          pendingInvite = {
-            homeCode: cleanHome,
-            homeAlias: casaParam ? String(casaParam).trim().toUpperCase() : getDisplayHomeName(db),
-            role: rolParam,
-            token: invParam,
-            empId: (invRecord && invRecord.empId) || "",
-            presetName: (invRecord && invRecord.presetName) || usuarioParam || ""
-          };
-          if (rolParam === "owner") {
-            document.getElementById("chooseOwnerBtn").classList.add("active-owner");
-            document.getElementById("chooseEmpBtn").classList.remove("active-emp");
-          } else {
-            document.getElementById("chooseEmpBtn").classList.add("active-emp");
-            document.getElementById("chooseOwnerBtn").classList.remove("active-owner");
-          }
-          renderLogin();
-        } else {
-          renderLogin();
-        }
-      }
-
-      setInterval(() => {
-        if (!sess.loggedIn) return;
-        if (sess.role === "employee" && sess.empTab === "fichar") {
-          const emp = db.employees[sess.employeeId];
-          if (emp) updateEmployeeChronoAndButtons(emp);
-        } else if (sess.role === "owner" && !sess.ownerTopOverlay && sess.ownerBottomTab === "shifts") {
-          const hasActiveShift = getAllShiftsList().some((s) => s.status === "active");
-          if (hasActiveShift) {
+        setInterval(() => {
+          if (!sess.loggedIn) return;
+          if (sess.role === "employee" && sess.empTab === "fichar") {
+            const emp = db.employees[sess.employeeId];
+            if (emp) updateEmployeeChronoAndButtons(emp);
+          } else if (sess.role === "owner" && !sess.ownerTopOverlay && sess.ownerBottomTab === "shifts") {
             const emp = sess.selectedEmpId ? db.employees[sess.selectedEmpId] : null;
-            renderOwnerShiftsAndCalendar(emp);
+            if (emp && getActiveShift(emp.id)) {
+              renderOwnerShiftsAndCalendar(emp);
+            }
           }
-        }
-      }, 1000);
+        }, 1000);
+      }
 
-      (async function bootstrap() {
+      function parseUrlInviteOnStart() {
+        try {
+          const params = new URLSearchParams(window.location.search || "");
+          const hRaw = params.get("hogar");
+          const rRaw = params.get("rol");
+          const invRaw = params.get("inv");
+          const aliasRaw = params.get("casa") || "";
+          const userRaw = params.get("usuario") || "";
+          if (hRaw && invRaw) {
+            pendingInvite = {
+              homeCode: normalizeCode(hRaw),
+              role: rRaw || "emp",
+              token: invRaw,
+              homeAlias: aliasRaw,
+              presetName: userRaw
+            };
+          }
+        } catch (_) {}
+      }
+
+      // =========================================================================
+      // 9. ARRANQUE
+      // =========================================================================
+      (async function boot() {
         unlockAudioOnFirstGesture();
-        await initFirebaseCompat();
+        parseUrlInviteOnStart();
         bindEvents();
 
-        const params = new URLSearchParams(window.location.search || "");
-        const hogarParam = params.get("hogar");
-        const rolParam = params.get("rol");
-        const invParam = params.get("inv");
-        const casaParam = params.get("casa");
-        const usuarioParam = params.get("usuario");
+        const startCode = pendingInvite && pendingInvite.homeCode
+          ? normalizeCode(pendingInvite.homeCode)
+          : activeHomeCode;
 
-        if (hogarParam && invParam && (rolParam === "owner" || rolParam === "emp")) {
-          await handleIncomingUrlParams(hogarParam, rolParam, invParam, casaParam, usuarioParam);
-          return;
+        activeHomeCode = startCode;
+        db = loadHomeState(startCode);
+
+        await initFirebaseCompat();
+        if (sess.loggedIn && sess.role === "owner") {
+          subscribeOwnerHousesRegistry(sess.ownerEmail, sess.ownerId);
+        } else if (sess.loggedIn && sess.role === "employee") {
+          subscribeEmpHousesRegistry(sess.empEmail, sess.userId, sess.empUserName);
+          subscribeEmpCollectedMap(sess.empEmail, sess.userId, sess.empUserName);
+          syncAllEmployeeHouses();
         }
+        renderApp();
 
-        if (hogarParam) {
-          activeHomeCode = normalizeCode(hogarParam);
-          const remote = await fetchHomeOnceFromFirebase(activeHomeCode);
-          db = remote || loadHomeState(activeHomeCode);
-        }
-
-        if (sess.loggedIn && sess.role) {
-          subscribeHome(activeHomeCode, () => {
-            renderApp();
-          });
-          renderApp();
-        } else {
-          const remoteDefault = await fetchHomeOnceFromFirebase(activeHomeCode);
-          if (remoteDefault) {
-            db = remoteDefault;
+        subscribeHome(startCode, () => {
+          if (sess.loggedIn && sess.role === "employee") {
+            syncAllEmployeeHouses();
           }
-          renderLogin();
-        }
+          renderApp();
+        });
       })();
     })();
   </script>

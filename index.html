@@ -1005,6 +1005,18 @@
       <div class="muted" id="homeDetectedHint" style="margin-top:6px;"></div>
     </div>
 
+    <!-- Iniciar sesión: visible en la página principal, sin tener que abrir paneles -->
+    <div class="card stack" id="mainLoginCard">
+      <div class="section-kicker" style="margin:0;">Iniciar sesión</div>
+      <input type="text" id="mainLoginIdInput" placeholder="Correo o usuario" autocomplete="username" />
+      <input type="password" id="mainLoginPassInput" placeholder="Contraseña" autocomplete="current-password" />
+      <div class="row-wrap" style="gap:8px;">
+        <button type="button" class="btn-blue" id="mainLoginOwnerBtn" style="flex:1;">Entrar como propietario</button>
+        <button type="button" class="btn-green" id="mainLoginEmpBtn" style="flex:1;">Entrar como empleada</button>
+      </div>
+      <div class="muted" style="font-size:12px;">Entra con tu usuario de siempre, o con tu correo si ya lo tienes guardado en tu perfil. Si aún no tienes cuenta, usa “Crear usuario nuevo”.</div>
+    </div>
+
     <div class="role-selector" id="roleSelectorWrap">
       <button type="button" class="role-tile" id="chooseOwnerBtn">
         <strong>PROPIETARIO</strong>
@@ -1065,7 +1077,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · v2.2 optimizada 11-12-2026 · Invitar propietario · PBKDF2 · Firebase</div>
+    <div class="login-footer">HomeControl · v2.3 optimizada 11-12-2026 · Login con correo · Invitar propietario · PBKDF2 · Firebase</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -1855,6 +1867,31 @@
         return isEmployeeArchived(emp) ? `${emp.name} (Baja)` : emp.name;
       }
 
+      function normalizeEmail(v) { return String(v || "").trim().toLowerCase(); }
+      // Login por correo o por usuario. El correo solo funciona si está
+      // guardado en el perfil (al crear la cuenta o al entrar una vez con él).
+      function findOwnerByLoginId(targetDb, loginId) {
+        const id = String(loginId || "").trim();
+        if (!id) return null;
+        const owners = Object.values((targetDb && targetDb.owners) || {});
+        if (id.includes("@")) {
+          const em = normalizeEmail(id);
+          return owners.find((o) => o && normalizeEmail(o.email) === em) || null;
+        }
+        const key = normalizeUsernameKey(id);
+        return (targetDb.owners && targetDb.owners[key]) || owners.find((o) => o && normalizeUsernameKey(o.name) === key) || null;
+      }
+      function findEmployeeByLoginId(targetDb, loginId) {
+        const id = String(loginId || "").trim();
+        if (!id) return null;
+        const emps = getActiveEmployees(targetDb);
+        if (id.includes("@")) {
+          const em = normalizeEmail(id);
+          return emps.find((e) => e && normalizeEmail(e.email) === em) || null;
+        }
+        const key = normalizeUsernameKey(id);
+        return emps.find((e) => normalizeUsernameKey(e.name) === key) || null;
+      }
       function getEmptyHomeState(code = "MARTIN", alias = "") {
         const cleanCode = normalizeCode(code);
         const resolvedAlias = String(alias || (cleanCode.includes("__") ? cleanCode.split("__")[0] : cleanCode)).trim().toUpperCase();
@@ -2455,6 +2492,7 @@
             cleanOwners[oid] = {
               id: String(o.id || oid),
               name: String(o.name || oid),
+              email: o.email ? String(o.email).trim().toLowerCase() : undefined,
               passSalt: o.passSalt || null,
               passHash: o.passHash || null,
               pass: o.pass !== undefined ? String(o.pass) : undefined,
@@ -2484,6 +2522,7 @@
             mergedEmps[eid] = {
               id: String(e.id || eid),
               name: String(e.name || eid),
+              email: e.email ? String(e.email).trim().toLowerCase() : undefined,
               passSalt: e.passSalt || null,
               passHash: e.passHash || null,
               pass: e.pass !== undefined && e.pass !== null ? String(e.pass) : undefined,
@@ -3119,6 +3158,8 @@
         const empConfirmWrap = document.getElementById("empInvitePassConfirmWrap");
 
         if (pendingInvite && pendingInvite.homeCode && pendingInvite.token) {
+          const mlc = document.getElementById("mainLoginCard");
+          if (mlc) mlc.classList.add("hidden");
           invBanner.classList.remove("hidden");
           const hLabel = pendingInvite.homeAlias || getDisplayHomeName({ homeCode: pendingInvite.homeCode });
           document.getElementById("inviteLandingTitle").textContent =
@@ -3158,6 +3199,8 @@
         }
 
         invBanner.classList.add("hidden");
+        const mlc2 = document.getElementById("mainLoginCard");
+        if (mlc2) mlc2.classList.remove("hidden");
         homeCard.classList.remove("hidden");
         roleWrap.classList.remove("hidden");
         ownerConfirmWrap.classList.add("hidden");
@@ -4798,6 +4841,10 @@
               Nombre de usuario
               <input type="text" id="mNewUserName" placeholder="Ej: Carlos o María" autocomplete="username" />
             </label>
+            <label class="field-lbl">
+              Correo electrónico (para entrar con correo y contraseña)
+              <input type="email" id="mNewUserEmail" placeholder="Ej: carlos@correo.com" autocomplete="email" />
+            </label>
             <label class="field-lbl" id="mNewUserHouseWrap">
               Nombre de tu primera casa (opcional si eres empleada)
               <input type="text" id="mNewUserHouseName" placeholder="Ej: Casa Madrid" autocomplete="off" />
@@ -4834,6 +4881,8 @@
         document.getElementById("mNewUserSubmit").onclick = async () => {
           const role = roleSel.value === "employee" ? "employee" : "owner";
           const userName = (document.getElementById("mNewUserName").value || "").trim();
+          const userEmail = normalizeEmail(document.getElementById("mNewUserEmail").value || "");
+          if (userEmail && !userEmail.includes("@")) { toast("Ese correo no parece válido"); return; }
           const houseNameRaw = (houseInput.value || "").trim();
           const passRaw = (document.getElementById("mNewUserPass").value || "").trim();
           const passConf = (document.getElementById("mNewUserPassConf").value || "").trim();
@@ -4859,6 +4908,7 @@
             globalUpdates[`users/${userId}`] = {
               userId,
               username: userName,
+              email: userEmail || undefined,
               usernameKey: normalizeUsernameKey(userName),
               ownerId,
               employeeId,
@@ -4901,6 +4951,7 @@
               ownerId,
               userId,
               name: userName,
+              email: userEmail || undefined,
               passSalt: cred.passSalt,
               passHash: cred.passHash,
               createdAt: now
@@ -4936,6 +4987,7 @@
               employeeId,
               userId,
               name: userName,
+              email: userEmail || undefined,
               passSalt: cred.passSalt,
               passHash: cred.passHash,
               rate: 12,
@@ -5107,6 +5159,25 @@
           renderLogin();
         };
 
+        document.getElementById("mainLoginOwnerBtn").onclick = () => {
+          const idVal = (document.getElementById("mainLoginIdInput").value || "").trim();
+          const passVal = document.getElementById("mainLoginPassInput").value || "";
+          if (!idVal) { toast("Escribe tu correo o usuario"); return; }
+          if (!passVal) { toast("Escribe tu contraseña"); return; }
+          document.getElementById("ownerNameInput").value = idVal;
+          document.getElementById("ownerPassInput").value = passVal;
+          document.getElementById("enterOwnerBtn").click();
+        };
+        document.getElementById("mainLoginEmpBtn").onclick = () => {
+          const idVal = (document.getElementById("mainLoginIdInput").value || "").trim();
+          const passVal = document.getElementById("mainLoginPassInput").value || "";
+          if (!idVal) { toast("Escribe tu correo o usuario"); return; }
+          if (!passVal) { toast("Escribe tu contraseña"); return; }
+          document.getElementById("empUserInput").value = idVal;
+          document.getElementById("empPassInput").value = passVal;
+          document.getElementById("enterEmpBtn").click();
+        };
+
         document.getElementById("chooseEmpBtn").onclick = () => {
           document.getElementById("chooseEmpBtn").classList.add("active-emp");
           document.getElementById("chooseOwnerBtn").classList.remove("active-owner");
@@ -5209,12 +5280,22 @@
           const remoteHome = await fetchHomeOnceFromFirebase(code);
           const targetDb = remoteHome || loadHomeState(code);
 
-          const ownerKey = normalizeUsernameKey(name);
-          const ownerRec = (targetDb.owners && targetDb.owners[ownerKey]) ||
-            Object.values(targetDb.owners || {}).find((o) => o && normalizeUsernameKey(o.name) === ownerKey);
+          let ownerRec = findOwnerByLoginId(targetDb, name);
+          if (!ownerRec && name.includes("@")) {
+            const allOwners = Object.values(targetDb.owners || {});
+            if (allOwners.length === 1) {
+              const sole = allOwners[0];
+              if (await verifyPasswordCredential(sole, pass)) {
+                ownerRec = sole;
+                ownerRec.email = normalizeEmail(name);
+                fbWriteOwnerAtomic(ownerRec, targetDb);
+                toast("Correo guardado en tu perfil, ya puedes entrar con él");
+              }
+            }
+          }
 
           if (!ownerRec) {
-            toast("Usuario propietario no registrado en esta casa");
+            toast("Usuario o correo no registrado en esta casa");
             return;
           }
 
@@ -5344,11 +5425,9 @@
           const remoteHome = await fetchHomeOnceFromFirebase(code);
           const targetDb = remoteHome || loadHomeState(code);
 
-          const matchedEmp = getActiveEmployees(targetDb).find(
-            (e) => normalizeUsernameKey(e.name) === normalizeUsernameKey(userName)
-          );
+          const matchedEmp = findEmployeeByLoginId(targetDb, userName);
           if (!matchedEmp) {
-            toast("No existe ninguna empleada activa con ese nombre en esta casa");
+            toast("No existe ninguna empleada activa con ese usuario o correo en esta casa");
             return;
           }
 

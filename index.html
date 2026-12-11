@@ -1065,7 +1065,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · Cifrado SHA-256 + Firebase Realtime Database</div>
+    <div class="login-footer">HomeControl · v2.2 optimizada 11-12-2026 · Invitar propietario · PBKDF2 · Firebase</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -1690,6 +1690,17 @@
           toast("No se pudo guardar la invitación en Firebase. Revisa la conexión y vuelve a intentarlo; no envíes el enlace");
           return null;
         }
+        // Verificación: leerla de Firebase antes de enseñar el enlace. Si no
+        // aparece ahí, en el otro aparato dirá "no existe o no es válida".
+        try {
+          const check = await fetchHomeOnceFromFirebase(db.homeCode);
+          const found = check && check.invites && check.invites[tok];
+          if (!found) {
+            toast("La invitación se guardó en este aparato pero NO aparece en Firebase para la casa " + db.homeCode + ". No envíes el enlace; comprueba internet y vuelve a generarlo");
+            try { console.error("[HomeControl] invite no encontrada tras guardar", { homeCode: db.homeCode, token: tok }); } catch (_) {}
+            return null;
+          }
+        } catch (err) { fbLogError("verificar invitación", err); }
         const url = buildInviteUrl(db.homeCode, safeRole, tok, { casa: getDisplayHomeName(db), usuario: presetName || "" });
         return { token: tok, url };
       }
@@ -5779,8 +5790,12 @@
         const cleanHome = normalizeCode(urlHome);
         activeHomeCode = cleanHome;
         const remote = await fetchHomeOnceFromFirebase(cleanHome);
-        if (remote) db = remote;
-        else db = loadHomeState(cleanHome);
+        if (!remote) {
+          toast("No se pudo conectar con Firebase para buscar la casa " + cleanHome + " en este aparato. Revisa internet y vuelve a abrir el enlace");
+          try { console.error("[HomeControl] enlace: casa no encontrada en Firebase", { homeCode: cleanHome, role: urlRole, token: urlToken }); } catch (_) {}
+          return false;
+        }
+        db = remote;
 
         if (urlToken && (urlRole === "owner" || urlRole === "emp")) {
           const invObj = db.invites && db.invites[urlToken];
@@ -5797,7 +5812,8 @@
             renderLogin();
             return true;
           } else {
-            toast(validateInviteObject(invObj, urlRole).error);
+            toast(validateInviteObject(invObj, urlRole).error + " (casa: " + cleanHome + ")");
+            try { console.error("[HomeControl] enlace: invitación no válida", { homeCode: cleanHome, role: urlRole, token: urlToken, hasInvites: Boolean(db.invites && Object.keys(db.invites).length) }); } catch (_) {}
           }
         }
         return false;

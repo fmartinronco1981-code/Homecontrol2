@@ -1077,7 +1077,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · v2.5 optimizada 11-12-2026 · Botón Código casa · Login con correo · PBKDF2 · Firebase</div>
+    <div class="login-footer">HomeControl · v2.6 optimizada 11-12-2026 · Migrar a código único · Login con correo · PBKDF2 · Firebase</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -1762,6 +1762,59 @@
       }
       async function shareOwnerInvite({ presetName, title, desc } = {}) {
         return shareInvite({ role: "owner", presetName, title, desc });
+      }
+      // Si la casa es solo MARTIN, no tiene código único: cualquiera que ponga
+      // MARTIN carga esa misma casa y tu usuario puede no estar en Firebase.
+      // Esta migración copia TODA tu casa (propietarios, empleadas, turnos,
+      // tareas, chats y cierres) a un código único nuevo y lo verifica en Firebase.
+      async function migrateHomeToUniqueCode() {
+        if (isUniqueHomeId(db.homeCode)) { toast("Tu casa ya tiene código único: " + db.homeCode); return null; }
+        const alias = getDisplayHomeName(db);
+        const newId = generateUniqueFirebaseHomeId(alias);
+        const newState = { ...JSON.parse(JSON.stringify(db)), homeCode: newId, homeAlias: alias, updatedAt: Date.now() };
+        persistHomeLocalOnly(newState);
+        const ok = await pushFullNormalizedHomeToFirebase(newState);
+        if (!ok) { toast("No se pudo copiar tu casa a Firebase. Revisa internet y vuelve a intentarlo"); return null; }
+        const check = await fetchHomeOnceFromFirebase(newId);
+        if (!check || !check.owners || !Object.keys(check.owners).length) {
+          toast("La copia no aparece en Firebase. No cambies de casa todavía, vuelve a intentarlo");
+          return null;
+        }
+        const oldCode = db.homeCode;
+        homeAliasMap[alias.toUpperCase()] = newId;
+        saveHomeAliasMap();
+        db = newState;
+        activeHomeCode = newId;
+        sess.homeCode = newId;
+        saveSession();
+        subscribeHome(newId);
+        refreshNow();
+        toast("Casa migrada a código único. La casa antigua " + oldCode + " queda guardada por si acaso");
+        return newId;
+      }
+      function openHomeCodeModal() {
+        if (isUniqueHomeId(db.homeCode)) {
+          openShareLinkModal(`Código de ${getDisplayHomeName(db)}`, "Copia este código completo y pégalo en otro aparato, en el campo Código o enlace de hogar, y dale a Cargar:", db.homeCode);
+          return;
+        }
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+        box.innerHTML = `
+          <h3 style="margin:0 0 8px;">Tu código es solo ${escapeHtml(db.homeCode)}</h3>
+          <p class="muted" style="margin:0 0 10px;">Tu casa no tiene código único: es solo ${escapeHtml(db.homeCode)}, la casa de ejemplo, y cualquiera que ponga ese nombre carga la misma casa. Por eso en otro aparato tu usuario puede no aparecer. Migra tu casa a un código único: se copia todo tal cual está a Firebase y te dará un código nuevo que solo es tuyo.</p>
+          <input type="text" value="${escapeHtml(db.homeCode)}" readonly style="font-size:12px; background:#f8fafc;" />
+          <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:12px;">
+            <button type="button" class="btn-soft btn-sm" id="mHomeCodeClose">Cerrar</button>
+            <button type="button" class="btn-green btn-sm" id="mMigrateHomeBtn">Crear código único y migrar mi casa</button>
+          </div>
+        `;
+        bg.classList.remove("hidden");
+        document.getElementById("mHomeCodeClose").onclick = () => bg.classList.add("hidden");
+        document.getElementById("mMigrateHomeBtn").onclick = async () => {
+          bg.classList.add("hidden");
+          const newId = await migrateHomeToUniqueCode();
+          if (newId) openShareLinkModal(`Tu nuevo código único`, "Copia este código y úsalo en tus otros aparatos. Tu usuario y todo lo demás ya están en esta casa nueva:", newId);
+        };
       }
       function buildInviteUrl(homeId, role, token, extraParams = {}) {
         const base = getInviteBaseUrl() || window.location.href.split("?")[0].split("#")[0];
@@ -2927,7 +2980,7 @@
           chats: JSON.parse(JSON.stringify(stateObj.chats || {})),
           closures: JSON.parse(JSON.stringify(stateObj.closures || {}))
         };
-        root.set(payload).catch((err) => { fbLogError("pushFullHome", err); return false; });
+        return root.set(payload).then(() => true).catch((err) => { fbLogError("pushFullHome", err); return false; });
       }
 
       async function fetchHomeOnceFromFirebase(code) {
@@ -5642,7 +5695,7 @@
         };
 
         document.getElementById("topBtnShowHomeCode").onclick = () => {
-          openShareLinkModal(`Código de ${getDisplayHomeName(db)}`, "Copia este código completo y pégalo en otro aparato, en el campo Código o enlace de hogar, y dale a Cargar. No es solo MARTIN, es el código único de tu casa:", db.homeCode);
+          openHomeCodeModal();
         };
 
         document.getElementById("openNewEmpModalBtn").onclick = openNewEmployeeModal;

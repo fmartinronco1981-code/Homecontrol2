@@ -1200,7 +1200,8 @@
         <div class="top-actions">
           <button type="button" class="top-pill" id="topBtnEmployees">Empleadas</button>
           <button type="button" class="top-pill" id="topBtnPay">Mes / Pago</button>
-          <button type="button" class="top-pill" id="topBtnShareHome">Invitar</button>
+          <button type="button" class="top-pill" id="topBtnShareHome">Invitar empleada</button>
+          <button type="button" class="top-pill" id="topBtnShareOwner">Invitar propietario</button>
         </div>
       </div>
       <div class="session-right-corner">
@@ -1675,11 +1676,13 @@
         if (isInviteExpired(invObj)) return { ok: false, error: "Esta invitación ha caducado (7 días). Pide una nueva al propietario" };
         return { ok: true, invObj };
       }
-      // Crea UNA invitación de empleada y espera a que Firebase confirme el
-      // guardado. Si falla, avisa y NO muestra ningún enlace (antes lo mostraba igual).
-      async function createEmployeeInvite({ empId, presetName } = {}) {
-        const tok = "inv_emp_" + generateCryptoRandomString(24);
-        const inviteObj = { token: tok, role: "emp", createdBy: sess.ownerName || "Propietario", createdAt: Date.now(), used: false };
+      // Crea UNA invitación (empleada u otro propietario) y espera a que
+      // Firebase confirme el guardado. Si falla, avisa y NO muestra ningún
+      // enlace (antes lo mostraba igual). Un solo uso, caduca a los 7 días.
+      async function createInvite({ role = "emp", empId, presetName } = {}) {
+        const safeRole = role === "owner" ? "owner" : "emp";
+        const tok = (safeRole === "owner" ? "inv_own_" : "inv_emp_") + generateCryptoRandomString(24);
+        const inviteObj = { token: tok, role: safeRole, createdBy: sess.ownerName || "Propietario", createdAt: Date.now(), used: false };
         if (empId) inviteObj.empId = empId;
         if (presetName) inviteObj.presetName = presetName;
         const saved = await fbWriteInviteAtomic(inviteObj);
@@ -1687,8 +1690,14 @@
           toast("No se pudo guardar la invitación en Firebase. Revisa la conexión y vuelve a intentarlo; no envíes el enlace");
           return null;
         }
-        const url = buildInviteUrl(db.homeCode, "emp", tok, { casa: getDisplayHomeName(db), usuario: presetName || "" });
+        const url = buildInviteUrl(db.homeCode, safeRole, tok, { casa: getDisplayHomeName(db), usuario: presetName || "" });
         return { token: tok, url };
+      }
+      async function createEmployeeInvite({ empId, presetName } = {}) {
+        return createInvite({ role: "emp", empId, presetName });
+      }
+      async function createOwnerInvite({ presetName } = {}) {
+        return createInvite({ role: "owner", presetName });
       }
       function openPublicBaseUrlModal(onSaved) {
         const bg = document.getElementById("modalBg");
@@ -1713,11 +1722,22 @@
           if (typeof onSaved === "function") onSaved();
         };
       }
-      async function shareEmployeeInvite({ empId, presetName, title, desc } = {}) {
-        if (!getInviteBaseUrl()) { openPublicBaseUrlModal(() => shareEmployeeInvite({ empId, presetName, title, desc })); return; }
-        const inv = await createEmployeeInvite({ empId, presetName });
+      async function shareInvite({ role = "emp", empId, presetName, title, desc } = {}) {
+        const safeRole = role === "owner" ? "owner" : "emp";
+        if (!getInviteBaseUrl()) { openPublicBaseUrlModal(() => shareInvite({ role: safeRole, empId, presetName, title, desc })); return; }
+        const inv = await createInvite({ role: safeRole, empId, presetName });
         if (!inv) return;
-        openShareLinkModal(title || `Enlace invitación para ${presetName || "empleada"}`, desc || "Envía este enlace privado a la empleada para que configure su contraseña y se conecte a esta casa:", inv.url);
+        const defaultTitle = safeRole === "owner" ? `Invitar propietario a ${getDisplayHomeName(db)}` : `Enlace invitación para ${presetName || "empleada"}`;
+        const defaultDesc = safeRole === "owner"
+          ? "Envía este enlace de un solo uso a otro propietario para que cree su usuario y contraseña y entre en esta casa. Tendrá acceso completo, igual que tú."
+          : "Envía este enlace privado a la empleada para que configure su contraseña y se conecte a esta casa:";
+        openShareLinkModal(title || defaultTitle, desc || defaultDesc, inv.url);
+      }
+      async function shareEmployeeInvite({ empId, presetName, title, desc } = {}) {
+        return shareInvite({ role: "emp", empId, presetName, title, desc });
+      }
+      async function shareOwnerInvite({ presetName, title, desc } = {}) {
+        return shareInvite({ role: "owner", presetName, title, desc });
       }
       function buildInviteUrl(homeId, role, token, extraParams = {}) {
         const base = getInviteBaseUrl() || window.location.href.split("?")[0].split("#")[0];
@@ -5522,6 +5542,10 @@
 
         document.getElementById("topBtnShareHome").onclick = () => {
           shareEmployeeInvite({ title: `Invitar empleada a ${getDisplayHomeName(db)}`, desc: "Envía este enlace de un solo uso para que la empleada se una a tu casa:" });
+        };
+
+        document.getElementById("topBtnShareOwner").onclick = () => {
+          shareOwnerInvite({ title: `Invitar propietario a ${getDisplayHomeName(db)}`, desc: "Envía este enlace de un solo uso a otro propietario para que cree su usuario y contraseña y entre en esta casa. Tendrá acceso completo, igual que tú." });
         };
 
         document.getElementById("openNewEmpModalBtn").onclick = openNewEmployeeModal;

@@ -1014,32 +1014,24 @@
         <button type="button" class="btn-blue" id="mainLoginOwnerBtn" style="flex:1;">Entrar como propietario</button>
         <button type="button" class="btn-green" id="mainLoginEmpBtn" style="flex:1;">Entrar como empleada</button>
       </div>
-      <div class="muted" style="font-size:12px;">Primero carga arriba tu casa con el código completo o el enlace y dale a Cargar; luego entra aquí con tu usuario o correo y tu contraseña. Si solo pone MARTIN, estás en la casa de ejemplo y tu usuario no existirá ahí.</div>
+      <div id="savedOwnerChips" class="row-wrap"></div>
+      <div id="selectedOwnerActionBar" class="selected-profile-bar hidden">
+        <span>Perfil guardado: <strong id="selectedOwnerLabel"></strong></span>
+        <button type="button" class="btn-red btn-sm" id="deleteSelectedOwnerProfileBtn">Eliminar</button>
+      </div>
+      <div id="savedEmpHouseChips" class="row-wrap"></div>
+      <div class="row-wrap" style="gap:8px;">
+        <button type="button" class="btn-soft btn-sm" id="createNewOwnerHomeBtn">+ Crear casa nueva (propietario)</button>
+        <button type="button" class="btn-soft btn-sm" id="createEmpHouseFromLoginBtn">+ Crear casa nueva (empleada)</button>
+      </div>
+      <div class="muted" style="font-size:12px;">Primero carga arriba tu casa con el código completo o el enlace y dale a Cargar; luego entra aquí con tu usuario o correo y tu contraseña.</div>
     </div>
 
-    <div class="role-selector" id="roleSelectorWrap">
-      <button type="button" class="role-tile" id="chooseOwnerBtn">
-        <strong>PROPIETARIO</strong>
-        <span class="muted">Acceso y gestión de mi casa</span>
-      </button>
-      <button type="button" class="role-tile" id="chooseEmpBtn">
-        <strong>EMPLEADA</strong>
-        <span class="muted" id="empCountLabel">Mis casas y fichajes</span>
-      </button>
-    </div>
 
     <!-- Panel Acceso Propietario -->
     <div id="ownerLoginPanel" class="card stack hidden">
       <div style="display:flex; justify-content:space-between; align-items:center;">
-        <span class="section-kicker" id="ownerLoginPanelTitle" style="margin:0;">Acceso propietario</span>
-        <button type="button" class="btn-soft btn-sm" id="closeOwnerPanelBtn">Cerrar</button>
-      </div>
-
-      <div id="savedOwnerChips" class="row-wrap"></div>
-
-      <div id="selectedOwnerActionBar" class="selected-profile-bar hidden">
-        <span>Perfil guardado: <strong id="selectedOwnerLabel"></strong></span>
-        <button type="button" class="btn-red btn-sm" id="deleteSelectedOwnerProfileBtn">Eliminar</button>
+        <span class="section-kicker" id="ownerLoginPanelTitle" style="margin:0;">Alta propietario</span>
       </div>
 
       <input type="text" id="ownerNameInput" placeholder="Usuario propietario" autocomplete="username" />
@@ -1049,8 +1041,7 @@
         <input type="password" id="ownerPassConfirmInput" placeholder="Repite tu nueva contraseña" autocomplete="new-password" />
       </div>
 
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-        <button type="button" class="btn-soft btn-sm" id="createNewOwnerHomeBtn">+ Crear casa nueva</button>
+      <div style="display:flex; justify-content:flex-end;">
         <button type="button" class="btn-blue" id="enterOwnerBtn">Entrar</button>
       </div>
     </div>
@@ -1058,11 +1049,8 @@
     <!-- Panel Acceso Empleada -->
     <div id="empLoginPanel" class="card stack hidden">
       <div style="display:flex; justify-content:space-between; align-items:center;">
-        <span class="section-kicker" id="empLoginPanelTitle" style="margin:0;">Acceso empleada</span>
-        <button type="button" class="btn-soft btn-sm" id="closeEmpPanelBtn">Cerrar</button>
+        <span class="section-kicker" id="empLoginPanelTitle" style="margin:0;">Alta empleada</span>
       </div>
-
-      <div id="savedEmpHouseChips" class="row-wrap"></div>
 
       <input type="text" id="empUserInput" placeholder="Tu usuario / nombre" autocomplete="username" />
       <input type="password" id="empPassInput" placeholder="Tu contraseña" autocomplete="current-password" />
@@ -1071,13 +1059,12 @@
         <input type="password" id="empPassConfirmInput" placeholder="Repite tu nueva contraseña" autocomplete="new-password" />
       </div>
 
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-        <button type="button" class="btn-soft btn-sm" id="createEmpHouseFromLoginBtn">+ Crear casa nueva</button>
+      <div style="display:flex; justify-content:flex-end;">
         <button type="button" class="btn-green" id="enterEmpBtn">Entrar a mis casas</button>
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · v2.9 optimizada 15-12-2026 · Enlaces casa-persona (lnk_) · Sincronizar · Migrar a código único · PBKDF2 · Firebase</div>
+    <div class="login-footer">HomeControl · v3.0 optimizada 15-12-2026 · Enlaces casa-persona (lnk_) · Sincronizar · Migrar a código único · PBKDF2 · Firebase</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -1835,6 +1822,15 @@
         const inviteObj = { token: tok, role: safeRole, linkId, createdBy: sess.ownerName || "Propietario", createdAt: Date.now(), used: false };
         if (empId) inviteObj.empId = empId;
         if (presetName) inviteObj.presetName = presetName;
+        // v3.0: compartir NO exige migrar. Antes de invitar se sube la casa
+        // completa a Firebase (aunque su código sea MARTIN), para que en el
+        // otro aparato la casa exista entera y la invitación se pueda aceptar.
+        await ensureFirebaseAuthReady();
+        const homePushed = await pushFullNormalizedHomeToFirebase(db);
+        if (!homePushed) {
+          toast("No se pudo subir tu casa a Firebase antes de invitar. Revisa la conexión y vuelve a intentarlo; no envíes ningún enlace");
+          return null;
+        }
         const saved = await fbWriteInviteAtomic(inviteObj);
         if (!saved) {
           toast("No se pudo guardar la invitación en Firebase. Revisa la conexión y vuelve a intentarlo; no envíes el enlace");
@@ -1843,8 +1839,12 @@
         // Verificación: leerla de Firebase antes de enseñar el enlace. Si no
         // aparece ahí, en el otro aparato dirá "no existe o no es válida".
         try {
-          const check = await fetchHomeOnceFromFirebase(db.homeCode);
-          const found = check && check.invites && check.invites[tok];
+          let found = null;
+          for (let i = 0; i < 3 && !found; i++) {
+            if (i > 0) await new Promise((r) => setTimeout(r, 700 * i));
+            const check = await fetchHomeOnceFromFirebase(db.homeCode);
+            found = check && check.invites && check.invites[tok];
+          }
           if (!found) {
             toast("La invitación se guardó en este aparato pero NO aparece en Firebase para la casa " + db.homeCode + ". No envíes el enlace; comprueba internet y vuelve a generarlo");
             try { console.error("[HomeControl] invite no encontrada tras guardar", { homeCode: db.homeCode, token: tok }); } catch (_) {}
@@ -1904,7 +1904,10 @@
         const defaultDesc = safeRole === "owner"
           ? "Envía este enlace de un solo uso a otro propietario para que cree su usuario y contraseña y entre en esta casa. Tendrá acceso completo, igual que tú."
           : "Envía este enlace privado a la empleada para que configure su contraseña y se conecte a esta casa:";
-        openShareLinkModal(title || defaultTitle, desc || defaultDesc, inv.url);
+        const martinNote = !isUniqueHomeId(db.homeCode)
+          ? " Nota: tu casa aún usa el código compartido " + db.homeCode + "; el enlace funciona igual, pero quien conozca ese código podría cargar la casa. Cuando puedas, migra a código único."
+          : "";
+        openShareLinkModal(title || defaultTitle, (desc || defaultDesc) + martinNote, inv.url);
       }
       async function shareEmployeeInvite({ empId, presetName, title, desc } = {}) {
         return shareInvite({ role: "emp", empId, presetName, title, desc });
@@ -3420,7 +3423,6 @@
 
         const invBanner = document.getElementById("inviteLandingBanner");
         const homeCard = document.getElementById("homeCodeCard");
-        const roleWrap = document.getElementById("roleSelectorWrap");
         const ownerPanel = document.getElementById("ownerLoginPanel");
         const empPanel = document.getElementById("empLoginPanel");
         const ownerConfirmWrap = document.getElementById("ownerInvitePassConfirmWrap");
@@ -3441,7 +3443,6 @@
               : "Crea o confirma tu usuario y contraseña para unirte a esta casa.";
 
           homeCard.classList.add("hidden");
-          roleWrap.classList.add("hidden");
 
           if (pendingInvite.role === "owner") {
             ownerPanel.classList.remove("hidden");
@@ -3449,7 +3450,6 @@
             ownerConfirmWrap.classList.remove("hidden");
             document.getElementById("ownerLoginPanelTitle").textContent = `Alta Propietario · ${hLabel}`;
             document.getElementById("enterOwnerBtn").textContent = "Activar mi cuenta y entrar";
-            document.getElementById("createNewOwnerHomeBtn").classList.add("hidden");
             if (pendingInvite.presetName && !document.getElementById("ownerNameInput").value) {
               document.getElementById("ownerNameInput").value = pendingInvite.presetName;
             }
@@ -3459,7 +3459,6 @@
             empConfirmWrap.classList.remove("hidden");
             document.getElementById("empLoginPanelTitle").textContent = `Alta Empleada · ${hLabel}`;
             document.getElementById("enterEmpBtn").textContent = "Unirme a la casa y entrar";
-            document.getElementById("createEmpHouseFromLoginBtn").classList.add("hidden");
             if (pendingInvite.presetName && !document.getElementById("empUserInput").value) {
               document.getElementById("empUserInput").value = pendingInvite.presetName;
             }
@@ -3471,21 +3470,17 @@
         const mlc2 = document.getElementById("mainLoginCard");
         if (mlc2) mlc2.classList.remove("hidden");
         homeCard.classList.remove("hidden");
-        roleWrap.classList.remove("hidden");
+        ownerPanel.classList.add("hidden");
+        empPanel.classList.add("hidden");
         ownerConfirmWrap.classList.add("hidden");
         empConfirmWrap.classList.add("hidden");
-        document.getElementById("ownerLoginPanelTitle").textContent = "Acceso propietario";
+        document.getElementById("ownerLoginPanelTitle").textContent = "Alta propietario";
         document.getElementById("enterOwnerBtn").textContent = "Entrar";
-        document.getElementById("createNewOwnerHomeBtn").classList.remove("hidden");
-        document.getElementById("empLoginPanelTitle").textContent = "Acceso empleada";
+        document.getElementById("empLoginPanelTitle").textContent = "Alta empleada";
         document.getElementById("enterEmpBtn").textContent = "Entrar a mis casas";
-        document.getElementById("createEmpHouseFromLoginBtn").classList.remove("hidden");
 
         document.getElementById("homeCodeInput").value = activeHomeCode === "MARTIN" ? "MARTIN" : activeHomeCode;
         document.getElementById("homeDetectedHint").textContent = `Casa seleccionada: ${getDisplayHomeName(db)}`;
-        document.getElementById("empCountLabel").textContent = empHouses.length
-          ? `${empHouses.length} casa(s) guardada(s)`
-          : "Mis casas y fichajes";
 
         // Chips propietarios guardados
         const chipsWrap = document.getElementById("savedOwnerChips");
@@ -3521,6 +3516,7 @@
             const pHome = btn.getAttribute("data-prof-home");
             selectedOwnerProfileId = pId || null;
             document.getElementById("ownerNameInput").value = pName;
+            document.getElementById("mainLoginIdInput").value = pName;
             if (pHome) {
               activeHomeCode = normalizeCode(pHome);
               db = loadHomeState(activeHomeCode);
@@ -3545,7 +3541,7 @@
             const hCode = normalizeCode(btn.getAttribute("data-ehome"));
             const eUser = btn.getAttribute("data-euser") || "";
             activeHomeCode = hCode;
-            if (eUser) document.getElementById("empUserInput").value = eUser;
+            if (eUser) { document.getElementById("empUserInput").value = eUser; document.getElementById("mainLoginIdInput").value = eUser; }
             const remote = await fetchHomeOnceFromFirebase(hCode);
             if (remote) db = remote;
             else db = loadHomeState(hCode);
@@ -5440,13 +5436,6 @@
         document.getElementById("loadHomeBtn").onclick = loadHomeAction;
         document.getElementById("homeCodeInput").onchange = loadHomeAction;
 
-        document.getElementById("chooseOwnerBtn").onclick = () => {
-          document.getElementById("chooseOwnerBtn").classList.add("active-owner");
-          document.getElementById("chooseEmpBtn").classList.remove("active-emp");
-          document.getElementById("ownerLoginPanel").classList.remove("hidden");
-          document.getElementById("empLoginPanel").classList.add("hidden");
-          renderLogin();
-        };
 
         document.getElementById("mainLoginOwnerBtn").onclick = async () => {
           const idVal = (document.getElementById("mainLoginIdInput").value || "").trim();
@@ -5469,23 +5458,8 @@
           document.getElementById("enterEmpBtn").click();
         };
 
-        document.getElementById("chooseEmpBtn").onclick = () => {
-          document.getElementById("chooseEmpBtn").classList.add("active-emp");
-          document.getElementById("chooseOwnerBtn").classList.remove("active-owner");
-          document.getElementById("empLoginPanel").classList.remove("hidden");
-          document.getElementById("ownerLoginPanel").classList.add("hidden");
-          renderLogin();
-        };
 
-        document.getElementById("closeOwnerPanelBtn").onclick = () => {
-          document.getElementById("ownerLoginPanel").classList.add("hidden");
-          document.getElementById("chooseOwnerBtn").classList.remove("active-owner");
-        };
 
-        document.getElementById("closeEmpPanelBtn").onclick = () => {
-          document.getElementById("empLoginPanel").classList.add("hidden");
-          document.getElementById("chooseEmpBtn").classList.remove("active-emp");
-        };
 
         document.getElementById("deleteSelectedOwnerProfileBtn").onclick = () => {
           if (selectedOwnerProfileId) openDeleteOwnerProfileModal(selectedOwnerProfileId);

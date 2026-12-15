@@ -1077,7 +1077,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · v2.8 optimizada 15-12-2026 · Enlaces casa-persona (lnk_) · Sincronizar · Migrar a código único · PBKDF2 · Firebase</div>
+    <div class="login-footer">HomeControl · v2.9 optimizada 15-12-2026 · Enlaces casa-persona (lnk_) · Sincronizar · Migrar a código único · PBKDF2 · Firebase</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -1916,17 +1916,60 @@
       // MARTIN carga esa misma casa y tu usuario puede no estar en Firebase.
       // Esta migración copia TODA tu casa (propietarios, empleadas, turnos,
       // tareas, chats y cierres) a un código único nuevo y lo verifica en Firebase.
+      // Lee una casa de Firebase reintentando: justo tras crear un nodo nuevo,
+      // la primera lectura puede venir vacía (caché/confirmación del servidor)
+      // aunque la escritura haya ido bien. Devuelve {home, reason}.
+      async function fetchHomeWithRetries(code, attempts = 5) {
+        let reason = "sin datos";
+        for (let i = 0; i < attempts; i++) {
+          if (i > 0) await new Promise((r) => setTimeout(r, 700 * i));
+          try {
+            await ensureFirebaseAuthReady();
+            if (!rtdb) { reason = "Firebase no está conectado en este aparato"; break; }
+            const snap = await rtdb.ref("homes/" + normalizeCode(code)).once("value");
+            const val = snap.val();
+            if (!val) { reason = "sin datos en el código nuevo"; continue; }
+            const owners = val.owners && typeof val.owners === "object" ? Object.keys(val.owners).length : 0;
+            if (!owners) { reason = "la copia llegó sin propietarios"; continue; }
+            const norm = normalizeHomeObject(val, normalizeCode(code));
+            persistHomeLocalOnly(norm);
+            return { home: norm, reason: "" };
+          } catch (err) {
+            reason = "error de lectura: " + String((err && err.message) || err || "desconocido");
+            fbLogError("leer copia migrada intento " + (i + 1), err);
+          }
+        }
+        return { home: null, reason };
+      }
       async function migrateHomeToUniqueCode() {
         if (isUniqueHomeId(db.homeCode)) { toast("Tu casa ya tiene código único: " + db.homeCode); return null; }
+        const oldState = db;
         const alias = getDisplayHomeName(db);
         const newId = generateUniqueFirebaseHomeId(alias);
         const newState = { ...JSON.parse(JSON.stringify(db)), homeCode: newId, homeAlias: alias, updatedAt: Date.now() };
+        if (!newState.owners || !Object.keys(newState.owners).length) {
+          toast("Tu casa no tiene propietarios que copiar. No se ha migrado nada");
+          return null;
+        }
         persistHomeLocalOnly(newState);
-        const ok = await pushFullNormalizedHomeToFirebase(newState);
-        if (!ok) { toast("No se pudo copiar tu casa a Firebase. Revisa internet y vuelve a intentarlo"); return null; }
-        const check = await fetchHomeOnceFromFirebase(newId);
-        if (!check || !check.owners || !Object.keys(check.owners).length) {
-          toast("La copia no aparece en Firebase. No cambies de casa todavía, vuelve a intentarlo");
+        toast("Copiando tu casa a Firebase con código único...");
+        await ensureFirebaseAuthReady();
+        let check = null;
+        let reason = "";
+        // Dos rondas de escritura+lectura: si la primera lectura viene vacía,
+        // se reescribe la copia y se vuelve a leer con reintentos.
+        for (let round = 0; round < 2 && !check; round++) {
+          const ok = await pushFullNormalizedHomeToFirebase(newState);
+          if (!ok) { reason = "Firebase rechazó la escritura"; continue; }
+          const res = await fetchHomeWithRetries(newId, 5);
+          check = res.home;
+          reason = res.reason;
+        }
+        if (!check) {
+          // La casa antigua sigue activa y usable: no se cambia nada.
+          db = oldState;
+          try { console.error("[HomeControl] Migración no verificada", { newId, reason }); } catch (_) {}
+          toast("La copia no se pudo verificar en Firebase (" + reason + "). Tu casa sigue como estaba, sin cambios. Vuelve a intentarlo");
           return null;
         }
         // Los enlaces casa-persona pasan a apuntar al código único nuevo.
@@ -3133,7 +3176,7 @@
 
       function pushFullNormalizedHomeToFirebase(stateObj = db) {
         const root = fbHomeRef(stateObj.homeCode);
-        if (!root || isApplyingRemote) return;
+        if (!root || isApplyingRemote) return Promise.resolve(false);
         const payload = {
           homeCode: stateObj.homeCode,
           homeAlias: getDisplayHomeName(stateObj),

@@ -199,7 +199,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · v4.3 · 15-12-2026</div>
+    <div class="login-footer">HomeControl · v4.4 · 15-12-2026</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -1121,7 +1121,9 @@
           const extra = await findLinksForPerson({ personId: otherId });
           all = links.concat(extra);
         }
-        let entries = dedupeHouseEntries(all);
+        // v4.4: cada botón entra en su rol. Como empleada solo sus casas
+        // de empleada (calendario); como propietario solo las suyas.
+        let entries = dedupeHouseEntries(all).filter((e) => e.role === role);
         const alive = [];
         for (const entry of entries) {
           if (isHouseDeletedLocally(entry.houseId)) continue;
@@ -1276,6 +1278,155 @@
           }
           return link;
         } catch (err) { fbLogError("autorrelleno de enlace", err); return null; }
+      }
+
+      // ===== v4.4: la empleada entra directa a su calendario =====
+      // Al entrar como empleada NO se elige casa: su pantalla principal es
+      // el calendario con todas sus casas. «Tus casas» queda solo para el
+      // propietario, que sí elige qué casa gestionar.
+      function loginDestinationForRole(role, entries) {
+        const list = Array.isArray(entries) ? entries : [];
+        if (role === "employee") return list.length ? "employee-calendar" : "employee-no-houses";
+        return list.length ? "owner-picker" : "owner-recovery";
+      }
+      function findEmployeeRecordForEntry(home, entry, user) {
+        const personId = entry.personId || user.employeeId || "";
+        return getActiveEmployees(home).find((e) => e && (
+          (personId && (e.employeeId === personId || e.id === personId)) ||
+          (user.userId && e.userId === user.userId) ||
+          (user.email && normalizeEmail(e.email) === normalizeEmail(user.email))
+        )) || null;
+      }
+      // Registra TODAS las casas enlazadas de la empleada (color por casa,
+      // datos separados por código en multiHomeCache) y abre su calendario
+      // con «Todas las casas». Internamente queda una casa activa (la
+      // preferida o la primera) porque fichar/chat trabajan sobre una,
+      // pero ella no tiene que elegirla al entrar.
+      async function enterEmployeeDirectToCalendar(entries, user, opts = {}) {
+        const empEntries = (entries || []).filter((e) => e && e.role === "employee" && e.houseId);
+        if (!empEntries.length) { openEmployeeNoHousesModal(user, opts.loginId || "", opts.pass || ""); return false; }
+        // v4.2: nada de la cuenta anterior en memoria ni en listeners.
+        detachAllMultiHomeListeners();
+        Object.keys(multiHomeCache).forEach((k) => delete multiHomeCache[k]);
+        sess.userId = user.userId || "";
+        sess.role = "employee";
+        sess.ownerId = "";
+        sess.ownerName = "";
+        sess.selectedEmpId = null;
+        const loaded = [];
+        let failed = 0;
+        for (const entry of empEntries) {
+          const code = normalizeCode(entry.houseId);
+          let home = null;
+          try { home = await fetchHomeOnceFromFirebase(code); } catch (err) { fbLogError("cargar casa de empleada", err); }
+          if (!home) {
+            const cached = loadHomeState(code);
+            if (cached && normalizeCode(cached.homeCode || "") === code &&
+                Object.keys(cached.employees || {}).length) home = cached;
+          }
+          let empRec = null;
+          if (home) {
+            await recoverMissingLinkedPeople(home);
+            empRec = findEmployeeRecordForEntry(home, entry, user);
+            if (!empRec) {
+              const res = await ensurePersonRecordInHouse(home, "employee", {
+                personId: entry.personId || user.employeeId,
+                userId: user.userId, linkId: entry.linkId,
+                name: user.username || entry.personName, email: user.email
+              });
+              empRec = res.record;
+              await repairHouseAccess(home);
+              if (!res.verified) toast("Tu ficha en " + entry.homeName + " no se pudo guardar en Firebase (" + (getLastFbPushErrorText() || "sin detalle") + ")", 8000);
+            }
+            multiHomeCache[code] = home;
+            persistHomeLocalOnly(home);
+          } else {
+            failed++;
+            multiHomeCache[code] = loadHomeState(code);
+          }
+          const empId = empRec ? empRec.id : (entry.personId || user.employeeId || "");
+          upsertEmpHouseEntry({
+            homeCode: code,
+            homeAlias: entry.homeName,
+            ownerLabel: entry.homeName,
+            empId,
+            empName: (empRec && empRec.name) || user.username || entry.personName || "",
+            userId: user.userId,
+            color: entry.color || undefined,
+            homeType: home ? (isEmployeeManagedHouse(home, entry) ? "employee" : "owner")
+                           : (entry.homeType || "")
+          });
+          if (home && empRec) loaded.push({ entry, code, home, empRec });
+        }
+        if (!loaded.length) {
+          sess.loggedIn = false; sess.role = null;
+          toast("No se pudo cargar ninguna de tus casas desde Firebase. Revisa la conexión y vuelve a intentarlo", 7000);
+          renderLogin();
+          return false;
+        }
+        const preferred = normalizeCode(opts.preferredHouseCode || sess.homeCode || "");
+        const active = loaded.find((x) => x.code === preferred) || loaded[0];
+        // Reparar/completar la cuenta global sin pisar contraseña ni roles.
+        ensureGlobalAccount({
+          userId: user.userId,
+          ownerId: user.ownerId || undefined,
+          employeeId: active.entry.personId || user.employeeId || active.empRec.employeeId || active.empRec.id,
+          username: user.username || active.empRec.name || "",
+          email: user.email || "",
+          role: "employee"
+        });
+        activeHomeCode = active.code;
+        db = active.home;
+        sess.loggedIn = true;
+        sess.role = "employee";
+        sess.homeCode = active.code;
+        sess.employeeId = active.empRec.id;
+        sess.empUserName = active.empRec.name;
+        sess.userId = active.empRec.userId || user.userId;
+        sess.ownerId = "";
+        sess.ownerName = "";
+        sess.selectedEmpId = null;
+        sess.empTab = opts.preserveTab && sess.empTab ? sess.empTab : "cal";
+        if (!opts.preserveTab) sess.empCalHouseFilter = "all";
+        registerAlertBaseline(db.chats);
+        refreshNow();
+        subscribeHome(active.code);
+        if (failed) toast(failed + " casa(s) no se pudieron cargar ahora; se reintentará al sincronizar", 6000);
+        return true;
+      }
+      // Empleada sin casas enlazadas: mensaje claro, sin selector vacío.
+      // Puede crear una casa que gestione ella, recuperar una que ya
+      // tuviera, o esperar a que un propietario la invite.
+      function openEmployeeNoHousesModal(user, loginId, pass) {
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+        if (!bg || !box) return;
+        box.innerHTML = `
+          <h3 style="margin:0 0 8px;">Aún no tienes casas</h3>
+          <p class="muted" style="margin:0 0 12px; font-size:13px;">Tu cuenta de empleada existe, pero todavía no está enlazada a ninguna casa. Puedes crear una casa que gestiones tú, recuperar una casa que ya tuvieras con su código, o esperar a que un propietario te invite con su enlace.</p>
+          <div class="stack" style="gap:8px;">
+            <button type="button" class="btn-green" id="mEmpNoHousesCreate">Crear casa que gestiono yo</button>
+            <button type="button" class="btn-soft" id="mEmpNoHousesRecover">Ya tenía casa</button>
+            <button type="button" class="btn-soft" id="mEmpNoHousesClose">Cerrar</button>
+          </div>`;
+        bg.classList.remove("hidden");
+        document.getElementById("mEmpNoHousesClose").onclick = () => bg.classList.add("hidden");
+        document.getElementById("mEmpNoHousesRecover").onclick = () => openRecoverHouseModal("employee", loginId || (user && user.email) || "", pass || "");
+        document.getElementById("mEmpNoHousesCreate").onclick = () => {
+          // Identidad provisional solo para crear su primera casa; si
+          // cancela, se limpia y vuelve al login sin sesión abierta.
+          sess.loggedIn = false;
+          sess.role = "employee";
+          sess.userId = (user && user.userId) || "";
+          sess.employeeId = (user && user.employeeId) || "";
+          sess.empUserName = (user && user.username) || "";
+          sess.ownerId = ""; sess.ownerName = "";
+          db = getEmptyHomeState("SIN-CASA", "SIN CASA");
+          if (sess.employeeId) db.employees[sess.employeeId] = { id: sess.employeeId, employeeId: sess.employeeId, userId: sess.userId, name: sess.empUserName, email: (user && user.email) || "" };
+          openEmployeeCreateHouseModal({
+            onCancel: () => { clearSession(); renderLogin(); }
+          });
+        };
       }
       async function enterHouseFromMyHouses(entry, user) {
         const code = normalizeCode(entry.houseId);
@@ -1441,6 +1592,19 @@
         if (!user) { renderApp(); return; }
         try {
           const entries = await collectHousesForUser(user, entry.role);
+          if (entry.role === "employee") {
+            // v4.4: la empleada vuelve a su calendario, sin «Tus casas».
+            if (!entries.length) {
+              if (sess.loggedIn && sess.role === "employee") clearSession();
+              renderLogin();
+              openEmployeeNoHousesModal(user, user.email || "", "");
+              return;
+            }
+            if (sess.loggedIn && sess.role === "employee") {
+              await enterEmployeeDirectToCalendar(entries, user, { preserveTab: true });
+            } else renderApp();
+            return;
+          }
           if (entries.length) openMyHousesModal(entries, user);
           else { renderApp(); toast("Ya no tienes casas enlazadas con esta cuenta"); }
         } catch (_) { renderApp(); }
@@ -1636,9 +1800,9 @@
         if (deleteBtn) deleteBtn.onclick = () => openDeleteHouseConfirm(entry, user, opts.totalHouses);
       }
 
-      // Intenta el flujo nuevo. Devuelve true si ya lo ha resuelto (lista
-      // mostrada o error claro); false si no hay cuenta global y toca el
-      // flujo antiguo por código de casa.
+      // Flujo de entrada con correo/usuario. Propietario: «Tus casas»
+      // para elegir. Empleada (v4.4): directa a su calendario con todas
+      // sus casas, sin elegir casa al entrar.
       async function tryGlobalLoginAndShowHouses(loginId, pass, role) {
         if (!rtdb) {
           toast("Sin conexión con Firebase ahora mismo. Revisa internet o recupera tu casa con su código", 6000);
@@ -1683,12 +1847,22 @@
           openRecoverHouseModal(role, loginId, pass);
           return true;
         }
-        if (!entries.length) {
-          toast("Tu cuenta existe pero no tiene casas enlazadas todavía. Entra una vez con el código de tu casa y la próxima vez te saldrá aquí", 7000);
+        try { localStorage.setItem("hc_my_links_v1", JSON.stringify({ userId: result.user.userId || "", links: entries })); } catch (_) {}
+        const destination = loginDestinationForRole(role, entries);
+        if (destination === "employee-calendar") {
+          // v4.4: directa a su calendario con todas sus casas, sin elegir.
+          await enterEmployeeDirectToCalendar(entries, result.user, { loginId, pass });
+          return true;
+        }
+        if (destination === "employee-no-houses") {
+          openEmployeeNoHousesModal(result.user, loginId, pass);
+          return true;
+        }
+        if (destination === "owner-recovery") {
+          toast("Tu cuenta existe pero no tiene casas de propietario enlazadas todavía. Entra una vez con el código de tu casa y la próxima vez te saldrá aquí", 7000);
           openRecoverHouseModal(role, loginId, pass);
           return true;
         }
-        try { localStorage.setItem("hc_my_links_v1", JSON.stringify({ userId: result.user.userId || "", links: entries })); } catch (_) {}
         openMyHousesModal(entries, result.user);
         return true;
       }
@@ -1767,6 +1941,25 @@
           if (recRole === "owner") await fbWriteOwnerAtomic(record, targetDb);
           else await fbWriteEmployeeAtomic(record, targetDb);
           await repairIdentityAfterLegacyLogin({ role: recRole, record, loginId: email || login, stateObj: targetDb });
+          if (recRole === "employee") {
+            // v4.4: recuperada como empleada, directa a su calendario
+            // con todas sus casas (esta casa como activa interna).
+            const recoveredUser = {
+              userId: record.userId || "",
+              employeeId: record.employeeId || record.id || "",
+              username: record.name || "",
+              email: record.email || email || ""
+            };
+            let recoveredEntries = [];
+            try { recoveredEntries = await collectHousesForUser(recoveredUser, "employee"); } catch (err) { fbLogError("listar casas tras recuperar", err); }
+            if (!recoveredEntries.some((e) => normalizeCode(e.houseId) === code)) {
+              recoveredEntries.push({ houseId: code, role: "employee", linkId: record.linkId || "", personId: recoveredUser.employeeId, userId: recoveredUser.userId, personName: record.name || "", color: "", homeType: "", homeName: getDisplayHomeName(targetDb) });
+            }
+            bg.classList.add("hidden");
+            const entered = await enterEmployeeDirectToCalendar(recoveredEntries, recoveredUser, { preferredHouseCode: code, loginId: email || login, pass: password });
+            if (entered) toast("Casa recuperada. La próxima vez entra solo con tu correo o usuario y contraseña", 6000);
+            return;
+          }
           activeHomeCode = code;
           db = targetDb;
           sess.loggedIn = true;
@@ -2240,8 +2433,8 @@
         if (h.userId) return Boolean(uid && String(h.userId) === uid);
         if (h.empId) return Boolean(eid && String(h.empId) === eid);
         // v4.2: entrada antigua sin cuenta ni empleada atribuible: no se
-        // muestra a ninguna cuenta en este aparato. Al entrar por «Tus
-        // casas» se vuelve a registrar ya ligada a su dueña.
+        // muestra a ninguna cuenta en este aparato. Al entrar con su
+        // correo se vuelve a registrar ya ligada a su dueña.
         return false;
       }
       function empHousesForCurrentUser() {
@@ -4211,14 +4404,32 @@
           const hState = multiHomeCache[normalizeCode(h.homeCode)] || loadHomeState(h.homeCode);
           const hasActiveHere = Boolean(getActiveShift(h.empId, hState));
           return `
-            <button type="button" class="house-pill ${isCur ? "selected" : ""}" data-switch-house="${escapeHtml(h.homeCode)}"
-              style="${isCur ? `border-color:${escapeHtml(col)}; background:${escapeHtml(col)}14;` : ""}">
-              <span class="home-color-dot" style="background:${escapeHtml(col)};"></span>
-              <span>${escapeHtml(h.ownerLabel || h.homeAlias)}${h.homeType === "employee" ? " · La gestiono yo" : ""}</span>
-              ${hasActiveHere ? `<span class="badge b-active" style="padding:1px 6px; font-size:10px;">Activa</span>` : ""}
-            </button>
+            <span style="display:inline-flex; align-items:center; gap:2px;">
+              <button type="button" class="house-pill ${isCur ? "selected" : ""}" data-switch-house="${escapeHtml(h.homeCode)}"
+                style="${isCur ? `border-color:${escapeHtml(col)}; background:${escapeHtml(col)}14;` : ""}">
+                <span class="home-color-dot" style="background:${escapeHtml(col)};"></span>
+                <span>${escapeHtml(h.ownerLabel || h.homeAlias)}${h.homeType === "employee" ? " · La gestiono yo" : ""}</span>
+                ${hasActiveHere ? `<span class="badge b-active" style="padding:1px 6px; font-size:10px;">Activa</span>` : ""}
+              </button>
+              <button type="button" class="btn-soft btn-sm" data-manage-emp-house="${escapeHtml(h.homeCode)}" title="Gestionar ${escapeHtml(h.ownerLabel || h.homeAlias)}" aria-label="Gestionar ${escapeHtml(h.ownerLabel || h.homeAlias)}" style="min-height:32px; padding:4px 8px;">Gestionar</button>
+            </span>
           `;
         }).join("");
+
+        pillsRow.querySelectorAll("[data-manage-emp-house]").forEach((btn) => {
+          btn.onclick = () => {
+            const targetCode = normalizeCode(btn.getAttribute("data-manage-emp-house"));
+            const h = empHousesForCurrentUser().find((x) => normalizeCode(x.homeCode) === targetCode);
+            if (!h) return;
+            const hState = multiHomeCache[targetCode] || loadHomeState(targetCode);
+            const empRec = (h.empId && hState.employees && hState.employees[h.empId]) || emp;
+            openManageHouseModal(
+              { houseId: targetCode, homeName: h.ownerLabel || h.homeAlias, role: "employee", homeType: h.homeType || (isEmployeeManagedHouse(hState, h) ? "employee" : "owner"), personId: (empRec && (empRec.employeeId || empRec.id)) || h.empId || "", linkId: (empRec && empRec.linkId) || "", color: h.color || "" },
+              { userId: sess.userId, employeeId: (empRec && (empRec.employeeId || empRec.id)) || h.empId || "", username: emp.name, email: (empRec && empRec.email) || emp.email || "" },
+              { totalHouses: empHousesForCurrentUser().length }
+            );
+          };
+        });
 
         pillsRow.querySelectorAll("[data-switch-house]").forEach((btn) => {
           btn.onclick = () => {
@@ -4675,7 +4886,7 @@
       }
 
       // Modal para que la empleada cree una nueva casa/propietario y copie el enlace para el propietario
-      function openEmployeeCreateHouseModal() {
+      function openEmployeeCreateHouseModal(opts = {}) {
         const bg = document.getElementById("modalBg");
         const box = document.getElementById("modalBox");
         const defaultColor = pickNextHouseColor(empHouses);
@@ -4727,7 +4938,10 @@
           };
         });
 
-        document.getElementById("mEmpNewHouseCancel").onclick = () => bg.classList.add("hidden");
+        document.getElementById("mEmpNewHouseCancel").onclick = () => {
+          bg.classList.add("hidden");
+          if (typeof opts.onCancel === "function") opts.onCancel();
+        };
         document.getElementById("mEmpNewHouseSave").onclick = async () => {
           const houseLabel = (document.getElementById("mEmpNewHouseName").value || "").trim();
           const passRaw = (document.getElementById("mEmpNewHousePass").value || "").trim();
@@ -4808,6 +5022,10 @@
           bg.classList.add("hidden");
           activeHomeCode = newHomeId;
           db = newState;
+          // v4.4: si venía de «aún no tienes casas», la sesión queda
+          // abierta como empleada al crear su primera casa.
+          sess.loggedIn = true;
+          sess.role = "employee";
           sess.homeCode = newHomeId;
           sess.employeeId = empId;
           sess.empUserName = empName;

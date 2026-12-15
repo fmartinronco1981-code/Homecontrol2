@@ -198,7 +198,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · v3.8 · 15-12-2026</div>
+    <div class="login-footer">HomeControl · v3.9 · 15-12-2026</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -238,6 +238,7 @@
         <div class="muted" style="margin-top:10px;" id="empTodaySummary">Hoy acumulado: 0h 00m</div>
       </div>
 
+      <div class="card stack hidden" id="empManagedHouseCard"></div>
       <div class="card">
         <div class="chrono-top">
           <span class="section-kicker" id="empTasksTitle" style="margin:0;">TAREAS DE HOY</span>
@@ -296,6 +297,10 @@
         </div>
         <div id="empPayOwnersList" class="stack"></div>
       </div>
+      <div class="card stack">
+        <div class="card-title" style="margin-bottom:2px;"><span>Histórico de cobros</span><span class="muted">Se conserva aunque quites una casa</span></div>
+        <div id="empPayHistoryList" class="stack"></div>
+      </div>
     </div>
 
     <!-- Pestaña 4 Empleada: Chat -->
@@ -314,8 +319,8 @@
     </div>
 
     <div class="bottom-dock cols-4">
-      <button type="button" class="dock-btn active" data-emp-nav="fichar">Fichar</button>
-      <button type="button" class="dock-btn" data-emp-nav="cal">Calendario</button>
+      <button type="button" class="dock-btn active" data-emp-nav="cal">Calendario</button>
+      <button type="button" class="dock-btn" data-emp-nav="fichar">Casa</button>
       <button type="button" class="dock-btn" data-emp-nav="pay">Cobros</button>
       <button type="button" class="dock-btn" data-emp-nav="chat" id="empNavChatBtn">Chat</button>
     </div>
@@ -551,6 +556,7 @@
       const SESSION_KEY = "hc_visual_session_v6";
       const HOME_ALIAS_MAP_KEY = "hc_home_alias_map_v2";
       const DELETED_HOUSES_KEY = "hc_deleted_houses_v1";
+      const EMP_PAY_HISTORY_KEY = "hc_emp_pay_history_v1";
 
       const HOUSE_COLOR_PALETTE = [
         "#dc2626", // Rojo
@@ -835,7 +841,7 @@
       function normalizeLinkRole(role) {
         return role === "owner" ? "owner" : "employee";
       }
-      function buildLinkObject({ linkId, houseId, userId, personId, role, status, createdBy, inviteToken, personName } = {}) {
+      function buildLinkObject({ linkId, houseId, userId, personId, role, status, createdBy, inviteToken, personName, color, homeType } = {}) {
         const now = Date.now();
         const link = {
           linkId: linkId || generateLongEntityUUID("lnk"),
@@ -850,6 +856,8 @@
         if (personId) link.personId = personId;
         if (inviteToken) link.inviteToken = inviteToken;
         if (personName) link.personName = personName;
+        if (color) link.color = color;
+        if (homeType) link.homeType = homeType;
         return link;
       }
       function isLinkRevoked(link) {
@@ -961,7 +969,6 @@
       }
 
       // ===== Entrar con correo/usuario y ver «Tus casas» =====
-      // (v3.2) entrar con correo/usuario y ver «Tus casas» =====
       // La cuenta global (users/) guarda correo, usuario y contraseña
       // (PBKDF2 o SHA-256 antiguo). Solo tras verificar la contraseña se
       // buscan los enlaces activos (links/) y se listan las casas. Los
@@ -1006,7 +1013,7 @@
           const key = l.houseId + "|" + role;
           if (seen[key]) return;
           seen[key] = true;
-          entries.push({ houseId: l.houseId, role, linkId: l.linkId, personId: l.personId || "", userId: l.userId || "", personName: l.personName || "" });
+          entries.push({ houseId: l.houseId, role, linkId: l.linkId, personId: l.personId || "", userId: l.userId || "", personName: l.personName || "", color: l.color || "", homeType: l.homeType || "" });
         });
         return entries;
       }
@@ -1037,7 +1044,7 @@
           entry.homeName = "";
           try {
             const home = await fetchHomeOnceFromFirebase(entry.houseId);
-            if (home) entry.homeName = getDisplayHomeName(home);
+            if (home) { entry.homeName = getDisplayHomeName(home); entry.homeType = isEmployeeManagedHouse(home, entry) ? "employee" : "owner"; }
           } catch (err) { fbLogError("leer casa enlazada", err); }
           if (!entry.homeName) {
             try {
@@ -1200,8 +1207,8 @@
           sess.employeeId = empRec.id;
           sess.empUserName = empRec.name;
           sess.userId = empRec.userId || user.userId;
-          sess.empTab = "fichar";
-          upsertEmpHouseEntry({ homeCode: code, homeAlias: getDisplayHomeName(db), ownerLabel: getDisplayHomeName(db), empId: empRec.id, empName: empRec.name });
+          sess.empTab = "cal";
+          upsertEmpHouseEntry({ homeCode: code, homeAlias: getDisplayHomeName(db), ownerLabel: getDisplayHomeName(db), empId: empRec.id, empName: empRec.name, color: entry.color || undefined, homeType: isEmployeeManagedHouse(db, entry) ? "employee" : "owner" });
           registerAlertBaseline(db.chats);
           refreshNow();
           subscribeHome(code);
@@ -1306,6 +1313,7 @@
       async function leaveHouseAsEmployee(entry, user) {
         if (!rtdb) { toast("Firebase no está conectado en este aparato"); return false; }
         try {
+          await archiveEmployeePayHistory(entry, user);
           await ensureFirebaseAuthReady();
           const snap = await rtdb.ref("links").orderByChild("houseId").equalTo(entry.houseId).once("value");
           const all = Object.values(snap.val() || {});
@@ -1330,6 +1338,7 @@
         if (!rtdb) { toast("Firebase no está conectado en este aparato"); return false; }
         const code = normalizeCode(entry.houseId);
         try {
+          if (entry.role === "employee") await archiveEmployeePayHistory(entry, user);
           await ensureFirebaseAuthReady();
           const snap = await rtdb.ref("links").orderByChild("houseId").equalTo(code).once("value");
           const links = Object.values(snap.val() || {});
@@ -1423,15 +1432,18 @@
         const box = document.getElementById("modalBox");
         const localOnly = Boolean(opts.localOnly);
         const isOwner = entry.role === "owner";
+        const isManaged = !isOwner && entry.homeType === "employee";
         box.innerHTML = `
           <h3 style="margin:0 0 4px;">Gestionar ${escapeHtml(entry.homeName)}</h3>
           <p class="muted" style="margin:0 0 12px; font-size:13px;">${isOwner ? "Eres propietario" : "Eres empleada"} en esta casa.</p>
           <div class="stack" style="gap:8px;">
-            ${!localOnly && isOwner ? `<button type="button" class="btn-soft" id="mManageRename">Renombrar casa</button>` : ""}
+            ${!localOnly && (isOwner || isManaged) ? `<button type="button" class="btn-soft" id="mManageRename">Renombrar casa</button>` : ""}
+            ${!localOnly && !isOwner ? `<button type="button" class="btn-soft" id="mManageColor">Color en mi calendario</button>` : ""}
+            ${!localOnly && isManaged ? `<button type="button" class="btn-soft" id="mManageRate">Cambiar mi tarifa</button>` : ""}
             ${!localOnly && isOwner ? `<button type="button" class="btn-green" id="mManageRepair">Reparar accesos</button>` : ""}
             <button type="button" class="btn-soft" id="mManageRemoveLocal">Quitar acceso guardado de este aparato</button>
-            ${!localOnly && !isOwner ? `<button type="button" class="btn-soft" id="mManageLeave">Salir de esta casa</button>` : ""}
-            ${!localOnly && isOwner ? `<button type="button" class="btn-red" id="mManageDelete">Eliminar casa de Firebase</button>` : ""}
+            ${!localOnly && !isOwner && !isManaged ? `<button type="button" class="btn-soft" id="mManageLeave">Salir de esta casa</button>` : ""}
+            ${!localOnly && (isOwner || isManaged) ? `<button type="button" class="btn-red" id="mManageDelete">Eliminar casa</button>` : ""}
             ${localOnly ? `<p class="muted" style="margin:0; font-size:12px;">Para eliminar la casa de verdad o salir de ella, entra con tu correo y contraseña y gestiónala desde «Tus casas».</p>` : ""}
             <button type="button" class="btn-soft" id="mManageClose">Cerrar</button>
           </div>`;
@@ -1439,6 +1451,10 @@
         document.getElementById("mManageClose").onclick = () => bg.classList.add("hidden");
         const renameBtn = document.getElementById("mManageRename");
         if (renameBtn) renameBtn.onclick = () => openRenameHouseModal(entry, user);
+        const colorBtn = document.getElementById("mManageColor");
+        if (colorBtn) colorBtn.onclick = () => openEmpHouseColorModal(entry, user);
+        const rateBtn = document.getElementById("mManageRate");
+        if (rateBtn) rateBtn.onclick = () => openEmpManagedRateModal(entry, user);
         const repairBtn = document.getElementById("mManageRepair");
         if (repairBtn) repairBtn.onclick = async () => {
           repairBtn.disabled = true;
@@ -1468,7 +1484,7 @@
         if (leaveBtn) leaveBtn.onclick = () => {
           openManageConfirm({
             title: "Salir de esta casa",
-            body: "Tu acceso a <strong>" + escapeHtml(entry.homeName) + "</strong> quedará revocado. La casa seguirá existiendo para el propietario y las demás personas.",
+            body: "Tu acceso a <strong>" + escapeHtml(entry.homeName) + "</strong> quedará revocado. La casa seguirá existiendo para el propietario y las demás personas. Tu histórico de cobros se conserva.",
             confirmLabel: "Salir de la casa",
             danger: true,
             onConfirm: () => leaveHouseAsEmployee(entry, user)
@@ -1760,8 +1776,14 @@
         return {
           homeCode: cleanCode,
           homeAlias: resolvedAlias,
+          homeType: String(metaObj.homeType || raw.homeType || (raw.managedByEmployee || metaObj.managedByEmployee ? "employee" : "owner")),
+          managedByEmployee: Boolean(raw.managedByEmployee || metaObj.managedByEmployee || raw.homeType === "employee" || metaObj.homeType === "employee"),
+          managedByUserId: String(raw.managedByUserId || metaObj.managedByUserId || ""),
+          managedByEmployeeId: String(raw.managedByEmployeeId || metaObj.managedByEmployeeId || ""),
           masterPass: "1234",
           updatedAt: Date.now(),
+          homeType: "owner",
+          managedByEmployee: false,
           owners: {},
           invites: {},
           links: {},
@@ -1837,13 +1859,12 @@
 
       function pickNextHouseColor(existingList = empHouses) {
         const used = new Set((existingList || []).map((h) => String(h.color || "").toLowerCase()));
-        for (const c of HOUSE_COLOR_PALETTE) {
-          if (!used.has(c.toLowerCase())) return c;
-        }
-        return HOUSE_COLOR_PALETTE[(existingList || []).length % HOUSE_COLOR_PALETTE.length];
+        const free = HOUSE_COLOR_PALETTE.filter((c) => !used.has(c.toLowerCase()));
+        const pool = free.length ? free : HOUSE_COLOR_PALETTE;
+        return pool[Math.floor(Math.random() * pool.length)];
       }
 
-      function upsertEmpHouseEntry({ homeCode, homeAlias, ownerLabel, empId, empName, color }) {
+      function upsertEmpHouseEntry({ homeCode, homeAlias, ownerLabel, empId, empName, color, homeType }) {
         const cleanHome = normalizeCode(homeCode);
         if (!cleanHome) return null;
         const idx = empHouses.findIndex((h) => h && normalizeCode(h.homeCode) === cleanHome);
@@ -1856,6 +1877,7 @@
           empId: String(empId || (existing && existing.empId) || ""),
           empName: String(empName || (existing && existing.empName) || "").trim(),
           color: String(color || (existing && existing.color) || pickNextHouseColor(empHouses)),
+          homeType: String(homeType || (existing && existing.homeType) || ""),
           updatedAt: Date.now()
         };
         if (idx >= 0) empHouses[idx] = entry;
@@ -2253,7 +2275,7 @@
         historySelectedEmpId: loadedSess.historySelectedEmpId || "all",
         ownerBottomTab: loadedSess.ownerBottomTab || "shifts",
         ownerTopOverlay: null,
-        empTab: loadedSess.empTab || "fichar",
+        empTab: loadedSess.empTab || "cal",
         empCalHouseFilter: loadedSess.empCalHouseFilter || "all",
         empCalSelectedDayISO: loadedSess.empCalSelectedDayISO || todayISO(),
         empPayOwnerFilter: loadedSess.empPayOwnerFilter || "all",
@@ -2322,6 +2344,7 @@
               passHash: e.passHash || null,
               pass: e.pass !== undefined && e.pass !== null ? String(e.pass) : undefined,
               rate: Number(e.rate) || 10,
+              rateHistory: Array.isArray(e.rateHistory) ? e.rateHistory.filter((r) => r && Number(r.rate) > 0).map((r) => ({ rate: Number(r.rate), effectiveFrom: String(r.effectiveFrom || "1970-01-01") })) : undefined,
               dailyHours: Number(e.dailyHours) || 4,
               archived: isArch,
               archivedAt: e.archivedAt ? Number(e.archivedAt) : null
@@ -2760,6 +2783,10 @@
         const merged = { ...localState };
         merged.homeCode = localState.homeCode || remoteState.homeCode;
         merged.homeAlias = localState.homeAlias || remoteState.homeAlias;
+        merged.managedByEmployee = Boolean(localState.managedByEmployee || remoteState.managedByEmployee);
+        merged.homeType = merged.managedByEmployee ? "employee" : (localState.homeType || remoteState.homeType || "owner");
+        merged.managedByUserId = localState.managedByUserId || remoteState.managedByUserId || "";
+        merged.managedByEmployeeId = localState.managedByEmployeeId || remoteState.managedByEmployeeId || "";
         merged.updatedAt = Math.max(Number(localState.updatedAt || 0), Number(remoteState.updatedAt || 0));
         merged.owners = mergeIdMaps(localState.owners, remoteState.owners, false);
         merged.employees = mergeIdMaps(localState.employees, remoteState.employees, false);
@@ -3025,9 +3052,17 @@
           homeCode: stateObj.homeCode,
           homeAlias: getDisplayHomeName(stateObj),
           updatedAt: nowTs,
+          homeType: stateObj.homeType || (stateObj.managedByEmployee ? "employee" : "owner"),
+          managedByEmployee: Boolean(stateObj.managedByEmployee),
+          managedByUserId: stateObj.managedByUserId || "",
+          managedByEmployeeId: stateObj.managedByEmployeeId || "",
           meta: {
             homeCode: stateObj.homeCode,
             homeAlias: getDisplayHomeName(stateObj),
+            homeType: stateObj.homeType || (stateObj.managedByEmployee ? "employee" : "owner"),
+            managedByEmployee: Boolean(stateObj.managedByEmployee),
+            managedByUserId: stateObj.managedByUserId || "",
+            managedByEmployeeId: stateObj.managedByEmployeeId || "",
             updatedAt: nowTs
           },
           owners: stateObj.owners || {},
@@ -3188,7 +3223,8 @@
                 ownerLabel: h.ownerLabel || getDisplayHomeName(norm),
                 empId: matchedEmp.id,
                 empName: matchedEmp.name,
-                color: h.color
+                color: h.color,
+                homeType: isEmployeeManagedHouse(norm, h) ? "employee" : "owner"
               });
             }
 
@@ -3357,6 +3393,199 @@
       // ==========================================
       // VISTA EMPLEADA MULTI-HOGAR
       // ==========================================
+      // ===== v3.9: interfaz de empleada (tipos de casa, cobros e histórico) =====
+      function isEmployeeManagedHouse(stateObj, entry) {
+        if (entry && entry.homeType === "employee") return true;
+        if (entry && entry.homeType === "owner") return false;
+        if (!stateObj) return false;
+        if (stateObj.managedByEmployee || stateObj.homeType === "employee") return true;
+        const hasOwnerRecord = Object.values(stateObj.owners || {}).some((o) => o && o.name);
+        const hasActiveOwnerLink = Object.values(stateObj.links || {}).some((l) => l && l.role === "owner" && l.status === "active");
+        return !hasOwnerRecord && !hasActiveOwnerLink;
+      }
+      function rateForShift(emp, shift) {
+        const fallback = Number(emp && emp.rate) || 0;
+        const hist = emp && Array.isArray(emp.rateHistory) ? emp.rateHistory : [];
+        if (!hist.length) return fallback;
+        const day = String((shift && shift.dateISO) || todayISO());
+        let rate = fallback;
+        hist.slice().sort((a, b) => String(a.effectiveFrom).localeCompare(String(b.effectiveFrom))).forEach((r) => {
+          if (String(r.effectiveFrom || "1970-01-01") <= day && Number(r.rate) > 0) rate = Number(r.rate);
+        });
+        return rate;
+      }
+      function shiftEur(emp, shift) { return (shiftMinutes(shift) / 60) * rateForShift(emp, shift); }
+      function findCrossHouseOverlaps(startTs, endTs, excludeHouseCode, excludeShiftId) {
+        const out = [];
+        empHouses.forEach((h) => {
+          const code = normalizeCode(h.homeCode);
+          const hState = code === normalizeCode(db.homeCode) ? db : (multiHomeCache[code] || loadHomeState(code));
+          const empObj = (h.empId && hState.employees && hState.employees[h.empId]) ||
+            getAllEmployeesIncludingArchived(hState).find((e) => normalizeUsernameKey(e.name) === normalizeUsernameKey(h.empName || sess.empUserName));
+          if (!empObj) return;
+          getAllShiftsList(hState).forEach((s) => {
+            if (s.employeeId !== empObj.id) return;
+            if (code === normalizeCode(excludeHouseCode || "") && s.id === excludeShiftId) return;
+            if (Number(s.startTs) < Number(endTs) && Number(s.endTs || s.startTs) > Number(startTs)) {
+              out.push({ ...s, houseCode: code, houseLabel: h.ownerLabel || h.homeAlias || getDisplayHomeName(hState) });
+            }
+          });
+        });
+        return out;
+      }
+      function confirmCrossHouseOverlap(startTs, endTs, excludeShiftId) {
+        const overlaps = findCrossHouseOverlaps(startTs, endTs, db.homeCode, excludeShiftId);
+        if (!overlaps.length) return true;
+        const f = overlaps[0];
+        return window.confirm(`Ese turno se solapa con otro en ${f.houseLabel}: ${formatDMY(f.dateISO)} ${formatHHMM(f.startTs)} – ${formatHHMM(f.endTs)}. ¿Guardarlo igualmente?`);
+      }
+      function loadEmpPayHistory() {
+        try { const v = JSON.parse(localStorage.getItem(EMP_PAY_HISTORY_KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch (_) { return {}; }
+      }
+      function saveEmpPayHistoryLocal(map) { try { localStorage.setItem(EMP_PAY_HISTORY_KEY, JSON.stringify(map)); } catch (_) {} }
+      function buildPayHistorySnapshot(stateObj, empObj, houseLabel) {
+        const months = {};
+        getAllShiftsList(stateObj).filter((s) => s.employeeId === empObj.id).forEach((s) => {
+          const ym = String(s.dateISO || "").slice(0, 7); if (!/^\d{4}-\d{2}$/.test(ym)) return;
+          if (!months[ym]) months[ym] = { ym, mins: 0, eur: 0, pendingEur: 0, collected: false, closureAmount: null };
+          if (s.status === "confirmed") { months[ym].mins += shiftMinutes(s); months[ym].eur += shiftEur(empObj, s); }
+          if (s.status === "pending") months[ym].pendingEur += shiftEur(empObj, s);
+        });
+        Object.values(stateObj.closures || {}).filter((c) => c && c.employeeId === empObj.id && c.ym).forEach((c) => {
+          if (!months[c.ym]) months[c.ym] = { ym: c.ym, mins: 0, eur: 0, pendingEur: 0, collected: true, closureAmount: Number(c.amount) || 0 };
+          months[c.ym].closureAmount = Number(c.amount) || 0;
+          months[c.ym].collected = true;
+        });
+        Object.keys(months).forEach((ym) => {
+          if (isEmpMonthCollected(stateObj.homeCode, empObj.id, ym)) months[ym].collected = true;
+          months[ym].eur = Math.round(months[ym].eur * 100) / 100;
+          months[ym].pendingEur = Math.round(months[ym].pendingEur * 100) / 100;
+        });
+        return { houseId: normalizeCode(stateObj.homeCode), houseName: String(houseLabel || getDisplayHomeName(stateObj)).toUpperCase(), employeeId: empObj.id, employeeName: empObj.name, months, archivedAt: Date.now() };
+      }
+      async function archiveEmployeePayHistory(entry, user, opts = {}) {
+        try {
+          const code = normalizeCode(entry.houseId || entry.homeCode);
+          let home = (db && normalizeCode(db.homeCode) === code) ? db : (multiHomeCache[code] || loadHomeState(code));
+          if ((!home || !Object.keys(home.employees || {}).length) && rtdb) home = await fetchHomeOnceFromFirebase(code) || home;
+          if (!home) return false;
+          const personId = entry.personId || (user && user.employeeId) || "";
+          const empObj = Object.values(home.employees || {}).find((e) => e && ((personId && (e.id === personId || e.employeeId === personId)) || (user && user.userId && e.userId === user.userId) || normalizeUsernameKey(e.name) === normalizeUsernameKey((user && user.username) || sess.empUserName)));
+          if (!empObj) return false;
+          const snap = buildPayHistorySnapshot(home, empObj, entry.homeName);
+          const map = loadEmpPayHistory();
+          map[code] = snap;
+          saveEmpPayHistoryLocal(map);
+          if (opts.localOnly) return true;
+          const userId = (user && user.userId) || sess.userId || empObj.userId || "";
+          if (rtdb && userId) {
+            await ensureFirebaseAuthReady();
+            await rtdb.ref("users/" + sanitizeFirebaseKey(userId) + "/payHistory/" + sanitizeFirebaseKey(code)).set(sanitizeForFirebase(snap));
+          } else if (rtdb && empObj.id) {
+            await ensureFirebaseAuthReady();
+            await rtdb.ref("employees/" + sanitizeFirebaseKey(empObj.id) + "/payHistory/" + sanitizeFirebaseKey(code)).set(sanitizeForFirebase(snap));
+          }
+          return true;
+        } catch (err) { fbLogError("archivar histórico de cobros", err); return false; }
+      }
+      async function loadRemoteEmpPayHistory() {
+        const map = loadEmpPayHistory();
+        if (!rtdb || !sess.userId) return map;
+        try {
+          await ensureFirebaseAuthReady();
+          const snap = await rtdb.ref("users/" + sanitizeFirebaseKey(sess.userId) + "/payHistory").once("value");
+          const val = snap.val() || {};
+          Object.keys(val).forEach((k) => { if (val[k]) map[k] = val[k]; });
+          saveEmpPayHistoryLocal(map);
+        } catch (err) { fbLogError("leer histórico de cobros", err); }
+        return map;
+      }
+      function openEmpHouseColorModal(entry, user) {
+        const bg = document.getElementById("modalBg"); const box = document.getElementById("modalBox");
+        const cur = (empHouses.find((h) => normalizeCode(h.homeCode) === normalizeCode(entry.houseId)) || {}).color || entry.color || getHouseColor(entry.houseId);
+        box.innerHTML = `<h3 style="margin:0 0 10px;">Color de ${escapeHtml(entry.homeName)}</h3>
+          <div class="color-swatch-row">${HOUSE_COLOR_PALETTE.map((c) => `<button type="button" class="color-swatch ${c === cur ? "selected" : ""}" data-emp-color="${c}" style="background:${c};"></button>`).join("")}</div>
+          <div class="row-wrap" style="justify-content:flex-end; margin-top:12px;"><button type="button" class="btn-soft btn-sm" id="mEmpColorClose">Cerrar</button></div>`;
+        bg.classList.remove("hidden");
+        document.getElementById("mEmpColorClose").onclick = () => bg.classList.add("hidden");
+        box.querySelectorAll("[data-emp-color]").forEach((btn) => {
+          btn.onclick = async () => {
+            const color = btn.getAttribute("data-emp-color");
+            const found = empHouses.find((h) => normalizeCode(h.homeCode) === normalizeCode(entry.houseId));
+            if (found) { found.color = color; saveEmpHousesRegistry(); }
+            entry.color = color;
+            if (entry.linkId) {
+              const link = await fetchLinkFromFirebase(entry.linkId, db);
+              if (link) await saveLinkToFirebase({ ...link, color }, db);
+            }
+            bg.classList.add("hidden"); toast("Color guardado"); renderApp();
+          };
+        });
+      }
+      async function openEmpManagedRateModal(entry, user) {
+        const code = normalizeCode(entry.houseId);
+        let home = (db && normalizeCode(db.homeCode) === code) ? db : await fetchHomeOnceFromFirebase(code);
+        if (!home) { toast("No se pudo cargar la casa"); return; }
+        const empObj = Object.values(home.employees || {}).find((e) => e && ((entry.personId && (e.id === entry.personId || e.employeeId === entry.personId)) || (user && user.userId && e.userId === user.userId) || normalizeUsernameKey(e.name) === normalizeUsernameKey(sess.empUserName)));
+        if (!empObj) { toast("No se encontró tu ficha en esa casa"); return; }
+        const bg = document.getElementById("modalBg"); const box = document.getElementById("modalBox");
+        box.innerHTML = `<h3 style="margin:0 0 10px;">Mi tarifa en ${escapeHtml(entry.homeName)}</h3>
+          <label class="field-lbl">Tarifa (€/h) desde hoy<input type="number" step="0.5" min="0" id="mEmpRateInput" value="${Number(empObj.rate) || 0}" /></label>
+          <p class="muted">Los meses anteriores y cerrados no se recalculan.</p>
+          <div class="row-wrap" style="justify-content:flex-end; gap:8px;"><button type="button" class="btn-soft btn-sm" id="mEmpRateCancel">Cancelar</button><button type="button" class="btn-green btn-sm" id="mEmpRateSave">Guardar tarifa</button></div>`;
+        bg.classList.remove("hidden");
+        document.getElementById("mEmpRateCancel").onclick = () => bg.classList.add("hidden");
+        document.getElementById("mEmpRateSave").onclick = async () => {
+          const rate = Number(document.getElementById("mEmpRateInput").value);
+          if (!(rate > 0)) { toast("Pon una tarifa válida"); return; }
+          const hist = Array.isArray(empObj.rateHistory) ? empObj.rateHistory.slice() : [{ rate: Number(empObj.rate) || rate, effectiveFrom: "1970-01-01" }];
+          hist.push({ rate, effectiveFrom: todayISO() });
+          const updated = { ...empObj, rate, rateHistory: hist };
+          home.employees[empObj.id] = updated;
+          const ok = await fbWriteEmployeeAtomic(updated, home);
+          if (db && normalizeCode(db.homeCode) === code) db = home;
+          bg.classList.add("hidden");
+          toast(ok ? "Tarifa guardada desde hoy" : "Tarifa guardada en este aparato; Firebase la rechazó");
+          renderApp();
+        };
+      }
+
+      function renderEmpManagedHousePanel(emp, managedHouse, houseTitle) {
+        const card = document.getElementById("empManagedHouseCard");
+        if (!card) return;
+        card.classList.toggle("hidden", !managedHouse);
+        if (!managedHouse) { card.innerHTML = ""; return; }
+        const ym = todayISO().slice(0, 7);
+        const mShifts = getAllShiftsList().filter((s) => s.employeeId === emp.id && (s.dateISO || "").startsWith(ym))
+          .sort((a, b) => Number(a.startTs) - Number(b.startTs));
+        card.innerHTML = `
+          <div class="section-kicker" style="margin:0;">${escapeHtml(houseTitle)} · La gestiono yo</div>
+          <div class="muted">Mi tarifa: <strong>${formatEur(emp.rate)}/h</strong> · Yo pongo y ajusto mis turnos en esta casa.</div>
+          <div class="row-wrap" style="gap:8px;">
+            <button type="button" class="btn-green btn-sm" id="empManagedAddShiftBtn">＋ Añadir turno</button>
+            <button type="button" class="btn-soft btn-sm" id="empManagedCalBtn">Calendario de esta casa</button>
+            <button type="button" class="btn-soft btn-sm" id="empManagedManageBtn">Gestionar casa</button>
+          </div>
+          <div class="stack">
+            ${mShifts.length ? mShifts.map((sh) => `
+              <div class="task-row">
+                <div><strong>${formatDMY(sh.dateISO)}</strong><div class="muted">${formatHHMM(sh.startTs)} – ${sh.status === "active" ? "ahora" : formatHHMM(sh.endTs)} · ${formatHM(shiftMinutes(sh))} · ${formatEur(shiftEur(emp, sh))}</div></div>
+                <span class="row-wrap" style="gap:6px;">
+                  <button type="button" class="btn-soft btn-sm" data-emp-edit-sh="${escapeHtml(sh.id)}">Ajustar</button>
+                  <button type="button" class="btn-red btn-sm" data-emp-del-sh="${escapeHtml(sh.id)}">Eliminar</button>
+                </span>
+              </div>`).join("") : `<div class="muted">Sin turnos este mes en esta casa.</div>`}
+          </div>`;
+        document.getElementById("empManagedAddShiftBtn").onclick = () => openAddManualShiftModal({ employeeId: emp.id, fromEmployee: true });
+        document.getElementById("empManagedCalBtn").onclick = () => { sess.empCalHouseFilter = db.homeCode; sess.empTab = "cal"; saveSession(); renderEmployeeScreen(); };
+        document.getElementById("empManagedManageBtn").onclick = () => openManageHouseModal(
+          { houseId: db.homeCode, homeName: getDisplayHomeName(db), role: "employee", homeType: "employee", personId: emp.employeeId || emp.id, linkId: emp.linkId || "" },
+          { userId: sess.userId, employeeId: emp.employeeId || emp.id, username: emp.name, email: emp.email || "" },
+          { totalHouses: empHouses.length }
+        );
+        card.querySelectorAll("[data-emp-edit-sh]").forEach((b) => { b.onclick = () => openAdjustShiftModal(b.getAttribute("data-emp-edit-sh")); });
+        card.querySelectorAll("[data-emp-del-sh]").forEach((b) => { b.onclick = () => openDeleteShiftModal(b.getAttribute("data-emp-del-sh")); });
+      }
       function renderEmployeeScreen() {
         const emp = db.employees[sess.employeeId] ||
           getActiveEmployees(db).find((e) => normalizeUsernameKey(e.name) === normalizeUsernameKey(sess.empUserName)) ||
@@ -3373,12 +3602,17 @@
         saveSession();
 
         // Asegurar que la casa activa está registrada en su lista multi-hogar
+        const managedHouse = isEmployeeManagedHouse(db);
         const currentHouseEntry = upsertEmpHouseEntry({
           homeCode: db.homeCode,
           homeAlias: getDisplayHomeName(db),
           empId: emp.id,
-          empName: emp.name
+          empName: emp.name,
+          homeType: managedHouse ? "employee" : "owner"
         });
+        const chatBtn = document.getElementById("empNavChatBtn");
+        if (chatBtn) chatBtn.classList.toggle("hidden", managedHouse);
+        if (managedHouse && sess.empTab === "chat") sess.empTab = "cal";
         const activeHouseColor = (currentHouseEntry && currentHouseEntry.color) || getHouseColor(db.homeCode);
         const activeHouseTitle = (currentHouseEntry && (currentHouseEntry.ownerLabel || currentHouseEntry.homeAlias)) || getDisplayHomeName(db);
 
@@ -3400,7 +3634,7 @@
             <button type="button" class="house-pill ${isCur ? "selected" : ""}" data-switch-house="${escapeHtml(h.homeCode)}"
               style="${isCur ? `border-color:${escapeHtml(col)}; background:${escapeHtml(col)}14;` : ""}">
               <span class="home-color-dot" style="background:${escapeHtml(col)};"></span>
-              <span>${escapeHtml(h.ownerLabel || h.homeAlias)}</span>
+              <span>${escapeHtml(h.ownerLabel || h.homeAlias)}${h.homeType === "employee" ? " · La gestiono yo" : ""}</span>
               ${hasActiveHere ? `<span class="badge b-active" style="padding:1px 6px; font-size:10px;">Activa</span>` : ""}
             </button>
           `;
@@ -3409,7 +3643,10 @@
         pillsRow.querySelectorAll("[data-switch-house]").forEach((btn) => {
           btn.onclick = () => {
             const targetCode = normalizeCode(btn.getAttribute("data-switch-house"));
-            if (targetCode === normalizeCode(db.homeCode)) return;
+            if (sess.empTab === "cal") sess.empCalHouseFilter = targetCode;
+            else sess.empTab = "fichar";
+            saveSession();
+            if (targetCode === normalizeCode(db.homeCode)) { renderEmployeeScreen(); return; }
             switchEmployeeActiveHouse(targetCode);
           };
         });
@@ -3424,6 +3661,9 @@
         document.getElementById("empViewChat").classList.toggle("hidden", sess.empTab !== "chat");
 
         if (sess.empTab === "fichar") {
+          renderEmpManagedHousePanel(emp, managedHouse, activeHouseTitle);
+          const punchCard = document.querySelector("#empViewFichar .card");
+          if (punchCard) punchCard.classList.toggle("hidden", managedHouse);
           const active = getActiveShift(emp.id);
           const btnIn = document.getElementById("btnPunchIn");
           const btnOut = document.getElementById("btnPunchOut");
@@ -3473,6 +3713,16 @@
           document.getElementById("empTodaySummary").textContent = `Hoy en ${activeHouseTitle}: ${formatHM(todayMins)}`;
 
           document.getElementById("empTasksTitle").textContent = `TAREAS DE HOY · ${activeHouseTitle.toUpperCase()}`;
+          const oldAddTask = document.getElementById("empAddOwnTaskBtn"); if (oldAddTask) oldAddTask.remove();
+          if (managedHouse) {
+            const b = document.createElement("button"); b.type = "button"; b.id = "empAddOwnTaskBtn"; b.className = "btn-soft btn-sm"; b.textContent = "+ Añadir tarea";
+            b.onclick = () => {
+              const title = window.prompt("Tarea para hoy"); if (!title || !title.trim()) return;
+              const t = { id: "tk_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6), employeeId: emp.id, dateISO: todayISO(), title: title.trim(), done: false, createdAt: Date.now() };
+              fbWriteTaskAtomic(t); renderEmployeeScreen();
+            };
+            document.getElementById("empTodayTasksList").after(b);
+          }
           const tasks = getAllTasksList().filter((t) => String(t.employeeId) === String(emp.id) && t.dateISO === tISO);
           const doneCount = tasks.filter((t) => t.done).length;
           document.getElementById("empTasksCounter").textContent = `${doneCount}/${tasks.length}`;
@@ -3585,12 +3835,11 @@
 
           const col = h.color || getHouseColor(code);
           const label = h.ownerLabel || h.homeAlias || getDisplayHomeName(hState);
-          const rate = Number(empObj.rate) || 0;
 
           const mShifts = getAllShiftsList(hState).filter((s) => s.employeeId === empObj.id && (s.dateISO || "").startsWith(ym));
           mShifts.forEach((s) => {
             const mins = shiftMinutes(s);
-            const eur = (mins / 60) * rate;
+            const eur = shiftEur(empObj, s);
             if (s.status === "confirmed") {
               totalConfMins += mins;
               totalEur += eur;
@@ -3605,10 +3854,11 @@
             if (!dayMap[s.dateISO]) dayMap[s.dateISO] = { totalMins: 0, byHouse: {} };
             dayMap[s.dateISO].totalMins += mins;
             if (!dayMap[s.dateISO].byHouse[code]) {
-              dayMap[s.dateISO].byHouse[code] = { houseCode: code, houseLabel: label, color: col, mins: 0, eur: 0 };
+              dayMap[s.dateISO].byHouse[code] = { houseCode: code, houseLabel: label, color: col, mins: 0, eur: 0, shifts: [] };
             }
             dayMap[s.dateISO].byHouse[code].mins += mins;
             dayMap[s.dateISO].byHouse[code].eur += eur;
+            dayMap[s.dateISO].byHouse[code].shifts.push(s);
           });
         });
 
@@ -3685,13 +3935,14 @@
                 <div>
                   <strong>${escapeHtml(it.houseLabel)}</strong>
                   <div class="muted">${formatHM(it.mins)} · ${formatEur(it.eur)}</div>
+                  ${(it.shifts || []).map((sh) => `<div class="muted">${formatHHMM(sh.startTs)} – ${sh.status === "active" ? "ahora" : formatHHMM(sh.endTs)} (${formatHM(shiftMinutes(sh))})</div>`).join("")}
                 </div>
                 <button type="button" class="btn-soft btn-sm" data-jump-house="${escapeHtml(it.houseCode)}">Abrir casa</button>
               </div>
             `).join("")}
           `;
           breakdownEl.querySelectorAll("[data-jump-house]").forEach((btn) => {
-            btn.onclick = () => switchEmployeeActiveHouse(btn.getAttribute("data-jump-house"));
+            btn.onclick = async () => { sess.empTab = "fichar"; sess.empCalHouseFilter = btn.getAttribute("data-jump-house"); saveSession(); await switchEmployeeActiveHouse(btn.getAttribute("data-jump-house")); };
           });
         }
       }
@@ -3741,8 +3992,8 @@
 
           const confMins = mShifts.filter((s) => s.status === "confirmed").reduce((a, s) => a + shiftMinutes(s), 0);
           const pendMins = mShifts.filter((s) => s.status === "pending").reduce((a, s) => a + shiftMinutes(s), 0);
-          const confEur = (confMins / 60) * rate;
-          const pendEur = (pendMins / 60) * rate;
+          const confEur = mShifts.filter((s) => s.status === "confirmed").reduce((a, s) => a + shiftEur(empObj || { rate }, s), 0);
+          const pendEur = mShifts.filter((s) => s.status === "pending").reduce((a, s) => a + shiftEur(empObj || { rate }, s), 0);
           const totalHouseEur = confEur + pendEur;
 
           const ownerClosure = empId && hState.closures ? hState.closures[`${empId}_${ym}`] : null;
@@ -3788,17 +4039,40 @@
           `;
         }).join("");
 
+        // Total de TODAS las casas, aunque el detalle esté filtrado por casa.
+        let allOwed = 0, allCollected = 0, allPending = 0;
+        empHouses.forEach((h) => {
+          const code = normalizeCode(h.homeCode);
+          const hState = (code === normalizeCode(db.homeCode)) ? db : (multiHomeCache[code] || loadHomeState(code));
+          const eObj = (h.empId && hState.employees && hState.employees[h.empId]) || getAllEmployeesIncludingArchived(hState).find((e) => normalizeUsernameKey(e.name) === normalizeUsernameKey(h.empName || sess.empUserName));
+          if (!eObj) return;
+          const ms = getAllShiftsList(hState).filter((x) => x.employeeId === eObj.id && (x.dateISO || "").startsWith(ym));
+          const cE = ms.filter((x) => x.status === "confirmed").reduce((a, x) => a + shiftEur(eObj, x), 0);
+          allPending += ms.filter((x) => x.status === "pending").reduce((a, x) => a + shiftEur(eObj, x), 0);
+          if (isEmpMonthCollected(code, eObj.id, ym)) allCollected += cE; else allOwed += cE;
+          archiveEmployeePayHistory({ houseId: code, homeName: h.ownerLabel || h.homeAlias, personId: eObj.id }, { userId: sess.userId, employeeId: eObj.id, username: sess.empUserName }, { localOnly: true });
+        });
+        totalOwedEur = allOwed; totalCollectedEur = allCollected; totalPendingConfEur = allPending;
         document.getElementById("empPayGlobalKpis").innerHTML = `
           <div class="kpi-box"><div class="lbl">Te deben (confirmado)</div><div class="val" style="color:var(--red);">${formatEur(totalOwedEur)}</div></div>
           <div class="kpi-box"><div class="lbl">Ya cobrado este mes</div><div class="val" style="color:var(--green);">${formatEur(totalCollectedEur)}</div></div>
           <div class="kpi-box"><div class="lbl">Pendiente de confirmar</div><div class="val">${formatEur(totalPendingConfEur)}</div></div>
-          <div class="kpi-box"><div class="lbl">Total global mes</div><div class="val">${formatEur(totalOwedEur + totalCollectedEur + totalPendingConfEur)}</div></div>
+          <div class="kpi-box"><div class="lbl">Total todas las casas</div><div class="val">${formatEur(totalOwedEur + totalCollectedEur + totalPendingConfEur)}</div></div>
         `;
 
         document.getElementById("empPayCountLabel").textContent = `${filteredHouses.length} casa(s)`;
         const listEl = document.getElementById("empPayOwnersList");
         listEl.innerHTML = rowsHtml || `<div class="muted">No hay casas registradas todavía. Pulsa "+ Casa / Propietario" arriba para añadir una.</div>`;
 
+        loadRemoteEmpPayHistory().then((histMap) => {
+          const histEl = document.getElementById("empPayHistoryList"); if (!histEl) return;
+          const rows = [];
+          Object.values(histMap || {}).forEach((snap) => {
+            Object.values((snap && snap.months) || {}).forEach((mo) => rows.push({ house: snap.houseName, ...mo }));
+          });
+          rows.sort((a, b) => String(b.ym).localeCompare(String(a.ym)));
+          histEl.innerHTML = rows.length ? rows.map((r) => `<div class="task-row"><div><strong>${escapeHtml(r.house || "Casa")}</strong><div class="muted">${escapeHtml(formatMonthLabelYM(r.ym))} · ${formatHM(r.mins || 0)} · ${formatEur(r.closureAmount != null ? r.closureAmount : r.eur)}${r.collected ? " · cobrado" : ""}</div></div></div>`).join("") : `<div class="muted">Aún no hay histórico guardado.</div>`;
+        });
         listEl.querySelectorAll("[data-toggle-collected-home]").forEach((btn) => {
           btn.onclick = () => {
             const hCode = btn.getAttribute("data-toggle-collected-home");
@@ -3819,8 +4093,8 @@
         const defaultColor = pickNextHouseColor(empHouses);
 
         box.innerHTML = `
-          <h3 style="margin:0 0 8px;">Nueva casa / propietario</h3>
-          <p class="muted" style="margin:0 0 12px;">Se creará una casa totalmente independiente con un código único aleatorio y lista para enviar enlace al propietario.</p>
+          <h3 style="margin:0 0 8px;">Nueva casa que gestiono yo</h3>
+          <p class="muted" style="margin:0 0 12px;">Para una casa donde el propietario no usa la aplicación: tú pones los turnos, la tarifa y las horas.</p>
           <div class="stack">
             <label class="field-lbl">
               Nombre de la casa o propietario
@@ -3841,22 +4115,22 @@
               <input type="password" id="mEmpNewHousePass" placeholder="Contraseña de acceso" autocomplete="new-password" />
             </label>
             <div class="field-lbl">
-              <span>Color en tu calendario</span>
+              <span>Color en tu calendario (si no eliges, automático)</span>
               <div class="color-swatch-row" id="mEmpHouseColorPicker">
                 ${HOUSE_COLOR_PALETTE.map((c) => `
-                  <button type="button" class="color-swatch ${c === defaultColor ? "selected" : ""}" data-swatch="${c}" style="background:${c};"></button>
+                  <button type="button" class="color-swatch" data-swatch="${c}" style="background:${c};"></button>
                 `).join("")}
               </div>
             </div>
             <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:6px;">
               <button type="button" class="btn-soft btn-sm" id="mEmpNewHouseCancel">Cancelar</button>
-              <button type="button" class="btn-green btn-sm" id="mEmpNewHouseSave">Crear casa y generar enlace</button>
+              <button type="button" class="btn-green btn-sm" id="mEmpNewHouseSave">Crear casa</button>
             </div>
           </div>
         `;
         bg.classList.remove("hidden");
 
-        let chosenColor = defaultColor;
+        let chosenColor = "";
         box.querySelectorAll("[data-swatch]").forEach((sw) => {
           sw.onclick = () => {
             chosenColor = sw.getAttribute("data-swatch");
@@ -3884,6 +4158,7 @@
           await ensureFirebaseAuthReady();
           const newHomeId = generateUniqueFirebaseHomeId(houseLabel);
           const newState = getEmptyHomeState(newHomeId, houseLabel.toUpperCase());
+          newState.homeType = "employee"; newState.managedByEmployee = true;
 
           const empName = sess.empUserName || (db.employees[sess.employeeId] && db.employees[sess.employeeId].name) || "Empleada";
           const currentEmpRec = (db.employees && db.employees[sess.employeeId]) || {};
@@ -3914,30 +4189,18 @@
             }
           };
 
-          const empLink = buildLinkObject({ houseId: newHomeId, userId: empUserId, personId: empId, role: "employee", status: "active", createdBy: empName, personName: empName });
+          if (!chosenColor) chosenColor = pickNextHouseColor(empHouses);
+          newState.managedByUserId = empUserId; newState.managedByEmployeeId = empId;
+          const empLink = buildLinkObject({ houseId: newHomeId, userId: empUserId, personId: empId, role: "employee", status: "active", createdBy: empName, personName: empName, color: chosenColor, homeType: "employee" });
           newState.links[empLink.linkId] = empLink;
           newState.employees[empId].employeeId = empId;
           newState.employees[empId].linkId = empLink.linkId;
-          const ownerLinkId = generateLongEntityUUID("lnk");
-          const ownerInviteToken = "inv_own_" + generateCryptoRandomString(24);
-          newState.invites[ownerInviteToken] = {
-            token: ownerInviteToken,
-            role: "owner",
-            linkId: ownerLinkId,
-            createdBy: empName,
-            createdAt: Date.now(),
-            used: false
-          };
-
           homeAliasMap[houseLabel.toUpperCase()] = newHomeId;
           saveHomeAliasMap();
 
-          const ownerPendingLink = buildLinkObject({ linkId: ownerLinkId, houseId: newHomeId, role: "owner", status: "pending", createdBy: empName, inviteToken: ownerInviteToken });
-          newState.links[ownerPendingLink.linkId] = ownerPendingLink;
           persistHomeLocalOnly(newState);
           pushFullNormalizedHomeToFirebase(newState);
           saveLinkToFirebase(empLink, newState);
-          saveLinkToFirebase(ownerPendingLink, newState);
           if (!sess.userId && !currentEmpRec.userId) {
             ensureGlobalAccount({ userId: empUserId, employeeId: empId, username: empName, email: empEmail, role: "employee", cred });
           }
@@ -3949,38 +4212,23 @@
             ownerLabel: houseLabel,
             empId,
             empName,
-            color: chosenColor
+            color: chosenColor,
+            homeType: "employee"
           });
 
-          const inviteUrl = buildInviteUrl(newHomeId, "owner", ownerInviteToken, { casa: houseLabel, lnk: ownerLinkId });
-
-          box.innerHTML = `
-            <h3 style="margin:0 0 8px;">Casa "${escapeHtml(houseLabel)}" creada</h3>
-            <p class="muted" style="margin:0 0 10px;">Envía este enlace privado al propietario para que cree su usuario y contraseña y entre directo a esta casa:</p>
-            <input type="text" id="mGeneratedOwnerLinkInput" value="${escapeHtml(inviteUrl)}" readonly style="font-size:12px; background:#f8fafc;" />
-            <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:12px;">
-              <button type="button" class="btn-soft btn-sm" id="mCopyOwnerLinkBtn">Copiar enlace</button>
-              <button type="button" class="btn-green btn-sm" id="mEnterCreatedHouseBtn">Ir a esta casa</button>
-            </div>
-          `;
-
-          document.getElementById("mCopyOwnerLinkBtn").onclick = async () => {
-            const ok = await copyTextToClipboard(inviteUrl);
-            toast(ok ? "Enlace copiado para enviar por WhatsApp" : "No se pudo copiar");
-          };
-
-          document.getElementById("mEnterCreatedHouseBtn").onclick = () => {
-            bg.classList.add("hidden");
-            activeHomeCode = newHomeId;
-            db = newState;
-            sess.homeCode = newHomeId;
-            sess.employeeId = empId;
-            sess.empUserName = empName;
-            saveSession();
-            syncAllEmployeeHouses();
-            subscribeHome(newHomeId, () => renderEmployeeScreen());
-            renderEmployeeScreen();
-          };
+          bg.classList.add("hidden");
+          activeHomeCode = newHomeId;
+          db = newState;
+          sess.homeCode = newHomeId;
+          sess.employeeId = empId;
+          sess.empUserName = empName;
+          sess.empTab = "fichar";
+          sess.empCalHouseFilter = newHomeId;
+          saveSession();
+          syncAllEmployeeHouses();
+          subscribeHome(newHomeId, () => renderEmployeeScreen());
+          renderEmployeeScreen();
+          toast("Casa " + houseLabel + " creada. La gestionas tú");
         };
       }
 
@@ -4332,10 +4580,11 @@
             endTime: document.getElementById("mManualEnd").value,
             status: document.getElementById("mManualStatus").value,
             notes: document.getElementById("mManualNotes").value,
-            createdBy: sess.ownerName || "Propietario"
+            createdBy: prefill.fromEmployee ? (sess.empUserName || "Empleada") : (sess.ownerName || "Propietario")
           });
           if (built.error) { toast(built.error); return; }
           const shift = built.shift;
+          if (prefill.fromEmployee && !confirmCrossHouseOverlap(shift.startTs, shift.endTs, null)) return;
           const overlaps = findShiftOverlaps(shift.employeeId, shift.startTs, shift.endTs, null);
           if (overlaps.length) {
             const empName = (db.employees[shift.employeeId] || {}).name || "la empleada";
@@ -4346,6 +4595,12 @@
             if (!okDup) return;
           }
           const saved = await fbWriteShiftAtomic(shift);
+          if (prefill.fromEmployee) {
+            sess.empCalSelectedDayISO = shift.dateISO; saveSession(); refreshNow();
+            if (addAnother) { toast("Turno guardado. Cambia la fecha y guarda el siguiente"); openAddManualShiftModal({ employeeId: shift.employeeId, dateISO: shift.dateISO, startTime: pad2(new Date(shift.startTs).getHours()) + ":" + pad2(new Date(shift.startTs).getMinutes()), endTime: pad2(new Date(shift.endTs).getHours()) + ":" + pad2(new Date(shift.endTs).getMinutes()), status: shift.status, fromEmployee: true }); }
+            else { bg.classList.add("hidden"); toast(saved ? "Turno guardado" : "Turno guardado en este aparato"); }
+            return;
+          }
           const by = sess.ownerName || "Propietario";
           const msg = createChatMessageObject(shift.employeeId, {
             sender: "owner",
@@ -4409,6 +4664,7 @@
           bg.classList.add("hidden");
           const delBy = sess.ownerName || "Propietario";
           fbRemoveShiftAtomic(shiftId);
+          if (sess.role === "employee") { refreshNow(); toast("Turno eliminado."); return; }
           const msg = createChatMessageObject(sh.employeeId, {
             sender: "owner",
             name: delBy,
@@ -4882,6 +5138,7 @@
           let newEndTs = new Date(y, m - 1, d, ep[0] || 0, ep[1] || 0, 0, 0).getTime();
           if (newEndTs < newStartTs) newEndTs += 86400000;
           const nextStatus = document.getElementById("mShiftStatus").value || "pending";
+          if (sess.role === "employee" && !confirmCrossHouseOverlap(newStartTs, newEndTs, sh.id)) return;
 
           const updatedShift = {
             ...sh,
@@ -4892,7 +5149,7 @@
             notes: document.getElementById("mShiftNotes").value.trim() || undefined
           };
           fbWriteShiftAtomic(updatedShift);
-
+          if (sess.role === "employee") { bg.classList.add("hidden"); refreshNow(); toast("Turno actualizado."); return; }
           const adjBy = sess.ownerName || "Propietario";
           const msg = createChatMessageObject(sh.employeeId, {
             sender: "owner",
@@ -5175,6 +5432,7 @@
 
           // Inicializar estado limpio aislado de la casa (sin ver casas ni empleadas previas)
           const cleanState = getEmptyHomeState(houseId, houseLabel.toUpperCase());
+          if (role === "employee") { cleanState.homeType = "employee"; cleanState.managedByEmployee = true; cleanState.managedByUserId = userId; cleanState.managedByEmployeeId = employeeId; }
           cleanState.ownerId = role === "owner" ? ownerId : null;
           cleanState.createdByUserId = userId;
           cleanState.links[creatorLink.linkId] = creatorLink;
@@ -5267,7 +5525,7 @@
             sess.employeeId = employeeId;
             sess.empUserName = userName;
             sess.homeCode = houseId;
-            sess.empTab = "fichar";
+            sess.empTab = "cal";
             registerAlertBaseline(db.chats);
             refreshNow();
             subscribeHome(houseId);
@@ -5572,7 +5830,7 @@
             sess.homeCode = targetCode;
             sess.employeeId = empObj.id;
             sess.empUserName = empObj.name;
-            sess.empTab = "fichar";
+            sess.empTab = "cal";
             if (passInp) passInp.value = "";
             if (passConfInp) passConfInp.value = "";
             registerAlertBaseline(db.chats);
@@ -5626,7 +5884,7 @@
           sess.empUserName = matchedEmp.name;
           sess.userId = matchedEmp.userId;
           rememberMyLinksInBackground({ userId: matchedEmp.userId, personId: matchedEmp.employeeId || matchedEmp.id });
-          sess.empTab = "fichar";
+          sess.empTab = "cal";
           if (passInp) passInp.value = "";
           registerAlertBaseline(db.chats);
           refreshNow();

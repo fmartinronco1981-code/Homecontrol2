@@ -1024,7 +1024,7 @@
         <button type="button" class="btn-soft btn-sm" id="createNewOwnerHomeBtn">+ Crear casa nueva (propietario)</button>
         <button type="button" class="btn-soft btn-sm" id="createEmpHouseFromLoginBtn">+ Crear casa nueva (empleada)</button>
       </div>
-      <div class="muted" style="font-size:12px;">Primero carga arriba tu casa con el código completo o el enlace y dale a Cargar; luego entra aquí con tu usuario o correo y tu contraseña.</div>
+      <div class="muted" style="font-size:12px;">Entra con tu correo o usuario y tu contraseña y te saldrán tus casas para elegir, sin meter códigos. El código de arriba solo hace falta la primera vez en una casa antigua o si entras por invitación.</div>
     </div>
 
 
@@ -1038,6 +1038,7 @@
       <input type="password" id="ownerPassInput" placeholder="Contraseña" autocomplete="current-password" />
 
       <div id="ownerInvitePassConfirmWrap" class="hidden">
+        <input type="email" id="ownerInviteEmailInput" placeholder="Tu correo (para entrar luego sin códigos)" autocomplete="email" />
         <input type="password" id="ownerPassConfirmInput" placeholder="Repite tu nueva contraseña" autocomplete="new-password" />
       </div>
 
@@ -1056,6 +1057,7 @@
       <input type="password" id="empPassInput" placeholder="Tu contraseña" autocomplete="current-password" />
 
       <div id="empInvitePassConfirmWrap" class="hidden">
+        <input type="email" id="empInviteEmailInput" placeholder="Tu correo (para entrar luego sin códigos)" autocomplete="email" />
         <input type="password" id="empPassConfirmInput" placeholder="Repite tu nueva contraseña" autocomplete="new-password" />
       </div>
 
@@ -1064,7 +1066,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · v3.0 optimizada 15-12-2026 · Enlaces casa-persona (lnk_) · Sincronizar · Migrar a código único · PBKDF2 · Firebase</div>
+    <div class="login-footer">HomeControl · v3.2 optimizada 15-12-2026 · Tus casas al entrar con correo · Turnos manuales · Enlaces casa-persona (lnk_) · Sincronizar · Migrar a código único · PBKDF2 · Firebase</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -1310,6 +1312,7 @@
           <span id="ownerShiftsHeading">Turnos de hoy</span>
           <span class="muted" id="ownerShiftsTotals">Confirmado: 0h 00m · Pendiente: 0h 00m</span>
         </div>
+        <button type="button" class="btn-green" id="addManualShiftBtn" style="width:100%; margin-bottom:10px;">＋ Añadir turno</button>
         <div id="ownerShiftsList" class="stack"></div>
       </div>
 
@@ -1803,7 +1806,7 @@
             const val = snap.val() || {};
             Object.keys(val).forEach((k) => { found[k] = val[k]; });
           });
-        } catch (err) { fbLogError("buscar enlaces de la persona", err); }
+        } catch (err) { fbLogError("buscar enlaces de la persona", err); throw err; }
         return filterLinksForPerson(found, { userId, personId });
       }
       // Tras entrar, guarda localmente las casas enlazadas (sin bloquear el login).
@@ -1811,6 +1814,294 @@
         findLinksForPerson(ids).then((links) => {
           try { localStorage.setItem("hc_my_links_v1", JSON.stringify(links)); } catch (_) {}
         }).catch((err) => fbLogError("recordar mis enlaces", err));
+      }
+
+      // ===== v3.2: entrar con correo/usuario y ver «Tus casas» =====
+      // La cuenta global (users/) guarda correo, usuario y contraseña
+      // (PBKDF2 o SHA-256 antiguo). Solo tras verificar la contraseña se
+      // buscan los enlaces activos (links/) y se listan las casas. Los
+      // enlaces pending/revoked nunca dan acceso en esta lista.
+      function emailKeyFor(email) {
+        return normalizeEmail(email).replace(/[^a-z0-9]/g, "_");
+      }
+      async function findGlobalUsersByLoginId(loginId) {
+        const id = String(loginId || "").trim();
+        if (!id || !rtdb) return [];
+        await ensureFirebaseAuthReady();
+        const field = id.includes("@") ? "email" : "usernameKey";
+        const value = id.includes("@") ? normalizeEmail(id) : normalizeUsernameKey(id);
+        const snap = await rtdb.ref("users").orderByChild(field).equalTo(value).once("value");
+        const val = snap.val() || {};
+        return Object.values(val).filter((u) => u && typeof u === "object" && u.userId);
+      }
+      // Devuelve {status:"ok",user} | {status:"wrong-pass"} |
+      // {status:"not-found"} | {status:"error",error}
+      async function verifyGlobalLogin(loginId, pass, role) {
+        let candidates;
+        try {
+          candidates = await findGlobalUsersByLoginId(loginId);
+        } catch (err) {
+          fbLogError("buscar cuenta global", err);
+          return { status: "error", error: err };
+        }
+        const withRole = candidates.filter((u) =>
+          role === "owner" ? Boolean(u.ownerId) : Boolean(u.employeeId));
+        if (!withRole.length) return { status: "not-found" };
+        for (const user of withRole) {
+          if (await verifyPasswordCredential(user, pass)) return { status: "ok", user };
+        }
+        return { status: "wrong-pass" };
+      }
+      function dedupeHouseEntries(links) {
+        const seen = {};
+        const entries = [];
+        (links || []).forEach((l) => {
+          if (!l || l.status !== "active" || !l.houseId) return;
+          const role = normalizeLinkRole(l.role);
+          const key = l.houseId + "|" + role;
+          if (seen[key]) return;
+          seen[key] = true;
+          entries.push({ houseId: l.houseId, role, linkId: l.linkId, personId: l.personId || "", userId: l.userId || "", personName: l.personName || "" });
+        });
+        return entries;
+      }
+      async function collectHousesForUser(user, role) {
+        const personId = role === "owner" ? user.ownerId : user.employeeId;
+        const links = await findLinksForPerson({ userId: user.userId, personId });
+        // También el otro personId de la misma cuenta (propietario en una
+        // casa y empleada en otra): se listan todas sus casas.
+        const otherId = role === "owner" ? user.employeeId : user.ownerId;
+        let all = links;
+        if (otherId && otherId !== personId) {
+          const extra = await findLinksForPerson({ personId: otherId });
+          all = links.concat(extra);
+        }
+        const entries = dedupeHouseEntries(all);
+        for (const entry of entries) {
+          entry.homeName = "";
+          try {
+            const home = await fetchHomeOnceFromFirebase(entry.houseId);
+            if (home) entry.homeName = getDisplayHomeName(home);
+          } catch (err) { fbLogError("leer casa enlazada", err); }
+          if (!entry.homeName) {
+            try {
+              const snap = await rtdb.ref("houses/" + entry.houseId).once("value");
+              const hv = snap.val();
+              if (hv && hv.name) entry.homeName = String(hv.name).toUpperCase();
+            } catch (err) { fbLogError("leer nombre de casa", err); }
+          }
+          if (!entry.homeName) entry.homeName = getDisplayHomeName({ homeCode: entry.houseId });
+        }
+        entries.sort((a, b) => String(a.homeName).localeCompare(String(b.homeName), "es"));
+        return entries;
+      }
+      // Crea o repara el enlace activo casa-persona sin duplicar: si ya hay
+      // uno activo para esa pareja casa-persona-rol, lo reutiliza y completa
+      // los IDs que falten.
+      async function ensureActiveLinkForPerson({ houseId, userId, personId, role, personName, stateObj } = {}) {
+        const safeRole = normalizeLinkRole(role);
+        const targetState = stateObj || db;
+        let existing = null;
+        const pool = Object.values((targetState && targetState.links) || {});
+        existing = pool.find((l) => l && l.status === "active" && l.houseId === houseId &&
+          normalizeLinkRole(l.role) === safeRole &&
+          ((userId && l.userId === userId) || (personId && l.personId === personId))) || null;
+        if (!existing && rtdb && (userId || personId)) {
+          try {
+            const remote = await findLinksForPerson({ userId, personId });
+            existing = remote.find((l) => l.houseId === houseId && normalizeLinkRole(l.role) === safeRole) || null;
+          } catch (err) { fbLogError("buscar enlace existente", err); }
+        }
+        if (existing) {
+          const repaired = { ...existing };
+          let changed = false;
+          if (userId && !repaired.userId) { repaired.userId = userId; changed = true; }
+          if (personId && !repaired.personId) { repaired.personId = personId; changed = true; }
+          if (personName && !repaired.personName) { repaired.personName = personName; changed = true; }
+          if (changed) await saveLinkToFirebase(repaired, targetState);
+          else if (targetState && targetState.links && !targetState.links[repaired.linkId]) {
+            targetState.links[repaired.linkId] = repaired;
+            persistHomeLocalOnly(targetState);
+          }
+          return repaired;
+        }
+        const link = buildLinkObject({ houseId, userId, personId, role: safeRole, status: "active", createdBy: personName || "", personName });
+        await saveLinkToFirebase(link, targetState);
+        return link;
+      }
+      // Guarda/actualiza la cuenta global sin pisar la contraseña si no se
+      // pasa credencial nueva.
+      async function ensureGlobalAccount({ userId, ownerId, employeeId, username, email, role, cred } = {}) {
+        if (!rtdb || !userId) return false;
+        try {
+          await ensureFirebaseAuthReady();
+          const updates = {};
+          const userRec = { userId, username: username || "", usernameKey: normalizeUsernameKey(username || ""), updatedAt: Date.now() };
+          if (email) { userRec.email = normalizeEmail(email); userRec.emailKey = emailKeyFor(email); }
+          if (ownerId) userRec.ownerId = ownerId;
+          if (employeeId) userRec.employeeId = employeeId;
+          if (role) userRec.defaultRole = role === "owner" ? "owner" : "employee";
+          if (cred && cred.passHash) { userRec.passSalt = cred.passSalt; userRec.passHash = cred.passHash; }
+          updates["users/" + userId] = userRec;
+          if (ownerId) {
+            const rec = { ownerId, userId, name: username || "", updatedAt: Date.now() };
+            if (email) rec.email = normalizeEmail(email);
+            updates["owners/" + ownerId] = rec;
+          }
+          if (employeeId) {
+            const rec = { employeeId, userId, name: username || "", updatedAt: Date.now() };
+            if (email) rec.email = normalizeEmail(email);
+            updates["employees/" + employeeId] = rec;
+          }
+          await rtdb.ref().update(updates);
+          return true;
+        } catch (err) { fbLogError("guardar cuenta global", err); return false; }
+      }
+      // Autorreparación al entrar por el flujo antiguo (código de casa):
+      // completa IDs/correo y crea el enlace activo para que la próxima vez
+      // la casa salga en «Tus casas» entrando solo con correo.
+      async function repairIdentityAfterLegacyLogin({ role, record, loginId, stateObj }) {
+        try {
+          const safeRole = normalizeLinkRole(role);
+          if (!record.userId) record.userId = generateLongEntityUUID("usr");
+          if (safeRole === "owner" && !record.ownerId) record.ownerId = generateLongEntityUUID("own");
+          if (safeRole === "employee" && !record.employeeId) record.employeeId = record.id || generateLongEntityUUID("emp");
+          if (loginId && String(loginId).includes("@") && !record.email) record.email = normalizeEmail(loginId);
+          if (safeRole === "owner") fbWriteOwnerAtomic(record, stateObj);
+          else fbWriteEmployeeAtomic(record, stateObj);
+          const cred = record.passHash ? { passSalt: record.passSalt, passHash: record.passHash } : null;
+          await ensureGlobalAccount({
+            userId: record.userId,
+            ownerId: record.ownerId || undefined,
+            employeeId: record.employeeId || undefined,
+            username: record.name,
+            email: record.email || "",
+            role: safeRole,
+            cred
+          });
+          const link = await ensureActiveLinkForPerson({
+            houseId: stateObj.homeCode,
+            userId: record.userId,
+            personId: safeRole === "owner" ? record.ownerId : record.employeeId,
+            role: safeRole,
+            personName: record.name,
+            stateObj
+          });
+          if (link && record.linkId !== link.linkId) {
+            record.linkId = link.linkId;
+            if (safeRole === "owner") fbWriteOwnerAtomic(record, stateObj);
+            else fbWriteEmployeeAtomic(record, stateObj);
+          }
+          return link;
+        } catch (err) { fbLogError("autorrelleno de enlace", err); return null; }
+      }
+      async function enterHouseFromMyHouses(entry, user) {
+        const code = normalizeCode(entry.houseId);
+        const home = await fetchHomeOnceFromFirebase(code);
+        if (!home) { toast("No se pudo cargar esa casa desde Firebase. Revisa la conexión"); return; }
+        const personId = entry.personId || (entry.role === "owner" ? user.ownerId : user.employeeId);
+        if (entry.role === "owner") {
+          const owners = Object.values(home.owners || {});
+          const ownerRec = owners.find((o) => o && ((personId && (o.ownerId === personId || o.id === personId)) || (user.userId && o.userId === user.userId) || (user.email && normalizeEmail(o.email) === normalizeEmail(user.email)))) || null;
+          if (!ownerRec) { toast("Tu usuario ya no aparece como propietario en esa casa"); return; }
+          activeHomeCode = code;
+          db = home;
+          sess.loggedIn = true;
+          sess.role = "owner";
+          sess.homeCode = code;
+          sess.ownerName = ownerRec.name;
+          sess.userId = ownerRec.userId || user.userId;
+          sess.ownerId = ownerRec.ownerId || personId;
+          const activeEmps = getActiveEmployees(db);
+          sess.selectedEmpId = activeEmps.length ? activeEmps[0].id : null;
+          sess.ownerTopOverlay = null;
+          sess.ownerBottomTab = "shifts";
+          sess.shiftSelectedDateISO = todayISO();
+          upsertOwnerLocalShortcut({ name: ownerRec.name, homeCode: code, homeAlias: getDisplayHomeName(db) });
+          registerAlertBaseline(db.chats);
+          refreshNow();
+          subscribeHome(code);
+          toast("Has entrado en " + getDisplayHomeName(db));
+        } else {
+          const emps = getActiveEmployees(home);
+          const empRec = emps.find((e) => e && ((personId && (e.employeeId === personId || e.id === personId)) || (user.userId && e.userId === user.userId) || (user.email && normalizeEmail(e.email) === normalizeEmail(user.email)))) || null;
+          if (!empRec) { toast("Tu usuario ya no aparece como empleada activa en esa casa"); return; }
+          activeHomeCode = code;
+          db = home;
+          sess.loggedIn = true;
+          sess.role = "employee";
+          sess.homeCode = code;
+          sess.employeeId = empRec.id;
+          sess.empUserName = empRec.name;
+          sess.userId = empRec.userId || user.userId;
+          sess.empTab = "fichar";
+          upsertEmpHouseEntry({ homeCode: code, homeAlias: getDisplayHomeName(db), ownerLabel: getDisplayHomeName(db), empId: empRec.id, empName: empRec.name });
+          registerAlertBaseline(db.chats);
+          refreshNow();
+          subscribeHome(code);
+          toast("Has entrado en " + getDisplayHomeName(db));
+        }
+      }
+      function openMyHousesModal(entries, user) {
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+        const rows = entries.map((entry, i) => `
+          <div class="row-wrap" style="justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid #e2e8f0;">
+            <div>
+              <div style="font-weight:700;">${escapeHtml(entry.homeName)}</div>
+              <div class="muted" style="font-size:12px;">${entry.role === "owner" ? "Propietario" : "Empleada"} · ${escapeHtml(entry.houseId)}</div>
+            </div>
+            <button type="button" class="btn-blue btn-sm" data-my-house="${i}">Entrar</button>
+          </div>`).join("");
+        box.innerHTML = `
+          <h3 style="margin:0 0 8px;">Tus casas</h3>
+          <p class="muted" style="margin:0 0 6px;">Elige la casa en la que quieres entrar:</p>
+          ${rows}
+          <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:12px;">
+            <button type="button" class="btn-soft btn-sm" id="mMyHousesCancel">Cancelar</button>
+          </div>
+        `;
+        bg.classList.remove("hidden");
+        document.getElementById("mMyHousesCancel").onclick = () => bg.classList.add("hidden");
+        box.querySelectorAll("[data-my-house]").forEach((btn) => {
+          btn.onclick = async () => {
+            const entry = entries[Number(btn.getAttribute("data-my-house"))];
+            bg.classList.add("hidden");
+            await enterHouseFromMyHouses(entry, user);
+          };
+        });
+      }
+      // Intenta el flujo nuevo. Devuelve true si ya lo ha resuelto (lista
+      // mostrada o error claro); false si no hay cuenta global y toca el
+      // flujo antiguo por código de casa.
+      async function tryGlobalLoginAndShowHouses(loginId, pass, role) {
+        if (!rtdb) return false;
+        toast("Buscando tus casas...");
+        const result = await verifyGlobalLogin(loginId, pass, role);
+        if (result.status === "not-found") return false;
+        if (result.status === "error") {
+          toast("Firebase no responde ahora mismo. Revisa la conexión o entra con el código de tu casa");
+          return false;
+        }
+        if (result.status === "wrong-pass") {
+          toast("Contraseña incorrecta");
+          return true;
+        }
+        let entries;
+        try {
+          entries = await collectHousesForUser(result.user, role);
+        } catch (err) {
+          fbLogError("listar tus casas", err);
+          toast("No se pudieron leer tus casas de Firebase. Revisa la conexión o entra con el código de tu casa");
+          return false;
+        }
+        if (!entries.length) {
+          toast("Tu cuenta no tiene casas enlazadas todavía. Entra una vez con el código de tu casa y la próxima vez te saldrá aquí");
+          return false;
+        }
+        try { localStorage.setItem("hc_my_links_v1", JSON.stringify(entries)); } catch (_) {}
+        openMyHousesModal(entries, result.user);
+        return true;
       }
       // Crea UNA invitación (empleada u otro propietario) y espera a que
       // Firebase confirme el guardado. Si falla, avisa y NO muestra ningún
@@ -3048,7 +3339,7 @@
       }
 
       function fbWriteShiftAtomic(shiftObj) {
-        if (!shiftObj || !shiftObj.id) return;
+        if (!shiftObj || !shiftObj.id) return Promise.resolve(false);
         const now = Date.now();
         const cleanShift = { ...shiftObj, updatedAt: now };
         if (!db.shifts || Array.isArray(db.shifts)) db.shifts = toIdMap(db.shifts, "sh");
@@ -3056,9 +3347,15 @@
         persistHomeLocalOnly(db);
 
         const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("shifts/" + cleanShift.id).set(JSON.parse(JSON.stringify(cleanShift))).catch((err) => fbLogError('firebase', err));
+        if (!root || isApplyingRemote) return Promise.resolve(false);
         fbWriteMeta(now);
+        return root.child("shifts/" + cleanShift.id).set(JSON.parse(JSON.stringify(cleanShift)))
+          .then(() => true)
+          .catch((err) => {
+            fbLogError('firebase', err);
+            toast("Turno guardado en este aparato, pero Firebase lo rechazó. Revisa internet y pulsa Sincronizar");
+            return false;
+          });
       }
 
       function fbRemoveShiftAtomic(shiftId) {
@@ -4125,11 +4422,17 @@
           const newState = getEmptyHomeState(newHomeId, houseLabel.toUpperCase());
 
           const empName = sess.empUserName || (db.employees[sess.employeeId] && db.employees[sess.employeeId].name) || "Empleada";
+          const currentEmpRec = (db.employees && db.employees[sess.employeeId]) || {};
+          const empUserId = sess.userId || currentEmpRec.userId || generateLongEntityUUID("usr");
+          const empEmail = normalizeEmail(currentEmpRec.email || "");
           const empId = generateLongEntityUUID("emp");
           const cred = await createPasswordCredential(passRaw);
 
           newState.employees[empId] = {
             id: empId,
+            employeeId: empId,
+            userId: empUserId,
+            email: empEmail || undefined,
             name: empName,
             passSalt: cred.passSalt,
             passHash: cred.passHash,
@@ -4147,7 +4450,7 @@
             }
           };
 
-          const empLink = buildLinkObject({ houseId: newHomeId, personId: empId, role: "employee", status: "active", createdBy: empName, personName: empName });
+          const empLink = buildLinkObject({ houseId: newHomeId, userId: empUserId, personId: empId, role: "employee", status: "active", createdBy: empName, personName: empName });
           newState.links[empLink.linkId] = empLink;
           newState.employees[empId].employeeId = empId;
           newState.employees[empId].linkId = empLink.linkId;
@@ -4171,6 +4474,10 @@
           pushFullNormalizedHomeToFirebase(newState);
           saveLinkToFirebase(empLink, newState);
           saveLinkToFirebase(ownerPendingLink, newState);
+          if (!sess.userId && !currentEmpRec.userId) {
+            ensureGlobalAccount({ userId: empUserId, employeeId: empId, username: empName, email: empEmail, role: "employee", cred });
+          }
+          sess.userId = empUserId;
 
           upsertEmpHouseEntry({
             homeCode: newHomeId,
@@ -4384,9 +4691,9 @@
               <div class="shift-item" ${overFlag ? 'style="border-color:#f59e0b;"' : ""}>
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
                   <strong>${formatDMY(s.dateISO)} · ${formatHHMM(s.startTs)} – ${s.status === "active" ? "Ahora" : formatHHMM(s.endTs)}</strong>
-                  <span class="badge ${badgeCls}">${badgeTxt}</span>
+                  <span class="row-wrap" style="gap:4px;">${s.manual ? `<span class="badge b-pending">Manual</span>` : ""}<span class="badge ${badgeCls}">${badgeTxt}</span></span>
                 </div>
-                <div class="muted">Duración: <strong>${formatHM(mins)}</strong> · Tarifa: ${formatEur(emp.rate)}/h · Importe: <strong>${formatEur(eur)}</strong></div>
+                <div class="muted">Duración: <strong>${formatHM(mins)}</strong> · Tarifa: ${formatEur(emp.rate)}/h · Importe: <strong>${formatEur(eur)}</strong>${s.notes ? ` · Nota: ${escapeHtml(s.notes)}` : ""}</div>
                 <div class="row-wrap">
                   ${s.status === "pending" ? `<button type="button" class="btn-green btn-sm" data-confirm-sh="${escapeHtml(s.id)}">Confirmar</button>` : ""}
                   <button type="button" class="btn-soft btn-sm" data-edit-sh="${escapeHtml(s.id)}">Ajustar</button>
@@ -4437,6 +4744,180 @@
           targetISO,
           null
         );
+      }
+
+      // v3.1: turnos manuales del propietario. Mismo modelo que un turno
+      // fichado (id, employeeId, dateISO, startTs, endTs, status), más
+      // manual/source/createdBy/createdAt/notes, que normalizeHomeObject
+      // conserva al extender el objeto original.
+      function buildManualShift(input) {
+        const employeeId = String((input && input.employeeId) || "").trim();
+        const dateISO = String((input && input.dateISO) || "").trim();
+        const startTime = String((input && input.startTime) || "").trim();
+        const endTime = String((input && input.endTime) || "").trim();
+        if (!employeeId) return { error: "Selecciona una empleada" };
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) return { error: "Pon una fecha válida" };
+        const [y, m, d] = dateISO.split("-").map(Number);
+        const probe = new Date(y, m - 1, d);
+        if (probe.getFullYear() !== y || probe.getMonth() !== m - 1 || probe.getDate() !== d) {
+          return { error: "Pon una fecha válida" };
+        }
+        const parseTime = (t) => {
+          const mm = /^(\d{1,2}):(\d{2})$/.exec(t);
+          if (!mm) return null;
+          const hh = Number(mm[1]), mi = Number(mm[2]);
+          if (hh > 23 || mi > 59) return null;
+          return [hh, mi];
+        };
+        const sp = parseTime(startTime), ep = parseTime(endTime);
+        if (!sp || !ep) return { error: "Pon hora de inicio y de fin (hh:mm)" };
+        const startTs = new Date(y, m - 1, d, sp[0], sp[1], 0, 0).getTime();
+        let endTs = new Date(y, m - 1, d, ep[0], ep[1], 0, 0).getTime();
+        if (endTs === startTs) return { error: "La hora de fin no puede ser igual que la de inicio" };
+        if (endTs < startTs) endTs += 86400000; // cruza medianoche, igual que Ajustar turno
+        const now = Number(input.now) || Date.now();
+        const shift = {
+          id: String(input.id || ("sh_" + now + "_" + Math.random().toString(36).slice(2, 6))),
+          employeeId,
+          dateISO,
+          startTs,
+          endTs,
+          status: input.status === "pending" ? "pending" : "confirmed",
+          manual: true,
+          source: "manual",
+          createdBy: String(input.createdBy || "Propietario"),
+          createdAt: now,
+          updatedAt: now
+        };
+        const notes = String(input.notes || "").trim();
+        if (notes) shift.notes = notes;
+        return { shift };
+      }
+
+      function findShiftOverlaps(employeeId, startTs, endTs, excludeId) {
+        return getAllShiftsList().filter((s) =>
+          s.employeeId === employeeId &&
+          s.id !== excludeId &&
+          Number(s.startTs) < Number(endTs) &&
+          Number(s.endTs || s.startTs) > Number(startTs)
+        );
+      }
+
+      function openAddManualShiftModal(prefill = {}) {
+        const emps = getActiveEmployees();
+        if (!emps.length) { toast("Primero crea o selecciona una empleada activa"); return; }
+        const selEmpId = (prefill.employeeId && db.employees[prefill.employeeId])
+          ? prefill.employeeId
+          : (sess.selectedEmpId && db.employees[sess.selectedEmpId] ? sess.selectedEmpId : emps[0].id);
+        const selEmp = db.employees[selEmpId];
+        const daily = Number(selEmp && selEmp.dailyHours) > 0 ? Number(selEmp.dailyHours) : 4;
+        const defStart = prefill.startTime || "09:00";
+        const defEnd = prefill.endTime || (pad2(9 + Math.floor(daily)) + ":" + pad2(Math.round((daily % 1) * 60)));
+        const defDate = prefill.dateISO || sess.shiftSelectedDateISO || todayISO();
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+        box.innerHTML = `
+          <h3 style="margin:0 0 10px;">Añadir turno</h3>
+          <div class="stack">
+            <label class="field-lbl">
+              Empleada
+              <select id="mManualEmp">
+                ${emps.map((e) => `<option value="${escapeHtml(e.id)}" ${e.id === selEmpId ? "selected" : ""}>${escapeHtml(getEmployeeDisplayLabel(e))}</option>`).join("")}
+              </select>
+            </label>
+            <label class="field-lbl">
+              Fecha
+              <input type="date" id="mManualDate" value="${escapeHtml(defDate)}" />
+            </label>
+            <div class="grid-2">
+              <label class="field-lbl">
+                Inicio (hh:mm)
+                <input type="time" id="mManualStart" value="${escapeHtml(defStart)}" />
+              </label>
+              <label class="field-lbl">
+                Fin (hh:mm)
+                <input type="time" id="mManualEnd" value="${escapeHtml(defEnd)}" />
+              </label>
+            </div>
+            <div class="muted">Si el fin es antes que el inicio, se entiende que el turno cruza medianoche y termina al día siguiente.</div>
+            <label class="field-lbl">
+              Estado
+              <select id="mManualStatus">
+                <option value="confirmed" ${prefill.status !== "pending" ? "selected" : ""}>Confirmado (cuenta para el pago)</option>
+                <option value="pending" ${prefill.status === "pending" ? "selected" : ""}>Pendiente</option>
+              </select>
+            </label>
+            <label class="field-lbl">
+              Notas (opcional)
+              <input type="text" id="mManualNotes" placeholder="Ej: turno metido a mano" value="" />
+            </label>
+            <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:6px;">
+              <button type="button" class="btn-soft btn-sm" id="mManualCancel">Cancelar</button>
+              <button type="button" class="btn-soft btn-sm" id="mManualSaveAnother">Guardar y añadir otro</button>
+              <button type="button" class="btn-green btn-sm" id="mManualSave">Guardar turno</button>
+            </div>
+          </div>
+        `;
+        bg.classList.remove("hidden");
+        document.getElementById("mManualCancel").onclick = () => bg.classList.add("hidden");
+
+        const saveManual = async (addAnother) => {
+          const built = buildManualShift({
+            employeeId: document.getElementById("mManualEmp").value,
+            dateISO: document.getElementById("mManualDate").value,
+            startTime: document.getElementById("mManualStart").value,
+            endTime: document.getElementById("mManualEnd").value,
+            status: document.getElementById("mManualStatus").value,
+            notes: document.getElementById("mManualNotes").value,
+            createdBy: sess.ownerName || "Propietario"
+          });
+          if (built.error) { toast(built.error); return; }
+          const shift = built.shift;
+          const overlaps = findShiftOverlaps(shift.employeeId, shift.startTs, shift.endTs, null);
+          if (overlaps.length) {
+            const empName = (db.employees[shift.employeeId] || {}).name || "la empleada";
+            const first = overlaps[0];
+            const okDup = window.confirm(
+              `Ya hay un turno de ${empName} que se solapa: ${formatDMY(first.dateISO)} ${formatHHMM(first.startTs)} – ${formatHHMM(first.endTs)}. ¿Guardar este turno manual igualmente?`
+            );
+            if (!okDup) return;
+          }
+          const saved = await fbWriteShiftAtomic(shift);
+          const by = sess.ownerName || "Propietario";
+          const msg = createChatMessageObject(shift.employeeId, {
+            sender: "owner",
+            name: by,
+            text: `Turno añadido manualmente (${formatDMY(shift.dateISO)}) · Entrada ${formatHHMM(shift.startTs)} – Salida ${formatHHMM(shift.endTs)} (${formatHM(shiftMinutes(shift))}) por ${by}`,
+            alertTarget: "all_except_sender",
+            actorRole: "owner",
+            actorName: by
+          });
+          fbWriteChatMsgAtomic(shift.employeeId, msg);
+          sess.selectedEmpId = shift.employeeId;
+          sess.shiftSelectedDateISO = shift.dateISO;
+          const [yy, mm] = shift.dateISO.split("-").map(Number);
+          ownCalDate = new Date(yy, mm - 1, 1);
+          saveSession();
+          refreshNow();
+          if (addAnother) {
+            toast(saved ? "Turno guardado. Cambia la fecha y guarda el siguiente" : "Turno guardado en este aparato. Cambia la fecha y guarda el siguiente");
+            // Reabrir manteniendo empleada, horas y estado: solo cambia la fecha
+            openAddManualShiftModal({
+              employeeId: shift.employeeId,
+              dateISO: shift.dateISO,
+              startTime: pad2(new Date(shift.startTs).getHours()) + ":" + pad2(new Date(shift.startTs).getMinutes()),
+              endTime: pad2(new Date(shift.endTs).getHours()) + ":" + pad2(new Date(shift.endTs).getMinutes()),
+              status: shift.status
+            });
+            const dt = document.getElementById("mManualDate");
+            if (dt) dt.focus();
+          } else {
+            bg.classList.add("hidden");
+            toast(saved ? "Turno manual guardado" : "Turno guardado en este aparato; pulsa Sincronizar para subirlo");
+          }
+        };
+        document.getElementById("mManualSave").onclick = () => saveManual(false);
+        document.getElementById("mManualSaveAnother").onclick = () => saveManual(true);
       }
 
       function openDeleteShiftModal(shiftId) {
@@ -4909,6 +5390,10 @@
               </label>
             </div>
             <label class="field-lbl">
+              Notas (opcional)
+              <input type="text" id="mShiftNotes" value="${escapeHtml(sh.notes || "")}" />
+            </label>
+            <label class="field-lbl">
               Estado
               <select id="mShiftStatus">
                 <option value="pending" ${sh.status === "pending" ? "selected" : ""}>Pendiente</option>
@@ -4940,7 +5425,8 @@
             dateISO: iso,
             startTs: newStartTs,
             endTs: nextStatus === "active" && !sh.endTs ? null : newEndTs,
-            status: nextStatus
+            status: nextStatus,
+            notes: document.getElementById("mShiftNotes").value.trim() || undefined
           };
           fbWriteShiftAtomic(updatedShift);
 
@@ -5191,6 +5677,7 @@
               username: userName,
               email: userEmail || undefined,
               usernameKey: normalizeUsernameKey(userName),
+              emailKey: userEmail ? emailKeyFor(userEmail) : undefined,
               ownerId,
               employeeId,
               defaultRole: role,
@@ -5202,12 +5689,14 @@
               ownerId,
               userId,
               name: userName,
+              email: userEmail || undefined,
               createdAt: now
             };
             globalUpdates[`employees/${employeeId}`] = {
               employeeId,
               userId,
               name: userName,
+              email: userEmail || undefined,
               createdAt: now
             };
             globalUpdates[`houses/${houseId}`] = {
@@ -5341,6 +5830,10 @@
               <input type="text" id="mOwnNewHouseUser" placeholder="Ej: Carlos" autocomplete="username" />
             </label>
             <label class="field-lbl">
+              Tu correo (para entrar luego sin códigos)
+              <input type="email" id="mOwnNewHouseEmail" placeholder="Ej: carlos@correo.com" autocomplete="email" />
+            </label>
+            <label class="field-lbl">
               Contraseña (mín. 4 caracteres)
               <input type="password" id="mOwnNewHousePass" placeholder="Contraseña segura" autocomplete="new-password" />
             </label>
@@ -5356,6 +5849,8 @@
           const houseName = (document.getElementById("mOwnNewHouseName").value || "").trim();
           const ownerName = (document.getElementById("mOwnNewHouseUser").value || "").trim();
           const passRaw = (document.getElementById("mOwnNewHousePass").value || "").trim();
+          const ownerEmail = normalizeEmail((document.getElementById("mOwnNewHouseEmail") || {}).value || "");
+          if (ownerEmail && !ownerEmail.includes("@")) { toast("Ese correo no parece válido"); return; }
           if (!houseName || !ownerName) { toast("Rellena el nombre de la casa y tu usuario"); return; }
           if (!passRaw || passRaw.length < 4) { toast("Contraseña mínimo 4 caracteres"); return; }
 
@@ -5365,13 +5860,23 @@
           const ownerKey = normalizeUsernameKey(ownerName);
           const cred = await createPasswordCredential(passRaw);
 
+          const newUserId = generateLongEntityUUID("usr");
+          const newOwnerId = generateLongEntityUUID("own");
+          const creatorLink = buildLinkObject({ houseId: newHomeId, userId: newUserId, personId: newOwnerId, role: "owner", status: "active", createdBy: ownerName, personName: ownerName });
+          newState.links[creatorLink.linkId] = creatorLink;
           newState.owners[ownerKey] = {
             id: ownerKey,
+            ownerId: newOwnerId,
+            userId: newUserId,
+            linkId: creatorLink.linkId,
             name: ownerName,
+            email: ownerEmail || undefined,
             passSalt: cred.passSalt,
             passHash: cred.passHash,
             createdAt: Date.now()
           };
+          await ensureGlobalAccount({ userId: newUserId, ownerId: newOwnerId, username: ownerName, email: ownerEmail, role: "owner", cred });
+          await saveLinkToFirebase(creatorLink, newState);
 
           homeAliasMap[houseName.toUpperCase()] = newHomeId;
           saveHomeAliasMap();
@@ -5386,6 +5891,8 @@
           sess.role = "owner";
           sess.homeCode = newHomeId;
           sess.ownerName = ownerName;
+          sess.userId = newUserId;
+          sess.ownerId = newOwnerId;
           sess.selectedEmpId = null;
           sess.ownerTopOverlay = null;
           sess.ownerBottomTab = "shifts";
@@ -5442,6 +5949,13 @@
           const passVal = document.getElementById("mainLoginPassInput").value || "";
           if (!idVal) { toast("Escribe tu correo o usuario"); return; }
           if (!passVal) { toast("Escribe tu contraseña"); return; }
+          // v3.2: sin código explícito, primero correo/usuario -> Tus casas.
+          const typedCode = (document.getElementById("homeCodeInput").value || "").trim();
+          const explicitCode = typedCode && normalizeCode(typedCode) !== "MARTIN" && !pendingInvite;
+          if (!explicitCode && !pendingInvite) {
+            const handled = await tryGlobalLoginAndShowHouses(idVal, passVal, "owner");
+            if (handled) return;
+          }
           await loadHomeAction();
           document.getElementById("ownerNameInput").value = idVal;
           document.getElementById("ownerPassInput").value = passVal;
@@ -5452,6 +5966,12 @@
           const passVal = document.getElementById("mainLoginPassInput").value || "";
           if (!idVal) { toast("Escribe tu correo o usuario"); return; }
           if (!passVal) { toast("Escribe tu contraseña"); return; }
+          const typedCode = (document.getElementById("homeCodeInput").value || "").trim();
+          const explicitCode = typedCode && normalizeCode(typedCode) !== "MARTIN" && !pendingInvite;
+          if (!explicitCode && !pendingInvite) {
+            const handled = await tryGlobalLoginAndShowHouses(idVal, passVal, "employee");
+            if (handled) return;
+          }
           await loadHomeAction();
           document.getElementById("empUserInput").value = idVal;
           document.getElementById("empPassInput").value = passVal;
@@ -5507,6 +6027,8 @@
             const preLink = await fetchLinkFromFirebase(pendingInvite.linkId || invObj.linkId, remoteHome);
             const preLinkCheck = canAcceptInviteWithLink(invObj, preLink);
             if (!preLinkCheck.ok) { toast(preLinkCheck.error); return; }
+            const inviteEmail = normalizeEmail((document.getElementById("ownerInviteEmailInput") || {}).value || "");
+            if (inviteEmail && !inviteEmail.includes("@")) { toast("Ese correo no parece válido"); return; }
             const ownerKey = normalizeUsernameKey(name);
             const cred = await createPasswordCredential(pass);
             const newUserId = generateLongEntityUUID("usr");
@@ -5517,6 +6039,7 @@
               userId: newUserId,
               linkId: invObj.linkId || pendingInvite.linkId || undefined,
               name,
+              email: inviteEmail || undefined,
               passSalt: cred.passSalt,
               passHash: cred.passHash,
               createdAt: Date.now()
@@ -5527,6 +6050,9 @@
             fbWriteOwnerAtomic(newOwnerObj, db);
             fbWriteInviteAtomic({ ...invObj, used: true, usedBy: name, usedAt: Date.now() }, db);
             await activateLinkForInvite(invObj, { userId: newUserId, personId: newOwnerId, personName: name }, db);
+            await ensureGlobalAccount({ userId: newUserId, ownerId: newOwnerId, username: name, email: inviteEmail, role: "owner", cred });
+            const ownerLink = await ensureActiveLinkForPerson({ houseId: targetCode, userId: newUserId, personId: newOwnerId, role: "owner", personName: name, stateObj: db });
+            if (ownerLink && newOwnerObj.linkId !== ownerLink.linkId) { newOwnerObj.linkId = ownerLink.linkId; fbWriteOwnerAtomic(newOwnerObj, db); }
             sess.userId = newUserId;
             sess.ownerId = newOwnerId;
             upsertOwnerLocalShortcut({ name, homeCode: targetCode, homeAlias: getDisplayHomeName(db) });
@@ -5594,10 +6120,13 @@
           db = targetDb;
           upsertOwnerLocalShortcut({ name: ownerRec.name, homeCode: code, homeAlias: getDisplayHomeName(db) });
 
+          await repairIdentityAfterLegacyLogin({ role: "owner", record: ownerRec, loginId: name, stateObj: targetDb });
           sess.loggedIn = true;
           sess.role = "owner";
           sess.homeCode = code;
           sess.ownerName = ownerRec.name;
+          sess.userId = ownerRec.userId;
+          sess.ownerId = ownerRec.ownerId;
           rememberMyLinksInBackground({ userId: ownerRec.userId, personId: ownerRec.ownerId || ownerRec.id });
           const activeEmps = getActiveEmployees(db);
           sess.selectedEmpId = activeEmps.length ? activeEmps[0].id : null;
@@ -5645,6 +6174,8 @@
             const preLink = await fetchLinkFromFirebase(pendingInvite.linkId || invObj.linkId, remoteHome);
             const preLinkCheck = canAcceptInviteWithLink(invObj, preLink);
             if (!preLinkCheck.ok) { toast(preLinkCheck.error); return; }
+            const inviteEmail = normalizeEmail((document.getElementById("empInviteEmailInput") || {}).value || "");
+            if (inviteEmail && !inviteEmail.includes("@")) { toast("Ese correo no parece válido"); return; }
             const cred = await createPasswordCredential(pass);
             let empObj = invObj.empId && remoteHome.employees && remoteHome.employees[invObj.empId];
             if (empObj) {
@@ -5671,12 +6202,16 @@
 
             empObj.employeeId = empObj.employeeId || empObj.id;
             empObj.userId = empObj.userId || generateLongEntityUUID("usr");
+            if (inviteEmail) empObj.email = inviteEmail;
             empObj.linkId = invObj.linkId || pendingInvite.linkId || empObj.linkId;
             db = remoteHome;
             activeHomeCode = targetCode;
             fbWriteEmployeeAtomic(empObj, db);
             fbWriteInviteAtomic({ ...invObj, used: true, usedBy: userName, usedAt: Date.now() }, db);
             await activateLinkForInvite(invObj, { userId: empObj.userId, personId: empObj.employeeId, personName: userName }, db);
+            await ensureGlobalAccount({ userId: empObj.userId, employeeId: empObj.employeeId, username: userName, email: empObj.email || inviteEmail, role: "employee", cred });
+            const empLink = await ensureActiveLinkForPerson({ houseId: targetCode, userId: empObj.userId, personId: empObj.employeeId, role: "employee", personName: userName, stateObj: db });
+            if (empLink && empObj.linkId !== empLink.linkId) { empObj.linkId = empLink.linkId; fbWriteEmployeeAtomic(empObj, db); }
             sess.userId = empObj.userId;
 
             upsertEmpHouseEntry({
@@ -5741,11 +6276,13 @@
             empName: matchedEmp.name
           });
 
+          await repairIdentityAfterLegacyLogin({ role: "employee", record: matchedEmp, loginId: userName, stateObj: targetDb });
           sess.loggedIn = true;
           sess.role = "employee";
           sess.homeCode = code;
           sess.employeeId = matchedEmp.id;
           sess.empUserName = matchedEmp.name;
+          sess.userId = matchedEmp.userId;
           rememberMyLinksInBackground({ userId: matchedEmp.userId, personId: matchedEmp.employeeId || matchedEmp.id });
           sess.empTab = "fichar";
           if (passInp) passInp.value = "";
@@ -6014,6 +6551,8 @@
 
         document.getElementById("ownShiftPrevMonthBtn").onclick = () => { ownCalDate.setMonth(ownCalDate.getMonth() - 1); renderOwnerScreen(); };
         document.getElementById("ownShiftNextMonthBtn").onclick = () => { ownCalDate.setMonth(ownCalDate.getMonth() + 1); renderOwnerScreen(); };
+        document.getElementById("addManualShiftBtn").onclick = () => openAddManualShiftModal();
+
         document.getElementById("ownShiftTodayBtn").onclick = () => {
           const t = new Date();
           ownCalDate = new Date(t.getFullYear(), t.getMonth(), 1);

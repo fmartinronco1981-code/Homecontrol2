@@ -158,6 +158,7 @@
         <button type="button" class="btn-blue" id="mainLoginOwnerBtn" style="flex:1;">Entrar como propietario</button>
         <button type="button" class="btn-green" id="mainLoginEmpBtn" style="flex:1;">Entrar como empleada</button>
       </div>
+      <button type="button" class="btn-soft" id="recoverHouseBtn">Ya tenía casa</button>
     </div>
 
     <!-- Panel Acceso Propietario -->
@@ -198,7 +199,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · v4.2 · 15-12-2026</div>
+    <div class="login-footer">HomeControl · v4.3 · 15-12-2026</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -982,33 +983,119 @@
       function emailKeyFor(email) {
         return normalizeEmail(email).replace(/[^a-z0-9]/g, "_");
       }
+      // v4.3: el correo/usuario se normaliza igual al guardar y al buscar.
+      // Se busca por correo, por clave de correo y por usuario; si la
+      // consulta indexada no devuelve nada (cuenta antigua sin normalizar o
+      // sin índice), respaldo leyendo users/ y filtrando solo coincidencia
+      // exacta normalizada en el cliente.
+      function globalUserMatchesLogin(user, loginId) {
+        if (!user || typeof user !== "object") return false;
+        const id = String(loginId || "").trim();
+        if (!id) return false;
+        if (id.includes("@")) {
+          const em = normalizeEmail(id);
+          return normalizeEmail(user.email) === em ||
+            String(user.emailKey || "") === emailKeyFor(em) ||
+            normalizeUsernameKey(user.username) === normalizeUsernameKey(em);
+        }
+        const key = normalizeUsernameKey(id);
+        return String(user.usernameKey || "") === key ||
+          normalizeUsernameKey(user.username) === key;
+      }
+      function classifyLoginError(err) {
+        const raw = String((err && (err.code || err.message)) || err || "");
+        if (/permission[_ ]?denied|PERMISSION_DENIED/i.test(raw)) return "permission";
+        if (/network|offline|unavailable|disconnected|timeout|timed out/i.test(raw)) return "offline";
+        return "error";
+      }
       async function findGlobalUsersByLoginId(loginId) {
         const id = String(loginId || "").trim();
         if (!id || !rtdb) return [];
         await ensureFirebaseAuthReady();
-        const field = id.includes("@") ? "email" : "usernameKey";
-        const value = id.includes("@") ? normalizeEmail(id) : normalizeUsernameKey(id);
-        const snap = await rtdb.ref("users").orderByChild(field).equalTo(value).once("value");
-        const val = snap.val() || {};
-        return Object.values(val).filter((u) => u && typeof u === "object" && u.userId);
+        const queries = [];
+        if (id.includes("@")) {
+          queries.push(["email", normalizeEmail(id)]);
+          queries.push(["emailKey", emailKeyFor(id)]);
+          queries.push(["usernameKey", normalizeUsernameKey(id)]);
+        } else {
+          queries.push(["usernameKey", normalizeUsernameKey(id)]);
+        }
+        const found = {};
+        let firstError = null;
+        let anyQueryOk = false;
+        for (const [field, value] of queries) {
+          try {
+            const snap = await rtdb.ref("users").orderByChild(field).equalTo(value).once("value");
+            anyQueryOk = true;
+            const val = snap.val() || {};
+            Object.values(val).forEach((u) => { if (u && u.userId) found[u.userId] = u; });
+          } catch (err) { if (!firstError) firstError = err; }
+        }
+        let candidates = Object.values(found).filter((u) => globalUserMatchesLogin(u, id));
+        if (candidates.length) return candidates;
+        // Respaldo: lectura del nodo users (permitida por las reglas) y
+        // filtro exacto. Así una cuenta guardada con mayúsculas o sin
+        // usernameKey/emailKey sigue encontrándose.
+        try {
+          const snap = await rtdb.ref("users").once("value");
+          const val = snap.val() || {};
+          candidates = Object.values(val).filter((u) => u && u.userId && globalUserMatchesLogin(u, id));
+          return candidates;
+        } catch (err) {
+          fbLogError("leer users de respaldo", err);
+          throw firstError || err;
+        }
       }
       // Devuelve {status:"ok",user} | {status:"wrong-pass"} |
-      // {status:"not-found"} | {status:"error",error}
+      // {status:"not-found"} | {status:"no-credential"} |
+      // {status:"permission"|"offline"|"error",error}
+      // v4.3: si la contraseña coincide pero a la cuenta le falta el ID
+      // del rol (p. ej. ownerId borrado al guardar), se entra igual y el
+      // enlace/casa lo repara; antes eso salía como «no encontrado».
       async function verifyGlobalLogin(loginId, pass, role) {
         let candidates;
         try {
           candidates = await findGlobalUsersByLoginId(loginId);
         } catch (err) {
           fbLogError("buscar cuenta global", err);
-          return { status: "error", error: err };
+          return { status: classifyLoginError(err), error: err };
         }
-        const withRole = candidates.filter((u) =>
-          role === "owner" ? Boolean(u.ownerId) : Boolean(u.employeeId));
-        if (!withRole.length) return { status: "not-found" };
-        for (const user of withRole) {
-          if (await verifyPasswordCredential(user, pass)) return { status: "ok", user };
+        if (!candidates.length) return { status: "not-found" };
+        const withCred = candidates.filter((u) => u.passHash || (u.pass !== undefined && u.pass !== null && String(u.pass).trim() !== ""));
+        if (!withCred.length) return { status: "no-credential", user: candidates[0] };
+        for (const user of withCred) {
+          if (await verifyPasswordCredential(user, pass)) {
+            const roleId = role === "owner" ? user.ownerId : user.employeeId;
+            return { status: "ok", user, needsRoleRepair: !roleId };
+          }
         }
         return { status: "wrong-pass" };
+      }
+      // Verificación dentro de una casa para recuperar la cuenta global:
+      // exige la contraseña correcta de la ficha. Si el correo no estaba
+      // guardado y solo hay una ficha de ese rol, la contraseña correcta
+      // basta para reconocerla y dejarle el correo puesto.
+      async function verifyHouseRecoveryRecord(targetDb, role, loginId, pass) {
+        const safeRole = normalizeLinkRole(role);
+        const record = safeRole === "owner"
+          ? findOwnerByLoginId(targetDb, loginId)
+          : findEmployeeByLoginId(targetDb, loginId);
+        if (record) {
+          return (await verifyPasswordCredential(record, pass))
+            ? { status: "ok", record }
+            : { status: "wrong-pass", record };
+        }
+        const all = safeRole === "owner"
+          ? Object.values((targetDb && targetDb.owners) || {}).filter((o) => o && typeof o === "object")
+          : getActiveEmployees(targetDb);
+        // Solo se reconoce por contraseña si entra con correo y la ficha
+        // aún no tenía correo guardado; si ya tenía otro, no se acepta.
+        if (all.length === 1 && String(loginId || "").includes("@") && !all[0].email) {
+          const sole = all[0];
+          if (await verifyPasswordCredential(sole, pass)) return { status: "ok", record: sole, sole: true };
+          return { status: "wrong-pass", record: sole, sole: true };
+        }
+        return { status: "not-in-house" };
       }
       function dedupeHouseEntries(links) {
         const seen = {};
@@ -1100,29 +1187,55 @@
       }
       // Guarda/actualiza la cuenta global sin pisar la contraseña si no se
       // pasa credencial nueva.
-      async function ensureGlobalAccount({ userId, ownerId, employeeId, username, email, role, cred } = {}) {
-        if (!rtdb || !userId) return false;
+      // v4.3: actualizaciones por hojas. Antes se sustituía el nodo
+      // users/<userId> entero y una llamada sin credencial o sin un rol
+      // borraba la contraseña o el ownerId/employeeId guardados, y luego
+      // el login decía «usuario no encontrado». Ahora solo se escriben
+      // los campos que vienen con valor; el resto se conserva.
+      function buildGlobalAccountLeafUpdates({ userId, ownerId, employeeId, username, email, role, cred } = {}) {
+        const updates = {};
+        if (!userId) return updates;
+        const base = "users/" + userId + "/";
+        updates[base + "userId"] = userId;
+        updates[base + "updatedAt"] = Date.now();
+        const cleanName = String(username || "").trim();
+        if (cleanName) {
+          updates[base + "username"] = cleanName;
+          updates[base + "usernameKey"] = normalizeUsernameKey(cleanName);
+        }
+        const cleanEmail = normalizeEmail(email || "");
+        if (cleanEmail) {
+          updates[base + "email"] = cleanEmail;
+          updates[base + "emailKey"] = emailKeyFor(cleanEmail);
+        }
+        if (ownerId) updates[base + "ownerId"] = ownerId;
+        if (employeeId) updates[base + "employeeId"] = employeeId;
+        if (role) updates[base + "defaultRole"] = role === "owner" ? "owner" : "employee";
+        if (cred && cred.passHash) {
+          updates[base + "passSalt"] = cred.passSalt;
+          updates[base + "passHash"] = cred.passHash;
+        }
+        if (ownerId) {
+          updates["owners/" + ownerId + "/ownerId"] = ownerId;
+          updates["owners/" + ownerId + "/userId"] = userId;
+          if (cleanName) updates["owners/" + ownerId + "/name"] = cleanName;
+          if (cleanEmail) updates["owners/" + ownerId + "/email"] = cleanEmail;
+          updates["owners/" + ownerId + "/updatedAt"] = Date.now();
+        }
+        if (employeeId) {
+          updates["employees/" + employeeId + "/employeeId"] = employeeId;
+          updates["employees/" + employeeId + "/userId"] = userId;
+          if (cleanName) updates["employees/" + employeeId + "/name"] = cleanName;
+          if (cleanEmail) updates["employees/" + employeeId + "/email"] = cleanEmail;
+          updates["employees/" + employeeId + "/updatedAt"] = Date.now();
+        }
+        return updates;
+      }
+      async function ensureGlobalAccount(opts = {}) {
+        if (!rtdb || !opts.userId) return false;
         try {
           await ensureFirebaseAuthReady();
-          const updates = {};
-          const userRec = { userId, username: username || "", usernameKey: normalizeUsernameKey(username || ""), updatedAt: Date.now() };
-          if (email) { userRec.email = normalizeEmail(email); userRec.emailKey = emailKeyFor(email); }
-          if (ownerId) userRec.ownerId = ownerId;
-          if (employeeId) userRec.employeeId = employeeId;
-          if (role) userRec.defaultRole = role === "owner" ? "owner" : "employee";
-          if (cred && cred.passHash) { userRec.passSalt = cred.passSalt; userRec.passHash = cred.passHash; }
-          updates["users/" + userId] = userRec;
-          if (ownerId) {
-            const rec = { ownerId, userId, name: username || "", updatedAt: Date.now() };
-            if (email) rec.email = normalizeEmail(email);
-            updates["owners/" + ownerId] = rec;
-          }
-          if (employeeId) {
-            const rec = { employeeId, userId, name: username || "", updatedAt: Date.now() };
-            if (email) rec.email = normalizeEmail(email);
-            updates["employees/" + employeeId] = rec;
-          }
-          await rtdb.ref().update(updates);
+          await rtdb.ref().update(buildGlobalAccountLeafUpdates(opts));
           return true;
         } catch (err) { fbLogError("guardar cuenta global", err); return false; }
       }
@@ -1166,6 +1279,15 @@
       }
       async function enterHouseFromMyHouses(entry, user) {
         const code = normalizeCode(entry.houseId);
+        // v4.3: completar la cuenta global sin pisar contraseña ni roles.
+        ensureGlobalAccount({
+          userId: user.userId,
+          ownerId: entry.role === "owner" ? (entry.personId || user.ownerId || undefined) : (user.ownerId || undefined),
+          employeeId: entry.role === "employee" ? (entry.personId || user.employeeId || undefined) : (user.employeeId || undefined),
+          username: user.username || entry.personName || "",
+          email: user.email || "",
+          role: entry.role
+        });
         const home = await fetchHomeOnceFromFirebase(code);
         if (!home) { toast("No se pudo cargar esa casa desde Firebase. Revisa la conexión"); return; }
         await recoverMissingLinkedPeople(home);
@@ -1518,16 +1640,35 @@
       // mostrada o error claro); false si no hay cuenta global y toca el
       // flujo antiguo por código de casa.
       async function tryGlobalLoginAndShowHouses(loginId, pass, role) {
-        if (!rtdb) return false;
+        if (!rtdb) {
+          toast("Sin conexión con Firebase ahora mismo. Revisa internet o recupera tu casa con su código", 6000);
+          openRecoverHouseModal(role, loginId, pass);
+          return true;
+        }
         toast("Buscando tus casas...");
         const result = await verifyGlobalLogin(loginId, pass, role);
-        if (result.status === "not-found") return false;
-        if (result.status === "error") {
-          toast("Firebase no responde ahora mismo. Revisa la conexión o entra con el código de tu casa");
-          return false;
+        if (result.status === "not-found") {
+          toast("No encontramos una cuenta con ese correo o usuario. Si ya tenías casa, recupérala con su código y tu contraseña", 7000);
+          openRecoverHouseModal(role, loginId, pass);
+          return true;
+        }
+        if (result.status === "no-credential") {
+          toast("Tu cuenta existe pero le falta la contraseña guardada. Recupera tu casa con su código y tu contraseña de la casa", 7000);
+          openRecoverHouseModal(role, loginId, pass);
+          return true;
+        }
+        if (result.status === "permission") {
+          toast("Firebase rechaza la lectura por las reglas (PERMISSION_DENIED). Revisa las reglas de users/links o recupera tu casa con su código", 8000);
+          openRecoverHouseModal(role, loginId, pass);
+          return true;
+        }
+        if (result.status === "offline" || result.status === "error") {
+          toast("Sin conexión con Firebase ahora mismo. Revisa internet y vuelve a intentarlo, o recupera tu casa con su código", 7000);
+          openRecoverHouseModal(role, loginId, pass);
+          return true;
         }
         if (result.status === "wrong-pass") {
-          toast("Contraseña incorrecta");
+          toast("Contraseña incorrecta para ese correo o usuario");
           return true;
         }
         let entries;
@@ -1535,16 +1676,129 @@
           entries = await collectHousesForUser(result.user, role);
         } catch (err) {
           fbLogError("listar tus casas", err);
-          toast("No se pudieron leer tus casas de Firebase. Revisa la conexión o entra con el código de tu casa");
-          return false;
+          const kind = classifyLoginError(err);
+          toast(kind === "permission"
+            ? "Firebase rechaza leer tus casas por las reglas (PERMISSION_DENIED). Recupera tu casa con su código"
+            : "No se pudieron leer tus casas de Firebase. Revisa la conexión o recupera tu casa con su código", 7000);
+          openRecoverHouseModal(role, loginId, pass);
+          return true;
         }
         if (!entries.length) {
-          toast("Tu cuenta no tiene casas enlazadas todavía. Entra una vez con el código de tu casa y la próxima vez te saldrá aquí");
-          return false;
+          toast("Tu cuenta existe pero no tiene casas enlazadas todavía. Entra una vez con el código de tu casa y la próxima vez te saldrá aquí", 7000);
+          openRecoverHouseModal(role, loginId, pass);
+          return true;
         }
         try { localStorage.setItem("hc_my_links_v1", JSON.stringify({ userId: result.user.userId || "", links: entries })); } catch (_) {}
         openMyHousesModal(entries, result.user);
         return true;
+      }
+      // v4.3: recuperación «Ya tenía casa». Código de casa + usuario/correo
+      // + contraseña de la ficha. Al verificar, se recrea la cuenta global
+      // y el enlace activo, y la próxima vez se entra solo con correo.
+      function openRecoverHouseModal(role, loginId, pass) {
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+        if (!bg || !box) return;
+        const safeRole = role === "employee" ? "employee" : "owner";
+        box.innerHTML = `
+          <h3 style="margin:0 0 8px;">Ya tenía casa</h3>
+          <p class="muted" style="margin:0 0 10px; font-size:13px;">Escribe el código de tu casa y tu usuario o correo y contraseña de esa casa. Al entrar, tu cuenta quedará reparada para entrar luego solo con correo, sin perder la casa ni las empleadas.</p>
+          <div class="stack" style="gap:8px;">
+            <input type="text" id="mRecoverCode" placeholder="Código de la casa" autocomplete="off" />
+            <input type="text" id="mRecoverLogin" placeholder="Email o usuario" autocomplete="username" value="${escapeHtml(loginId || "")}" />
+            <input type="email" id="mRecoverEmail" placeholder="Tu correo (opcional, para entrar luego con él)" autocomplete="email" value="${loginId && String(loginId).includes("@") ? escapeHtml(normalizeEmail(loginId)) : ""}" />
+            <input type="password" id="mRecoverPass" placeholder="Contraseña" autocomplete="current-password" value="${escapeHtml(pass || "")}" />
+            <select id="mRecoverRole">
+              <option value="owner" ${safeRole === "owner" ? "selected" : ""}>Entrar como propietario</option>
+              <option value="employee" ${safeRole === "employee" ? "selected" : ""}>Entrar como empleada</option>
+            </select>
+            <div class="row-wrap" style="justify-content:flex-end; gap:8px;">
+              <button type="button" class="btn-soft btn-sm" id="mRecoverCancel">Cancelar</button>
+              <button type="button" class="btn-blue btn-sm" id="mRecoverSubmit">Recuperar y entrar</button>
+            </div>
+          </div>`;
+        bg.classList.remove("hidden");
+        document.getElementById("mRecoverCancel").onclick = () => bg.classList.add("hidden");
+        document.getElementById("mRecoverSubmit").onclick = async () => {
+          const codeRaw = (document.getElementById("mRecoverCode").value || "").trim();
+          const login = (document.getElementById("mRecoverLogin").value || "").trim();
+          const email = normalizeEmail(document.getElementById("mRecoverEmail").value || "");
+          const password = document.getElementById("mRecoverPass").value || "";
+          const recRole = document.getElementById("mRecoverRole").value === "employee" ? "employee" : "owner";
+          if (!codeRaw) { toast("Escribe el código de tu casa"); return; }
+          if (!login) { toast("Escribe tu email o usuario"); return; }
+          if (!password) { toast("Escribe tu contraseña"); return; }
+          if (email && !email.includes("@")) { toast("Ese correo no parece válido"); return; }
+          const code = resolveTargetHomeId(codeRaw);
+          await ensureFirebaseAuthReady();
+          let targetDb = null;
+          try {
+            targetDb = await fetchHomeOnceFromFirebase(code, { throwOnError: true });
+          } catch (err) {
+            const kind = classifyLoginError(err);
+            toast(kind === "permission"
+              ? "Firebase rechaza leer esa casa por las reglas (PERMISSION_DENIED). Revisa las reglas de homes"
+              : "Sin conexión con Firebase ahora mismo. Revisa internet y vuelve a intentarlo", 7000);
+            return;
+          }
+          if (!targetDb) {
+            const cached = loadHomeState(code);
+            const cachedPeople = Object.keys(cached.owners || {}).length + Object.keys(cached.employees || {}).length;
+            if (cachedPeople > 0) targetDb = cached;
+          }
+          if (!targetDb) { toast("No existe una casa con ese código en Firebase. Revisa el código", 6000); return; }
+          const check = await verifyHouseRecoveryRecord(targetDb, recRole, login, password);
+          if (check.status === "not-in-house") {
+            toast(recRole === "owner"
+              ? "Ese usuario o correo no es propietario de esa casa. Revisa el código y el usuario"
+              : "Ese usuario o correo no es empleada activa de esa casa. Revisa el código y el usuario", 7000);
+            return;
+          }
+          if (check.status === "wrong-pass") { toast("Contraseña incorrecta para esa casa"); return; }
+          const record = check.record;
+          if (email) record.email = email;
+          else if (login.includes("@") && !record.email) record.email = normalizeEmail(login);
+          if (!record.passHash) {
+            const cred = await createPasswordCredential(password);
+            record.passSalt = cred.passSalt;
+            record.passHash = cred.passHash;
+            delete record.pass;
+          }
+          if (recRole === "owner") await fbWriteOwnerAtomic(record, targetDb);
+          else await fbWriteEmployeeAtomic(record, targetDb);
+          await repairIdentityAfterLegacyLogin({ role: recRole, record, loginId: email || login, stateObj: targetDb });
+          activeHomeCode = code;
+          db = targetDb;
+          sess.loggedIn = true;
+          sess.role = recRole;
+          sess.homeCode = code;
+          sess.userId = record.userId || "";
+          if (recRole === "owner") {
+            sess.ownerName = record.name;
+            sess.ownerId = record.ownerId || "";
+            sess.employeeId = "";
+            sess.empUserName = "";
+            const activeEmps = getActiveEmployees(db);
+            sess.selectedEmpId = activeEmps.length ? activeEmps[0].id : null;
+            sess.ownerTopOverlay = null;
+            sess.ownerBottomTab = "shifts";
+            sess.shiftSelectedDateISO = todayISO();
+            upsertOwnerLocalShortcut({ name: record.name, homeCode: code, homeAlias: getDisplayHomeName(db) });
+          } else {
+            sess.employeeId = record.id;
+            sess.empUserName = record.name;
+            sess.ownerId = "";
+            sess.ownerName = "";
+            sess.selectedEmpId = null;
+            sess.empTab = "cal";
+            upsertEmpHouseEntry({ homeCode: code, homeAlias: getDisplayHomeName(db), ownerLabel: getDisplayHomeName(db), empId: record.id, empName: record.name, userId: sess.userId });
+          }
+          bg.classList.add("hidden");
+          registerAlertBaseline(db.chats);
+          refreshNow();
+          subscribeHome(code);
+          toast("Casa recuperada. La próxima vez entra solo con tu correo o usuario y contraseña", 6000);
+        };
       }
       // Crea UNA invitación (empleada u otro propietario) y espera a que
       // Firebase confirme el guardado. Si falla, avisa y NO muestra ningún
@@ -3349,6 +3603,7 @@
           }
         } catch (err) {
           console.warn("fetchHomeOnce error:", err);
+          if (opts.throwOnError) throw err;
         }
         return null;
       }
@@ -5762,7 +6017,12 @@
               createdAt: now
             };
             globalUpdates[`links/${creatorLink.linkId}`] = creatorLink;
-            rtdb.ref().update(globalUpdates).catch((err) => fbLogError('firebase', err));
+            try {
+              await rtdb.ref().update(sanitizeForFirebase(globalUpdates));
+            } catch (err) {
+              fbLogError('firebase', err);
+              toast("Tu casa se crea en este aparato, pero la cuenta global no se pudo guardar en Firebase (" + fbErrorText(err) + "). Al entrar luego usa «Ya tenía casa» con el código", 8000);
+            }
           }
 
           // Inicializar estado limpio aislado de la casa (sin ver casas ni empleadas previas)
@@ -5882,6 +6142,12 @@
         });
 
         document.getElementById("openCreateNewUserBtn").onclick = openCreateNewUserModal;
+        const recoverBtn = document.getElementById("recoverHouseBtn");
+        if (recoverBtn) recoverBtn.onclick = () => {
+          const idVal = (document.getElementById("mainLoginIdInput").value || "").trim();
+          const passVal = document.getElementById("mainLoginPassInput").value || "";
+          openRecoverHouseModal("owner", idVal, passVal);
+        };
 
         document.getElementById("cancelInviteModeBtn").onclick = () => {
           pendingInvite = null;
@@ -5897,7 +6163,7 @@
           const passVal = document.getElementById("mainLoginPassInput").value || "";
           if (!idVal) { toast("Escribe tu email o usuario"); return; }
           if (!passVal) { toast("Escribe tu contraseña"); return; }
-          if (!pendingInvite && await tryGlobalLoginAndShowHouses(idVal, passVal, "owner")) return;
+          if (!pendingInvite) { await tryGlobalLoginAndShowHouses(idVal, passVal, "owner"); return; }
           document.getElementById("ownerNameInput").value = idVal;
           document.getElementById("ownerPassInput").value = passVal;
           document.getElementById("enterOwnerBtn").click();
@@ -5907,7 +6173,7 @@
           const passVal = document.getElementById("mainLoginPassInput").value || "";
           if (!idVal) { toast("Escribe tu email o usuario"); return; }
           if (!passVal) { toast("Escribe tu contraseña"); return; }
-          if (!pendingInvite && await tryGlobalLoginAndShowHouses(idVal, passVal, "employee")) return;
+          if (!pendingInvite) { await tryGlobalLoginAndShowHouses(idVal, passVal, "employee"); return; }
           document.getElementById("empUserInput").value = idVal;
           document.getElementById("empPassInput").value = passVal;
           document.getElementById("enterEmpBtn").click();

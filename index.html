@@ -1005,6 +1005,18 @@
       <div class="muted" id="homeDetectedHint" style="margin-top:6px;"></div>
     </div>
 
+    <!-- Iniciar sesión: visible en la página principal, sin tener que abrir paneles -->
+    <div class="card stack" id="mainLoginCard">
+      <div class="section-kicker" style="margin:0;">Iniciar sesión</div>
+      <input type="text" id="mainLoginIdInput" placeholder="Correo o usuario" autocomplete="username" />
+      <input type="password" id="mainLoginPassInput" placeholder="Contraseña" autocomplete="current-password" />
+      <div class="row-wrap" style="gap:8px;">
+        <button type="button" class="btn-blue" id="mainLoginOwnerBtn" style="flex:1;">Entrar como propietario</button>
+        <button type="button" class="btn-green" id="mainLoginEmpBtn" style="flex:1;">Entrar como empleada</button>
+      </div>
+      <div class="muted" style="font-size:12px;">Primero carga arriba tu casa con el código completo o el enlace y dale a Cargar; luego entra aquí con tu usuario o correo y tu contraseña. Si solo pone MARTIN, estás en la casa de ejemplo y tu usuario no existirá ahí.</div>
+    </div>
+
     <div class="role-selector" id="roleSelectorWrap">
       <button type="button" class="role-tile" id="chooseOwnerBtn">
         <strong>PROPIETARIO</strong>
@@ -1065,7 +1077,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · Cifrado SHA-256 + Firebase Realtime Database</div>
+    <div class="login-footer">HomeControl · v2.8 optimizada 15-12-2026 · Enlaces casa-persona (lnk_) · Sincronizar · Migrar a código único · PBKDF2 · Firebase</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -1200,7 +1212,10 @@
         <div class="top-actions">
           <button type="button" class="top-pill" id="topBtnEmployees">Empleadas</button>
           <button type="button" class="top-pill" id="topBtnPay">Mes / Pago</button>
-          <button type="button" class="top-pill" id="topBtnShareHome">Invitar</button>
+          <button type="button" class="top-pill" id="topBtnShareHome">Invitar empleada</button>
+          <button type="button" class="top-pill" id="topBtnShareOwner">Invitar propietario</button>
+          <button type="button" class="top-pill" id="topBtnShowHomeCode">Código casa</button>
+          <button type="button" class="top-pill" id="topBtnSyncFirebase">Sincronizar</button>
         </div>
       </div>
       <div class="session-right-corner">
@@ -1675,11 +1690,149 @@
         if (isInviteExpired(invObj)) return { ok: false, error: "Esta invitación ha caducado (7 días). Pide una nueva al propietario" };
         return { ok: true, invObj };
       }
-      // Crea UNA invitación de empleada y espera a que Firebase confirme el
-      // guardado. Si falla, avisa y NO muestra ningún enlace (antes lo mostraba igual).
-      async function createEmployeeInvite({ empId, presetName } = {}) {
-        const tok = "inv_emp_" + generateCryptoRandomString(24);
-        const inviteObj = { token: tok, role: "emp", createdBy: sess.ownerName || "Propietario", createdAt: Date.now(), used: false };
+
+      // ===== v2.8: ID de enlace conjunto casa-persona (lnk_...) =====
+      // Cada enlace solo existe entre UNA casa y UNA persona: la misma
+      // empleada en dos casas tiene dos enlaces distintos. Compartir =
+      // crear enlace (pending -> active al aceptar); quitar acceso =
+      // revocar solo ese enlace. Se guarda en el nodo global links/<linkId>
+      // y espejado dentro de la casa (db.links) para que viaje con la
+      // sincronización/migración de la casa completa.
+      function normalizeLinkRole(role) {
+        return role === "owner" ? "owner" : "employee";
+      }
+      function buildLinkObject({ linkId, houseId, userId, personId, role, status, createdBy, inviteToken, personName } = {}) {
+        const now = Date.now();
+        const link = {
+          linkId: linkId || generateLongEntityUUID("lnk"),
+          houseId: houseId || "",
+          role: normalizeLinkRole(role),
+          status: status || "pending",
+          createdBy: createdBy || "",
+          createdAt: now,
+          acceptedAt: status === "active" ? now : null
+        };
+        if (userId) link.userId = userId;
+        if (personId) link.personId = personId;
+        if (inviteToken) link.inviteToken = inviteToken;
+        if (personName) link.personName = personName;
+        return link;
+      }
+      function isLinkRevoked(link) {
+        return Boolean(link && link.status === "revoked");
+      }
+      // Invitación antigua sin linkId: se acepta como antes (legacy).
+      function canAcceptInviteWithLink(invObj, link) {
+        if (!invObj || !invObj.linkId) return { ok: true, legacy: true };
+        if (isLinkRevoked(link)) return { ok: false, error: "El acceso de esta invitación ha sido revocado por el propietario" };
+        return { ok: true, legacy: false };
+      }
+      function applyLinkAcceptance(link, { userId, personId, personName } = {}) {
+        const updated = { ...(link || {}), status: "active", acceptedAt: Date.now() };
+        if (userId) updated.userId = userId;
+        if (personId) updated.personId = personId;
+        if (personName) updated.personName = personName;
+        return updated;
+      }
+      function filterLinksForPerson(links, { userId, personId } = {}) {
+        return Object.values(links || {}).filter((l) =>
+          l && l.status === "active" &&
+          ((userId && l.userId === userId) || (personId && l.personId === personId)));
+      }
+      async function saveLinkToFirebase(link, stateObj = db) {
+        if (!link || !link.linkId) return false;
+        if (stateObj) {
+          if (!stateObj.links) stateObj.links = {};
+          stateObj.links[link.linkId] = link;
+          persistHomeLocalOnly(stateObj);
+          // Espejo dentro de la casa (no bloquea si falla: queda logueado)
+          fbRemoteSet("links/" + link.linkId, link, stateObj);
+        }
+        if (!rtdb) return false;
+        try {
+          await ensureFirebaseAuthReady();
+          await rtdb.ref("links/" + link.linkId).set(JSON.parse(JSON.stringify(link)));
+          return true;
+        } catch (err) { fbLogError("links/" + link.linkId, err); return false; }
+      }
+      async function fetchLinkFromFirebase(linkId, stateObj = db) {
+        if (!linkId) return null;
+        if (rtdb) {
+          try {
+            await ensureFirebaseAuthReady();
+            const snap = await rtdb.ref("links/" + linkId).once("value");
+            const val = snap.val();
+            if (val) return val;
+          } catch (err) { fbLogError("leer links/" + linkId, err); }
+        }
+        return (stateObj && stateObj.links && stateObj.links[linkId]) || null;
+      }
+      // Al aceptar: pending -> active con los IDs de quien acepta.
+      // Devuelve {ok:false} solo si el enlace está revocado.
+      async function activateLinkForInvite(invObj, { userId, personId, personName } = {}, stateObj = db) {
+        if (!invObj || !invObj.linkId) return { ok: true, legacy: true };
+        const link = await fetchLinkFromFirebase(invObj.linkId, stateObj);
+        const check = canAcceptInviteWithLink(invObj, link);
+        if (!check.ok) return check;
+        const base = link || buildLinkObject({
+          linkId: invObj.linkId,
+          houseId: stateObj ? stateObj.homeCode : "",
+          role: invObj.role === "owner" ? "owner" : "employee",
+          createdBy: invObj.createdBy || ""
+        });
+        const updated = applyLinkAcceptance(base, { userId, personId, personName });
+        const saved = await saveLinkToFirebase(updated, stateObj);
+        return { ok: true, link: updated, savedGlobal: saved };
+      }
+      async function revokeLink(linkId, stateObj = db) {
+        if (!linkId) return false;
+        const link = await fetchLinkFromFirebase(linkId, stateObj);
+        if (!link) return false;
+        const revoked = { ...link, status: "revoked", revokedAt: Date.now() };
+        return saveLinkToFirebase(revoked, stateObj);
+      }
+      // Revoca todos los enlaces de una persona en esta casa (p. ej. al darla de baja).
+      async function revokeLinksForPerson(personId, stateObj = db) {
+        if (!personId || !stateObj || !stateObj.links) return 0;
+        let count = 0;
+        for (const link of Object.values(stateObj.links)) {
+          if (link && link.personId === personId && link.status !== "revoked") {
+            if (await revokeLink(link.linkId, stateObj)) count++;
+          }
+        }
+        return count;
+      }
+      // Descubrir las casas de una persona en un aparato nuevo, por sus enlaces activos.
+      async function findLinksForPerson({ userId, personId } = {}) {
+        const found = {};
+        if (!rtdb || (!userId && !personId)) return [];
+        try {
+          await ensureFirebaseAuthReady();
+          const queries = [];
+          if (userId) queries.push(rtdb.ref("links").orderByChild("userId").equalTo(userId).once("value"));
+          if (personId) queries.push(rtdb.ref("links").orderByChild("personId").equalTo(personId).once("value"));
+          const snaps = await Promise.all(queries);
+          snaps.forEach((snap) => {
+            const val = snap.val() || {};
+            Object.keys(val).forEach((k) => { found[k] = val[k]; });
+          });
+        } catch (err) { fbLogError("buscar enlaces de la persona", err); }
+        return filterLinksForPerson(found, { userId, personId });
+      }
+      // Tras entrar, guarda localmente las casas enlazadas (sin bloquear el login).
+      function rememberMyLinksInBackground(ids) {
+        findLinksForPerson(ids).then((links) => {
+          try { localStorage.setItem("hc_my_links_v1", JSON.stringify(links)); } catch (_) {}
+        }).catch((err) => fbLogError("recordar mis enlaces", err));
+      }
+      // Crea UNA invitación (empleada u otro propietario) y espera a que
+      // Firebase confirme el guardado. Si falla, avisa y NO muestra ningún
+      // enlace (antes lo mostraba igual). Un solo uso, caduca a los 7 días.
+      async function createInvite({ role = "emp", empId, presetName } = {}) {
+        const safeRole = role === "owner" ? "owner" : "emp";
+        const tok = (safeRole === "owner" ? "inv_own_" : "inv_emp_") + generateCryptoRandomString(24);
+        const linkId = generateLongEntityUUID("lnk");
+        const inviteObj = { token: tok, role: safeRole, linkId, createdBy: sess.ownerName || "Propietario", createdAt: Date.now(), used: false };
         if (empId) inviteObj.empId = empId;
         if (presetName) inviteObj.presetName = presetName;
         const saved = await fbWriteInviteAtomic(inviteObj);
@@ -1687,8 +1840,37 @@
           toast("No se pudo guardar la invitación en Firebase. Revisa la conexión y vuelve a intentarlo; no envíes el enlace");
           return null;
         }
-        const url = buildInviteUrl(db.homeCode, "emp", tok, { casa: getDisplayHomeName(db), usuario: presetName || "" });
-        return { token: tok, url };
+        // Verificación: leerla de Firebase antes de enseñar el enlace. Si no
+        // aparece ahí, en el otro aparato dirá "no existe o no es válida".
+        try {
+          const check = await fetchHomeOnceFromFirebase(db.homeCode);
+          const found = check && check.invites && check.invites[tok];
+          if (!found) {
+            toast("La invitación se guardó en este aparato pero NO aparece en Firebase para la casa " + db.homeCode + ". No envíes el enlace; comprueba internet y vuelve a generarlo");
+            try { console.error("[HomeControl] invite no encontrada tras guardar", { homeCode: db.homeCode, token: tok }); } catch (_) {}
+            return null;
+          }
+        } catch (err) { fbLogError("verificar invitación", err); }
+        const pendingLink = buildLinkObject({
+          linkId,
+          houseId: db.homeCode,
+          personId: empId || undefined,
+          role: safeRole === "owner" ? "owner" : "employee",
+          status: "pending",
+          createdBy: sess.ownerName || "Propietario",
+          inviteToken: tok,
+          personName: presetName || undefined
+        });
+        const linkSaved = await saveLinkToFirebase(pendingLink, db);
+        if (!linkSaved) toast("Invitación creada, pero el enlace casa-persona no se guardó en el nodo global de Firebase (queda espejado en la casa). Revisa la conexión");
+        const url = buildInviteUrl(db.homeCode, safeRole, tok, { casa: getDisplayHomeName(db), usuario: presetName || "", lnk: linkId });
+        return { token: tok, url, linkId };
+      }
+      async function createEmployeeInvite({ empId, presetName } = {}) {
+        return createInvite({ role: "emp", empId, presetName });
+      }
+      async function createOwnerInvite({ presetName } = {}) {
+        return createInvite({ role: "owner", presetName });
       }
       function openPublicBaseUrlModal(onSaved) {
         const bg = document.getElementById("modalBg");
@@ -1713,11 +1895,79 @@
           if (typeof onSaved === "function") onSaved();
         };
       }
-      async function shareEmployeeInvite({ empId, presetName, title, desc } = {}) {
-        if (!getInviteBaseUrl()) { openPublicBaseUrlModal(() => shareEmployeeInvite({ empId, presetName, title, desc })); return; }
-        const inv = await createEmployeeInvite({ empId, presetName });
+      async function shareInvite({ role = "emp", empId, presetName, title, desc } = {}) {
+        const safeRole = role === "owner" ? "owner" : "emp";
+        if (!getInviteBaseUrl()) { openPublicBaseUrlModal(() => shareInvite({ role: safeRole, empId, presetName, title, desc })); return; }
+        const inv = await createInvite({ role: safeRole, empId, presetName });
         if (!inv) return;
-        openShareLinkModal(title || `Enlace invitación para ${presetName || "empleada"}`, desc || "Envía este enlace privado a la empleada para que configure su contraseña y se conecte a esta casa:", inv.url);
+        const defaultTitle = safeRole === "owner" ? `Invitar propietario a ${getDisplayHomeName(db)}` : `Enlace invitación para ${presetName || "empleada"}`;
+        const defaultDesc = safeRole === "owner"
+          ? "Envía este enlace de un solo uso a otro propietario para que cree su usuario y contraseña y entre en esta casa. Tendrá acceso completo, igual que tú."
+          : "Envía este enlace privado a la empleada para que configure su contraseña y se conecte a esta casa:";
+        openShareLinkModal(title || defaultTitle, desc || defaultDesc, inv.url);
+      }
+      async function shareEmployeeInvite({ empId, presetName, title, desc } = {}) {
+        return shareInvite({ role: "emp", empId, presetName, title, desc });
+      }
+      async function shareOwnerInvite({ presetName, title, desc } = {}) {
+        return shareInvite({ role: "owner", presetName, title, desc });
+      }
+      // Si la casa es solo MARTIN, no tiene código único: cualquiera que ponga
+      // MARTIN carga esa misma casa y tu usuario puede no estar en Firebase.
+      // Esta migración copia TODA tu casa (propietarios, empleadas, turnos,
+      // tareas, chats y cierres) a un código único nuevo y lo verifica en Firebase.
+      async function migrateHomeToUniqueCode() {
+        if (isUniqueHomeId(db.homeCode)) { toast("Tu casa ya tiene código único: " + db.homeCode); return null; }
+        const alias = getDisplayHomeName(db);
+        const newId = generateUniqueFirebaseHomeId(alias);
+        const newState = { ...JSON.parse(JSON.stringify(db)), homeCode: newId, homeAlias: alias, updatedAt: Date.now() };
+        persistHomeLocalOnly(newState);
+        const ok = await pushFullNormalizedHomeToFirebase(newState);
+        if (!ok) { toast("No se pudo copiar tu casa a Firebase. Revisa internet y vuelve a intentarlo"); return null; }
+        const check = await fetchHomeOnceFromFirebase(newId);
+        if (!check || !check.owners || !Object.keys(check.owners).length) {
+          toast("La copia no aparece en Firebase. No cambies de casa todavía, vuelve a intentarlo");
+          return null;
+        }
+        // Los enlaces casa-persona pasan a apuntar al código único nuevo.
+        for (const link of Object.values(newState.links || {})) {
+          if (link && link.linkId) await saveLinkToFirebase({ ...link, houseId: newId }, newState);
+        }
+        const oldCode = db.homeCode;
+        homeAliasMap[alias.toUpperCase()] = newId;
+        saveHomeAliasMap();
+        db = newState;
+        activeHomeCode = newId;
+        sess.homeCode = newId;
+        saveSession();
+        subscribeHome(newId);
+        refreshNow();
+        toast("Casa migrada a código único. La casa antigua " + oldCode + " queda guardada por si acaso");
+        return newId;
+      }
+      function openHomeCodeModal() {
+        if (isUniqueHomeId(db.homeCode)) {
+          openShareLinkModal(`Código de ${getDisplayHomeName(db)}`, "Copia este código completo y pégalo en otro aparato, en el campo Código o enlace de hogar, y dale a Cargar:", db.homeCode);
+          return;
+        }
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+        box.innerHTML = `
+          <h3 style="margin:0 0 8px;">Tu código es solo ${escapeHtml(db.homeCode)}</h3>
+          <p class="muted" style="margin:0 0 10px;">Tu casa no tiene código único: es solo ${escapeHtml(db.homeCode)}, la casa de ejemplo, y cualquiera que ponga ese nombre carga la misma casa. Por eso en otro aparato tu usuario puede no aparecer. Migra tu casa a un código único: se copia todo tal cual está a Firebase y te dará un código nuevo que solo es tuyo.</p>
+          <input type="text" value="${escapeHtml(db.homeCode)}" readonly style="font-size:12px; background:#f8fafc;" />
+          <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:12px;">
+            <button type="button" class="btn-soft btn-sm" id="mHomeCodeClose">Cerrar</button>
+            <button type="button" class="btn-green btn-sm" id="mMigrateHomeBtn">Crear código único y migrar mi casa</button>
+          </div>
+        `;
+        bg.classList.remove("hidden");
+        document.getElementById("mHomeCodeClose").onclick = () => bg.classList.add("hidden");
+        document.getElementById("mMigrateHomeBtn").onclick = async () => {
+          bg.classList.add("hidden");
+          const newId = await migrateHomeToUniqueCode();
+          if (newId) openShareLinkModal(`Tu nuevo código único`, "Copia este código y úsalo en tus otros aparatos. Tu usuario y todo lo demás ya están en esta casa nueva:", newId);
+        };
       }
       function buildInviteUrl(homeId, role, token, extraParams = {}) {
         const base = getInviteBaseUrl() || window.location.href.split("?")[0].split("#")[0];
@@ -1735,7 +1985,7 @@
 
       function parseHomeInputOrUrl(rawStr) {
         const s = String(rawStr || "").trim();
-        if (!s) return { homeId: "", role: "", token: "", alias: "" };
+        if (!s) return { homeId: "", role: "", token: "", alias: "", linkId: "" };
         if (s.includes("?") || s.startsWith("http://") || s.startsWith("https://")) {
           try {
             const urlObj = new URL(s.startsWith("http") ? s : ("https://dummy.local/" + s.replace(/^\/+/, "")));
@@ -1743,15 +1993,17 @@
             const r = urlObj.searchParams.get("rol") || "";
             const inv = urlObj.searchParams.get("inv") || "";
             const al = urlObj.searchParams.get("casa") || "";
+            const lnk = urlObj.searchParams.get("lnk") || "";
             return {
               homeId: h ? normalizeCode(h) : "",
               role: r,
               token: inv,
-              alias: al
+              alias: al,
+              linkId: lnk
             };
           } catch (_) {}
         }
-        return { homeId: "", role: "", token: "", alias: "" };
+        return { homeId: "", role: "", token: "", alias: "", linkId: "" };
       }
 
       async function copyTextToClipboard(text) {
@@ -1824,6 +2076,31 @@
         return isEmployeeArchived(emp) ? `${emp.name} (Baja)` : emp.name;
       }
 
+      function normalizeEmail(v) { return String(v || "").trim().toLowerCase(); }
+      // Login por correo o por usuario. El correo solo funciona si está
+      // guardado en el perfil (al crear la cuenta o al entrar una vez con él).
+      function findOwnerByLoginId(targetDb, loginId) {
+        const id = String(loginId || "").trim();
+        if (!id) return null;
+        const owners = Object.values((targetDb && targetDb.owners) || {});
+        if (id.includes("@")) {
+          const em = normalizeEmail(id);
+          return owners.find((o) => o && normalizeEmail(o.email) === em) || null;
+        }
+        const key = normalizeUsernameKey(id);
+        return (targetDb.owners && targetDb.owners[key]) || owners.find((o) => o && normalizeUsernameKey(o.name) === key) || null;
+      }
+      function findEmployeeByLoginId(targetDb, loginId) {
+        const id = String(loginId || "").trim();
+        if (!id) return null;
+        const emps = getActiveEmployees(targetDb);
+        if (id.includes("@")) {
+          const em = normalizeEmail(id);
+          return emps.find((e) => e && normalizeEmail(e.email) === em) || null;
+        }
+        const key = normalizeUsernameKey(id);
+        return emps.find((e) => normalizeUsernameKey(e.name) === key) || null;
+      }
       function getEmptyHomeState(code = "MARTIN", alias = "") {
         const cleanCode = normalizeCode(code);
         const resolvedAlias = String(alias || (cleanCode.includes("__") ? cleanCode.split("__")[0] : cleanCode)).trim().toUpperCase();
@@ -1834,6 +2111,7 @@
           updatedAt: Date.now(),
           owners: {},
           invites: {},
+          links: {},
           employees: {},
           shifts: {},
           tasks: {},
@@ -1905,6 +2183,7 @@
             },
             emp_ana: {}
           },
+          links: {},
           closures: {}
         };
       }
@@ -2423,7 +2702,11 @@
           if (o && typeof o === "object") {
             cleanOwners[oid] = {
               id: String(o.id || oid),
+              ownerId: o.ownerId || undefined,
+              userId: o.userId || undefined,
+              linkId: o.linkId || undefined,
               name: String(o.name || oid),
+              email: o.email ? String(o.email).trim().toLowerCase() : undefined,
               passSalt: o.passSalt || null,
               passHash: o.passHash || null,
               pass: o.pass !== undefined ? String(o.pass) : undefined,
@@ -2452,7 +2735,11 @@
             const isArch = Boolean(e.archived === true || e.active === false);
             mergedEmps[eid] = {
               id: String(e.id || eid),
+              employeeId: e.employeeId || undefined,
+              userId: e.userId || undefined,
+              linkId: e.linkId || undefined,
               name: String(e.name || eid),
+              email: e.email ? String(e.email).trim().toLowerCase() : undefined,
               passSalt: e.passSalt || null,
               passHash: e.passHash || null,
               pass: e.pass !== undefined && e.pass !== null ? String(e.pass) : undefined,
@@ -2521,6 +2808,13 @@
           });
         }
 
+        const rawLinks = raw.links && typeof raw.links === "object" ? raw.links : {};
+        const cleanLinks = {};
+        Object.keys(rawLinks).forEach((lid) => {
+          const l = rawLinks[lid];
+          if (l && typeof l === "object") cleanLinks[lid] = { ...l, linkId: String(l.linkId || lid) };
+        });
+
         const finalEmps = raw.employees === undefined ? base.employees : mergedEmps;
         const resolvedAlias = String(metaObj.homeAlias || raw.homeAlias || (cleanCode.includes("__") ? cleanCode.split("__")[0] : cleanCode));
         const resolvedUpdatedAt = Math.max(Number(metaObj.updatedAt || 0), Number(raw.updatedAt || 0));
@@ -2532,6 +2826,7 @@
           updatedAt: resolvedUpdatedAt,
           owners: cleanOwners,
           invites: cleanInvites,
+          links: cleanLinks,
           employees: finalEmps,
           shifts: cleanShiftsMap,
           tasks: cleanTasksMap,
@@ -2850,13 +3145,14 @@
           },
           owners: JSON.parse(JSON.stringify(stateObj.owners || {})),
           invites: JSON.parse(JSON.stringify(stateObj.invites || {})),
+          links: JSON.parse(JSON.stringify(stateObj.links || {})),
           employees: JSON.parse(JSON.stringify(stateObj.employees || {})),
           shifts: JSON.parse(JSON.stringify(stateObj.shifts || {})),
           tasks: JSON.parse(JSON.stringify(stateObj.tasks || {})),
           chats: JSON.parse(JSON.stringify(stateObj.chats || {})),
           closures: JSON.parse(JSON.stringify(stateObj.closures || {}))
         };
-        root.set(payload).catch((err) => { fbLogError("pushFullHome", err); return false; });
+        return root.set(payload).then(() => true).catch((err) => { fbLogError("pushFullHome", err); return false; });
       }
 
       async function fetchHomeOnceFromFirebase(code) {
@@ -3088,6 +3384,8 @@
         const empConfirmWrap = document.getElementById("empInvitePassConfirmWrap");
 
         if (pendingInvite && pendingInvite.homeCode && pendingInvite.token) {
+          const mlc = document.getElementById("mainLoginCard");
+          if (mlc) mlc.classList.add("hidden");
           invBanner.classList.remove("hidden");
           const hLabel = pendingInvite.homeAlias || getDisplayHomeName({ homeCode: pendingInvite.homeCode });
           document.getElementById("inviteLandingTitle").textContent =
@@ -3127,6 +3425,8 @@
         }
 
         invBanner.classList.add("hidden");
+        const mlc2 = document.getElementById("mainLoginCard");
+        if (mlc2) mlc2.classList.remove("hidden");
         homeCard.classList.remove("hidden");
         roleWrap.classList.remove("hidden");
         ownerConfirmWrap.classList.add("hidden");
@@ -3808,10 +4108,16 @@
             }
           };
 
+          const empLink = buildLinkObject({ houseId: newHomeId, personId: empId, role: "employee", status: "active", createdBy: empName, personName: empName });
+          newState.links[empLink.linkId] = empLink;
+          newState.employees[empId].employeeId = empId;
+          newState.employees[empId].linkId = empLink.linkId;
+          const ownerLinkId = generateLongEntityUUID("lnk");
           const ownerInviteToken = "inv_own_" + generateCryptoRandomString(24);
           newState.invites[ownerInviteToken] = {
             token: ownerInviteToken,
             role: "owner",
+            linkId: ownerLinkId,
             createdBy: empName,
             createdAt: Date.now(),
             used: false
@@ -3820,8 +4126,12 @@
           homeAliasMap[houseLabel.toUpperCase()] = newHomeId;
           saveHomeAliasMap();
 
+          const ownerPendingLink = buildLinkObject({ linkId: ownerLinkId, houseId: newHomeId, role: "owner", status: "pending", createdBy: empName, inviteToken: ownerInviteToken });
+          newState.links[ownerPendingLink.linkId] = ownerPendingLink;
           persistHomeLocalOnly(newState);
           pushFullNormalizedHomeToFirebase(newState);
+          saveLinkToFirebase(empLink, newState);
+          saveLinkToFirebase(ownerPendingLink, newState);
 
           upsertEmpHouseEntry({
             homeCode: newHomeId,
@@ -3832,7 +4142,7 @@
             color: chosenColor
           });
 
-          const inviteUrl = buildInviteUrl(newHomeId, "owner", ownerInviteToken, { casa: houseLabel });
+          const inviteUrl = buildInviteUrl(newHomeId, "owner", ownerInviteToken, { casa: houseLabel, lnk: ownerLinkId });
 
           box.innerHTML = `
             <h3 style="margin:0 0 8px;">Casa "${escapeHtml(houseLabel)}" creada</h3>
@@ -4280,6 +4590,7 @@
           bg.classList.add("hidden");
           if (editingEmpId === empId) clearAndHideEditEmpCard();
           fbArchiveEmployeePreservingHistory(empId);
+          revokeLinksForPerson(empId, db);
           if (sess.selectedEmpId === empId) {
             const rem = getActiveEmployees();
             sess.selectedEmpId = rem.length ? rem[0].id : empId;
@@ -4767,6 +5078,10 @@
               Nombre de usuario
               <input type="text" id="mNewUserName" placeholder="Ej: Carlos o María" autocomplete="username" />
             </label>
+            <label class="field-lbl">
+              Correo electrónico (para entrar con correo y contraseña)
+              <input type="email" id="mNewUserEmail" placeholder="Ej: carlos@correo.com" autocomplete="email" />
+            </label>
             <label class="field-lbl" id="mNewUserHouseWrap">
               Nombre de tu primera casa (opcional si eres empleada)
               <input type="text" id="mNewUserHouseName" placeholder="Ej: Casa Madrid" autocomplete="off" />
@@ -4803,6 +5118,8 @@
         document.getElementById("mNewUserSubmit").onclick = async () => {
           const role = roleSel.value === "employee" ? "employee" : "owner";
           const userName = (document.getElementById("mNewUserName").value || "").trim();
+          const userEmail = normalizeEmail(document.getElementById("mNewUserEmail").value || "");
+          if (userEmail && !userEmail.includes("@")) { toast("Ese correo no parece válido"); return; }
           const houseNameRaw = (houseInput.value || "").trim();
           const passRaw = (document.getElementById("mNewUserPass").value || "").trim();
           const passConf = (document.getElementById("mNewUserPassConf").value || "").trim();
@@ -4821,6 +5138,11 @@
           const employeeId = generateLongEntityUUID("emp");
           const houseLabel = houseNameRaw || ("Casa de " + userName);
           const houseId = generateUniqueFirebaseHomeId(houseLabel);
+          const creatorLink = buildLinkObject({
+            houseId, userId,
+            personId: role === "owner" ? ownerId : employeeId,
+            role, status: "active", createdBy: userName, personName: userName
+          });
 
           // Registro en nodos relacionales globales independientes
           if (rtdb) {
@@ -4828,6 +5150,7 @@
             globalUpdates[`users/${userId}`] = {
               userId,
               username: userName,
+              email: userEmail || undefined,
               usernameKey: normalizeUsernameKey(userName),
               ownerId,
               employeeId,
@@ -4855,6 +5178,7 @@
               createdByUserId: userId,
               createdAt: now
             };
+            globalUpdates[`links/${creatorLink.linkId}`] = creatorLink;
             rtdb.ref().update(globalUpdates).catch((err) => fbLogError('firebase', err));
           }
 
@@ -4862,6 +5186,7 @@
           const cleanState = getEmptyHomeState(houseId, houseLabel.toUpperCase());
           cleanState.ownerId = role === "owner" ? ownerId : null;
           cleanState.createdByUserId = userId;
+          cleanState.links[creatorLink.linkId] = creatorLink;
 
           if (role === "owner") {
             const ownerKey = normalizeUsernameKey(userName);
@@ -4869,7 +5194,9 @@
               id: ownerKey,
               ownerId,
               userId,
+              linkId: creatorLink.linkId,
               name: userName,
+              email: userEmail || undefined,
               passSalt: cred.passSalt,
               passHash: cred.passHash,
               createdAt: now
@@ -4904,7 +5231,9 @@
               id: employeeId,
               employeeId,
               userId,
+              linkId: creatorLink.linkId,
               name: userName,
+              email: userEmail || undefined,
               passSalt: cred.passSalt,
               passHash: cred.passHash,
               rate: 12,
@@ -5054,7 +5383,7 @@
           if (!rawVal) return;
           const parsed = parseHomeInputOrUrl(rawVal);
           if (parsed.homeId && parsed.token && (parsed.role === "owner" || parsed.role === "emp")) {
-            await handleIncomingUrlParams(parsed.homeId, parsed.role, parsed.token, parsed.alias, "");
+            await handleIncomingUrlParams(parsed.homeId, parsed.role, parsed.token, parsed.alias, "", parsed.linkId);
             return;
           }
           const resolved = resolveTargetHomeId(rawVal);
@@ -5074,6 +5403,27 @@
           document.getElementById("ownerLoginPanel").classList.remove("hidden");
           document.getElementById("empLoginPanel").classList.add("hidden");
           renderLogin();
+        };
+
+        document.getElementById("mainLoginOwnerBtn").onclick = async () => {
+          const idVal = (document.getElementById("mainLoginIdInput").value || "").trim();
+          const passVal = document.getElementById("mainLoginPassInput").value || "";
+          if (!idVal) { toast("Escribe tu correo o usuario"); return; }
+          if (!passVal) { toast("Escribe tu contraseña"); return; }
+          await loadHomeAction();
+          document.getElementById("ownerNameInput").value = idVal;
+          document.getElementById("ownerPassInput").value = passVal;
+          document.getElementById("enterOwnerBtn").click();
+        };
+        document.getElementById("mainLoginEmpBtn").onclick = async () => {
+          const idVal = (document.getElementById("mainLoginIdInput").value || "").trim();
+          const passVal = document.getElementById("mainLoginPassInput").value || "";
+          if (!idVal) { toast("Escribe tu correo o usuario"); return; }
+          if (!passVal) { toast("Escribe tu contraseña"); return; }
+          await loadHomeAction();
+          document.getElementById("empUserInput").value = idVal;
+          document.getElementById("empPassInput").value = passVal;
+          document.getElementById("enterEmpBtn").click();
         };
 
         document.getElementById("chooseEmpBtn").onclick = () => {
@@ -5137,10 +5487,18 @@
               return;
             }
 
+            const preLink = await fetchLinkFromFirebase(pendingInvite.linkId || invObj.linkId, remoteHome);
+            const preLinkCheck = canAcceptInviteWithLink(invObj, preLink);
+            if (!preLinkCheck.ok) { toast(preLinkCheck.error); return; }
             const ownerKey = normalizeUsernameKey(name);
             const cred = await createPasswordCredential(pass);
+            const newUserId = generateLongEntityUUID("usr");
+            const newOwnerId = generateLongEntityUUID("own");
             const newOwnerObj = {
               id: ownerKey,
+              ownerId: newOwnerId,
+              userId: newUserId,
+              linkId: invObj.linkId || pendingInvite.linkId || undefined,
               name,
               passSalt: cred.passSalt,
               passHash: cred.passHash,
@@ -5151,6 +5509,9 @@
             activeHomeCode = targetCode;
             fbWriteOwnerAtomic(newOwnerObj, db);
             fbWriteInviteAtomic({ ...invObj, used: true, usedBy: name, usedAt: Date.now() }, db);
+            await activateLinkForInvite(invObj, { userId: newUserId, personId: newOwnerId, personName: name }, db);
+            sess.userId = newUserId;
+            sess.ownerId = newOwnerId;
             upsertOwnerLocalShortcut({ name, homeCode: targetCode, homeAlias: getDisplayHomeName(db) });
 
             pendingInvite = null;
@@ -5178,12 +5539,22 @@
           const remoteHome = await fetchHomeOnceFromFirebase(code);
           const targetDb = remoteHome || loadHomeState(code);
 
-          const ownerKey = normalizeUsernameKey(name);
-          const ownerRec = (targetDb.owners && targetDb.owners[ownerKey]) ||
-            Object.values(targetDb.owners || {}).find((o) => o && normalizeUsernameKey(o.name) === ownerKey);
+          let ownerRec = findOwnerByLoginId(targetDb, name);
+          if (!ownerRec && name.includes("@")) {
+            const allOwners = Object.values(targetDb.owners || {});
+            if (allOwners.length === 1) {
+              const sole = allOwners[0];
+              if (await verifyPasswordCredential(sole, pass)) {
+                ownerRec = sole;
+                ownerRec.email = normalizeEmail(name);
+                fbWriteOwnerAtomic(ownerRec, targetDb);
+                toast("Correo guardado en tu perfil, ya puedes entrar con él");
+              }
+            }
+          }
 
           if (!ownerRec) {
-            toast("Usuario propietario no registrado en esta casa");
+            toast("Usuario o correo no registrado en la casa " + code + ". Comprueba que arriba está cargado el código completo de tu casa, no solo MARTIN");
             return;
           }
 
@@ -5210,6 +5581,7 @@
           sess.role = "owner";
           sess.homeCode = code;
           sess.ownerName = ownerRec.name;
+          rememberMyLinksInBackground({ userId: ownerRec.userId, personId: ownerRec.ownerId || ownerRec.id });
           const activeEmps = getActiveEmployees(db);
           sess.selectedEmpId = activeEmps.length ? activeEmps[0].id : null;
           sess.ownerTopOverlay = null;
@@ -5253,6 +5625,9 @@
               return;
             }
 
+            const preLink = await fetchLinkFromFirebase(pendingInvite.linkId || invObj.linkId, remoteHome);
+            const preLinkCheck = canAcceptInviteWithLink(invObj, preLink);
+            if (!preLinkCheck.ok) { toast(preLinkCheck.error); return; }
             const cred = await createPasswordCredential(pass);
             let empObj = invObj.empId && remoteHome.employees && remoteHome.employees[invObj.empId];
             if (empObj) {
@@ -5277,10 +5652,15 @@
               };
             }
 
+            empObj.employeeId = empObj.employeeId || empObj.id;
+            empObj.userId = empObj.userId || generateLongEntityUUID("usr");
+            empObj.linkId = invObj.linkId || pendingInvite.linkId || empObj.linkId;
             db = remoteHome;
             activeHomeCode = targetCode;
             fbWriteEmployeeAtomic(empObj, db);
             fbWriteInviteAtomic({ ...invObj, used: true, usedBy: userName, usedAt: Date.now() }, db);
+            await activateLinkForInvite(invObj, { userId: empObj.userId, personId: empObj.employeeId, personName: userName }, db);
+            sess.userId = empObj.userId;
 
             upsertEmpHouseEntry({
               homeCode: targetCode,
@@ -5313,11 +5693,9 @@
           const remoteHome = await fetchHomeOnceFromFirebase(code);
           const targetDb = remoteHome || loadHomeState(code);
 
-          const matchedEmp = getActiveEmployees(targetDb).find(
-            (e) => normalizeUsernameKey(e.name) === normalizeUsernameKey(userName)
-          );
+          const matchedEmp = findEmployeeByLoginId(targetDb, userName);
           if (!matchedEmp) {
-            toast("No existe ninguna empleada activa con ese nombre en esta casa");
+            toast("No existe ninguna empleada activa con ese usuario o correo en la casa " + code + ". Comprueba que arriba está cargado el código completo de tu casa, no solo MARTIN");
             return;
           }
 
@@ -5351,6 +5729,7 @@
           sess.homeCode = code;
           sess.employeeId = matchedEmp.id;
           sess.empUserName = matchedEmp.name;
+          rememberMyLinksInBackground({ userId: matchedEmp.userId, personId: matchedEmp.employeeId || matchedEmp.id });
           sess.empTab = "fichar";
           if (passInp) passInp.value = "";
           registerAlertBaseline(db.chats);
@@ -5522,6 +5901,26 @@
 
         document.getElementById("topBtnShareHome").onclick = () => {
           shareEmployeeInvite({ title: `Invitar empleada a ${getDisplayHomeName(db)}`, desc: "Envía este enlace de un solo uso para que la empleada se una a tu casa:" });
+        };
+
+        document.getElementById("topBtnShareOwner").onclick = () => {
+          shareOwnerInvite({ title: `Invitar propietario a ${getDisplayHomeName(db)}`, desc: "Envía este enlace de un solo uso a otro propietario para que cree su usuario y contraseña y entre en esta casa. Tendrá acceso completo, igual que tú." });
+        };
+
+        document.getElementById("topBtnShowHomeCode").onclick = () => {
+          openHomeCodeModal();
+        };
+
+        document.getElementById("topBtnSyncFirebase").onclick = async () => {
+          toast("Subiendo tu casa a Firebase...");
+          const ok = await pushFullNormalizedHomeToFirebase(db);
+          if (!ok) { toast("No se pudo subir a Firebase. Revisa internet y las reglas de Firebase"); return; }
+          const check = await fetchHomeOnceFromFirebase(db.homeCode);
+          if (check && check.owners && Object.keys(check.owners).length) {
+            toast("Casa sincronizada en Firebase: " + Object.keys(check.owners).length + " propietario(s), " + Object.keys(check.employees || {}).length + " empleada(s). Ya se puede abrir en otros aparatos");
+          } else {
+            toast("Se subió pero no aparece en Firebase al leerla. No cambies de aparato todavía");
+          }
         };
 
         document.getElementById("openNewEmpModalBtn").onclick = openNewEmployeeModal;
@@ -5751,29 +6150,38 @@
         }, 15000);
       }
 
-      async function handleIncomingUrlParams(urlHome, urlRole, urlToken, urlCasa, urlUsuario) {
+      async function handleIncomingUrlParams(urlHome, urlRole, urlToken, urlCasa, urlUsuario, urlLinkId) {
         const cleanHome = normalizeCode(urlHome);
         activeHomeCode = cleanHome;
         const remote = await fetchHomeOnceFromFirebase(cleanHome);
-        if (remote) db = remote;
-        else db = loadHomeState(cleanHome);
+        if (!remote) {
+          toast("La casa " + cleanHome + " no está en Firebase en este aparato. Aún no se ha subido desde el móvil que la tiene, o no hay internet. Súbela primero desde ese móvil con Sincronizar o Migrar a código único");
+          try { console.error("[HomeControl] enlace: casa no encontrada en Firebase", { homeCode: cleanHome, role: urlRole, token: urlToken }); } catch (_) {}
+          return false;
+        }
+        db = remote;
 
         if (urlToken && (urlRole === "owner" || urlRole === "emp")) {
           const invObj = db.invites && db.invites[urlToken];
           const invCheck = validateInviteObject(invObj, urlRole);
-          if (invCheck.ok) {
+          const linkCheck = invCheck.ok
+            ? canAcceptInviteWithLink(invObj, await fetchLinkFromFirebase(urlLinkId || (invObj && invObj.linkId), db))
+            : invCheck;
+          if (invCheck.ok && linkCheck.ok) {
             clearSession();
             pendingInvite = {
               homeCode: cleanHome,
               role: urlRole,
               token: urlToken,
+              linkId: urlLinkId || invObj.linkId || "",
               homeAlias: urlCasa || getDisplayHomeName(db),
               presetName: invObj.presetName || urlUsuario || ""
             };
             renderLogin();
             return true;
           } else {
-            toast(validateInviteObject(invObj, urlRole).error);
+            toast((invCheck.ok ? linkCheck.error : invCheck.error) + " (casa: " + cleanHome + ")");
+            try { console.error("[HomeControl] enlace: invitación no válida", { homeCode: cleanHome, role: urlRole, token: urlToken, hasInvites: Boolean(db.invites && Object.keys(db.invites).length) }); } catch (_) {}
           }
         }
         return false;
@@ -5790,9 +6198,10 @@
         const urlToken = qs.get("inv");
         const urlCasa = qs.get("casa");
         const urlUsuario = qs.get("usuario");
+        const urlLinkId = qs.get("lnk");
 
         if (urlHome) {
-          const handledInvite = await handleIncomingUrlParams(urlHome, urlRole, urlToken, urlCasa, urlUsuario);
+          const handledInvite = await handleIncomingUrlParams(urlHome, urlRole, urlToken, urlCasa, urlUsuario, urlLinkId);
           if (handledInvite) return;
         }
 

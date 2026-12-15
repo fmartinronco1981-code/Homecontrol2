@@ -208,7 +208,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · v4.7 · 15-12-2026</div>
+    <div class="login-footer">HomeControl · v4.8 · 15-12-2026</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -896,6 +896,12 @@
       }
       async function saveLinkToFirebase(link, stateObj = db) {
         if (!link || !link.linkId) return false;
+        // v4.8: el espejo solo va dentro de SU casa. Espejarlo en la casa
+        // abierta si era otra cruzaba enlaces entre casas.
+        if (stateObj && link.houseId && stateObj.homeCode &&
+            normalizeCode(link.houseId) !== normalizeCode(stateObj.homeCode)) {
+          stateObj = null;
+        }
         if (stateObj) {
           if (!stateObj.links) stateObj.links = {};
           stateObj.links[link.linkId] = link;
@@ -943,15 +949,24 @@
         if (!linkId) return false;
         const link = await fetchLinkFromFirebase(linkId, stateObj);
         if (!link) return false;
-        const revoked = { ...link, status: "revoked", revokedAt: Date.now() };
+        const revoked = { ...link, status: "revoked", revokedAt: Date.now(), updatedAt: Date.now() };
         return saveLinkToFirebase(revoked, stateObj);
       }
       // Revoca todos los enlaces de una persona en esta casa (p. ej. al darla de baja).
       async function revokeLinksForPerson(personId, stateObj = db) {
         if (!personId || !stateObj || !stateObj.links) return 0;
+        // v4.8: solo se llama tras confirmación explícita (dar de baja /
+        // eliminar). Casa por personId y también por los IDs de la ficha,
+        // porque el enlace puede guardar employeeId y la ficha id, o al revés.
+        const rec = (stateObj.employees && stateObj.employees[personId]) ||
+          (stateObj.owners && stateObj.owners[personId]) || null;
+        const ids = new Set([personId]);
+        if (rec) [rec.id, rec.ownerId, rec.employeeId].forEach((v) => { if (v) ids.add(v); });
+        const userId = rec && rec.userId ? String(rec.userId) : "";
         let count = 0;
         for (const link of Object.values(stateObj.links)) {
-          if (link && link.personId === personId && link.status !== "revoked") {
+          if (link && link.status !== "revoked" &&
+              (ids.has(link.personId) || (userId && link.userId === userId))) {
             if (await revokeLink(link.linkId, stateObj)) count++;
           }
         }
@@ -1140,6 +1155,208 @@
         entries.otherRoleCount = otherRoleCount;
         return entries;
       }
+      // ===== v4.8: reenlace automático y seguro =====
+      // Caso Franky: la cuenta existe (contraseña correcta) pero no tiene
+      // casas enlazadas del rol elegido, porque el enlace lnk_ se perdió o
+      // la cuenta quedó sin ownerId/employeeId. La casa sigue en homes con
+      // su ficha. Se busca dónde esa misma cuenta ya es persona de la casa
+      // y se recrea el enlace activo. Seguridad: solo tras verificar la
+      // contraseña de la cuenta y con coincidencia EXACTA de userId,
+      // ownerId/employeeId o correo normalizado en la ficha de la casa.
+      // Nunca por nombre parecido, alias o código tecleado. Un enlace
+      // revocado (salió de la casa / dada de baja / casa eliminada) nunca
+      // se reactiva por esta vía.
+      function exactPersonMatchScore(record, identity, role, verifiedPersonIds) {
+        if (!record || typeof record !== "object") return 0;
+        if (role === "employee" && isEmployeeArchived(record)) return 0;
+        const recPersonId = role === "owner" ? record.ownerId : record.employeeId;
+        if (identity.userId && record.userId && String(record.userId) === String(identity.userId)) return 3;
+        const known = new Set([identity.personId, ...(verifiedPersonIds || [])].filter(Boolean).map(String));
+        if ((recPersonId && known.has(String(recPersonId))) || (record.id && known.has(String(record.id)))) return 2;
+        const em = normalizeEmail(identity.email || "");
+        if (em && record.email && normalizeEmail(record.email) === em) return 1;
+        return 0;
+      }
+      function findExactPersonRecord(records, identity, role, verifiedPersonIds) {
+        let best = null;
+        let bestScore = 0;
+        Object.values(records || {}).forEach((rec) => {
+          const score = exactPersonMatchScore(rec, identity, role, verifiedPersonIds);
+          if (score > bestScore) { best = rec; bestScore = score; }
+        });
+        return bestScore > 0 ? best : null;
+      }
+      function hasRevokedExactLink(links, houseId, role, identity, personId) {
+        return Object.values(links || {}).some((l) => l && l.status === "revoked" &&
+          normalizeCode(l.houseId || "") === normalizeCode(houseId || "") &&
+          normalizeLinkRole(l.role) === normalizeLinkRole(role) &&
+          ((identity.userId && l.userId === identity.userId) ||
+           (personId && l.personId === personId) ||
+           (identity.personId && l.personId === identity.personId)));
+      }
+      function relinkLocalCandidateCodes() {
+        const codes = new Set();
+        const add = (v) => { const c = String(v || "").trim(); if (c) codes.add(normalizeCode(c)); };
+        try { (typeof empHouses !== "undefined" ? empHouses : []).forEach((h) => h && add(h.homeCode)); } catch (_) {}
+        try { (typeof userProfiles !== "undefined" ? userProfiles : []).forEach((u) => u && add(u.homeCode)); } catch (_) {}
+        try {
+          const stored = JSON.parse(localStorage.getItem("hc_my_links_v1") || "null");
+          const list = Array.isArray(stored) ? stored : (stored && Array.isArray(stored.links) ? stored.links : []);
+          list.forEach((l) => l && add(l.houseId || l.homeCode));
+        } catch (_) {}
+        try { if (typeof sess !== "undefined" && sess) add(sess.homeCode); } catch (_) {}
+        try { if (typeof activeHomeCode !== "undefined") add(activeHomeCode); } catch (_) {}
+        codes.delete("MARTIN");
+        codes.delete("SIN-CASA");
+        return [...codes];
+      }
+      async function relinkHousesForVerifiedUser(user, role) {
+        const result = { relinked: [], blockedRevoked: 0, failed: 0, scanned: 0 };
+        if (!rtdb || !user || !user.userId) return result;
+        const safeRole = normalizeLinkRole(role);
+        const coll = safeRole === "owner" ? "owners" : "employees";
+        const identity = {
+          userId: String(user.userId),
+          personId: String((safeRole === "owner" ? user.ownerId : user.employeeId) || ""),
+          email: normalizeEmail(user.email || "")
+        };
+        await ensureFirebaseAuthReady();
+        // Fichas globales exactas (owners/ o employees/): dan el
+        // ownerId/employeeId aunque la cuenta lo hubiera perdido. Solo
+        // valen si casan por userId o correo exacto; la casa se verifica
+        // después dentro de homes, la ficha global sola no enlaza nada.
+        const verifiedPersonIds = new Set();
+        if (identity.personId) verifiedPersonIds.add(identity.personId);
+        const absorbGlobalRecords = (val) => {
+          Object.values(val || {}).forEach((rec) => {
+            if (!rec || typeof rec !== "object") return;
+            const exact = (rec.userId && String(rec.userId) === identity.userId) ||
+              (identity.email && rec.email && normalizeEmail(rec.email) === identity.email);
+            if (!exact) return;
+            const pid = safeRole === "owner" ? rec.ownerId : rec.employeeId;
+            if (pid) verifiedPersonIds.add(String(pid));
+          });
+        };
+        try {
+          const snap = await rtdb.ref(coll).once("value");
+          absorbGlobalRecords(snap.val());
+        } catch (err) {
+          // Las reglas pueden no dejar listar el nodo: se prueba por
+          // consulta exacta y, si tampoco, quedan las fichas de homes.
+          for (const [field, value] of [["userId", identity.userId], ["email", identity.email]]) {
+            if (!value) continue;
+            try {
+              const snap = await rtdb.ref(coll).orderByChild(field).equalTo(value).once("value");
+              absorbGlobalRecords(snap.val());
+            } catch (err2) { fbLogError("buscar ficha global para reenlazar", err2); }
+          }
+        }
+        // Casas candidatas: las que aparecen en links/ (nodo legible; de
+        // ahí sale también la casa aunque el enlace propio se perdiera,
+        // porque quedan los de las demás personas) y las guardadas en
+        // este aparato. Ser candidata no da acceso: dentro de cada casa
+        // se exige la coincidencia exacta de identidad.
+        const allLinks = {};
+        const candidateCodes = new Set(relinkLocalCandidateCodes());
+        try {
+          const snap = await rtdb.ref("links").once("value");
+          const val = snap.val() || {};
+          Object.keys(val).forEach((k) => {
+            allLinks[k] = val[k];
+            if (val[k] && val[k].houseId) candidateCodes.add(normalizeCode(val[k].houseId));
+          });
+        } catch (err) { fbLogError("leer links para reenlazar", err); }
+        // Si las reglas dejan leer homes entero, se usa; si no, casa a casa.
+        let homesRaw = null;
+        try {
+          const snap = await rtdb.ref("homes").once("value");
+          homesRaw = snap.val() || {};
+          Object.keys(homesRaw).forEach((k) => candidateCodes.add(normalizeCode(k)));
+        } catch (err) { fbLogError("leer homes para reenlazar", err); }
+        for (const code of candidateCodes) {
+          if (!code || code === "SIN-CASA") continue;
+          if (isHouseDeletedLocally(code)) continue;
+          result.scanned++;
+          try {
+            const tomb = await rtdb.ref("houses/" + code).once("value");
+            const tv = tomb.val();
+            if (tv && tv.deleted) { markHouseDeletedLocally(code); continue; }
+          } catch (_) {}
+          let records = null;
+          if (homesRaw) {
+            const rawHome = homesRaw[code] || Object.values(homesRaw).find((h) => h && normalizeCode(h.homeCode || "") === code);
+            if (!rawHome) continue;
+            records = rawHome[coll] || {};
+          } else {
+            try {
+              const snap = await rtdb.ref("homes/" + code + "/" + coll).once("value");
+              records = snap.val();
+            } catch (err) { fbLogError("leer personas de casa candidata", err); continue; }
+            if (!records) continue;
+          }
+          const matched = findExactPersonRecord(records, identity, safeRole, verifiedPersonIds);
+          if (!matched) continue;
+          const personId = String((safeRole === "owner" ? matched.ownerId : matched.employeeId) || matched.id || "");
+          if (!personId) continue;
+          if (hasRevokedExactLink(allLinks, code, safeRole, identity, personId)) {
+            result.blockedRevoked++;
+            continue;
+          }
+          const home = await fetchHomeOnceFromFirebase(code, { persist: false });
+          if (!home) { result.failed++; continue; }
+          if (hasRevokedExactLink(home.links, code, safeRole, identity, personId)) {
+            result.blockedRevoked++;
+            continue;
+          }
+          const homeRecords = safeRole === "owner" ? home.owners : home.employees;
+          const record = findExactPersonRecord(homeRecords, identity, safeRole, verifiedPersonIds);
+          if (!record) continue;
+          const link = await ensureActiveLinkForPerson({
+            houseId: code,
+            userId: identity.userId,
+            personId,
+            role: safeRole,
+            personName: record.name || user.username || "",
+            stateObj: home
+          });
+          // Verificar en el nodo global, sin caer a la copia local.
+          let verified = false;
+          try {
+            const snap = await rtdb.ref("links/" + link.linkId).once("value");
+            const gv = snap.val();
+            verified = Boolean(gv && gv.status === "active" &&
+              normalizeCode(gv.houseId || "") === code &&
+              normalizeLinkRole(gv.role) === safeRole &&
+              gv.userId === identity.userId && gv.personId === personId);
+          } catch (err) { fbLogError("verificar enlace reenlazado", err); }
+          if (!verified) { result.failed++; continue; }
+          // Completar ficha y cuenta sin pisar nada ya guardado.
+          let recordChanged = false;
+          if (!record.userId) { record.userId = identity.userId; recordChanged = true; }
+          if (!record.email && identity.email) { record.email = identity.email; recordChanged = true; }
+          if (safeRole === "owner" && !record.ownerId) { record.ownerId = personId; recordChanged = true; }
+          if (safeRole === "employee" && !record.employeeId) { record.employeeId = personId; recordChanged = true; }
+          if (record.linkId !== link.linkId) { record.linkId = link.linkId; recordChanged = true; }
+          if (recordChanged) {
+            if (safeRole === "owner") await fbWriteOwnerAtomic(record, home);
+            else await fbWriteEmployeeAtomic(record, home);
+          }
+          const accountPatch = {
+            userId: identity.userId,
+            username: user.username || record.name || "",
+            email: identity.email,
+            role: safeRole
+          };
+          if (safeRole === "owner" && !user.ownerId) { accountPatch.ownerId = personId; user.ownerId = personId; }
+          if (safeRole === "employee" && !user.employeeId) { accountPatch.employeeId = personId; user.employeeId = personId; }
+          if (user.ownerId && safeRole === "employee") accountPatch.ownerId = user.ownerId;
+          if (user.employeeId && safeRole === "owner") accountPatch.employeeId = user.employeeId;
+          await ensureGlobalAccount(accountPatch);
+          persistHomeLocalOnly(home);
+          result.relinked.push({ houseId: code, homeName: getDisplayHomeName(home), role: safeRole, personId, linkId: link.linkId });
+        }
+        return result;
+      }
       // Crea o repara el enlace activo casa-persona sin duplicar: si ya hay
       // uno activo para esa pareja casa-persona-rol, lo reutiliza y completa
       // los IDs que falten.
@@ -1156,6 +1373,16 @@
             const remote = await findLinksForPerson({ userId, personId });
             existing = remote.find((l) => l.houseId === houseId && normalizeLinkRole(l.role) === safeRole) || null;
           } catch (err) { fbLogError("buscar enlace existente", err); }
+        }
+        if (existing && rtdb) {
+          // v4.8: si en el nodo global ese enlace está revocado (salió de
+          // la casa o fue dada de baja), una copia local antigua activa no
+          // debe resucitarlo sobrescribiéndolo. Se crea un enlace nuevo.
+          try {
+            const snap = await rtdb.ref("links/" + existing.linkId).once("value");
+            const gv = snap.val();
+            if (gv && gv.status === "revoked") existing = null;
+          } catch (err) { fbLogError("comprobar enlace existente", err); }
         }
         if (existing) {
           const repaired = { ...existing };
@@ -1384,7 +1611,7 @@
       // Empleada sin casas enlazadas: mensaje claro, sin selector vacío.
       // Puede crear una casa que gestione ella o esperar a que un
       // propietario la invite.
-      function openEmployeeNoHousesModal(user, loginId, pass) {
+      function openEmployeeNoHousesModal(user, loginId, pass, otherRoleCount = 0) {
         const bg = document.getElementById("modalBg");
         const box = document.getElementById("modalBox");
         if (!bg || !box) return;
@@ -1393,10 +1620,16 @@
           <p class="muted" style="margin:0 0 12px; font-size:13px;">Tu cuenta de empleada existe, pero todavía no está enlazada a ninguna casa. Puedes crear una casa que gestiones tú o esperar a que un propietario te invite con su enlace.</p>
           <div class="stack" style="gap:8px;">
             <button type="button" class="btn-green" id="mEmpNoHousesCreate">Crear casa que gestiono yo</button>
+            ${otherRoleCount ? `<button type="button" class="btn-blue" id="mEmpNoHousesOwner">Entrar como propietario (${otherRoleCount} casa${otherRoleCount === 1 ? "" : "s"})</button>` : ""}
             <button type="button" class="btn-soft" id="mEmpNoHousesClose">Cerrar</button>
           </div>`;
         bg.classList.remove("hidden");
         document.getElementById("mEmpNoHousesClose").onclick = () => bg.classList.add("hidden");
+        const ownerBtn = document.getElementById("mEmpNoHousesOwner");
+        if (ownerBtn) ownerBtn.onclick = async () => {
+          bg.classList.add("hidden");
+          await tryGlobalLoginAndShowHouses(loginId, pass, "owner");
+        };
         document.getElementById("mEmpNoHousesCreate").onclick = () => {
           // Identidad provisional solo para crear su primera casa; si
           // cancela, se limpia y vuelve al login sin sesión abierta.
@@ -1411,6 +1644,85 @@
           openEmployeeCreateHouseModal({
             onCancel: () => { clearSession(); renderLogin(); }
           });
+        };
+      }
+      // Propietario sin casas enlazadas (y sin reenlace posible): salida
+      // clara sin crear usuario nuevo. Puede crear una casa con esta
+      // misma cuenta, esperar una invitación o entrar como empleada.
+      function openOwnerNoHousesModal(user, loginId, pass, otherRoleCount = 0) {
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+        if (!bg || !box) return;
+        box.innerHTML = `
+          <h3 style="margin:0 0 8px;">Aún no tienes casas</h3>
+          <p class="muted" style="margin:0 0 12px; font-size:13px;">Tu cuenta de propietario existe, pero todavía no está enlazada a ninguna casa. Puedes crear una casa nueva con esta misma cuenta o esperar a que te inviten con un enlace. No crees un usuario nuevo, que duplicarías la cuenta.</p>
+          <div class="stack" style="gap:8px;">
+            <label class="field-lbl">
+              Nombre de la casa nueva
+              <input type="text" id="mOwnNoHousesName" placeholder="Ej: Casa Madrid" autocomplete="off" />
+            </label>
+            <button type="button" class="btn-green" id="mOwnNoHousesCreate">Crear casa nueva</button>
+            ${otherRoleCount ? `<button type="button" class="btn-blue" id="mOwnNoHousesEmp">Entrar como empleada (${otherRoleCount} casa${otherRoleCount === 1 ? "" : "s"})</button>` : ""}
+            <button type="button" class="btn-soft" id="mOwnNoHousesClose">Cerrar</button>
+          </div>`;
+        bg.classList.remove("hidden");
+        document.getElementById("mOwnNoHousesClose").onclick = () => bg.classList.add("hidden");
+        const empBtn = document.getElementById("mOwnNoHousesEmp");
+        if (empBtn) empBtn.onclick = async () => {
+          bg.classList.add("hidden");
+          await tryGlobalLoginAndShowHouses(loginId, pass, "employee");
+        };
+        document.getElementById("mOwnNoHousesCreate").onclick = async () => {
+          const houseLabel = (document.getElementById("mOwnNoHousesName").value || "").trim();
+          if (!houseLabel) { toast("Escribe el nombre de la casa"); return; }
+          await ensureFirebaseAuthReady();
+          const ownerId = String(user.ownerId || generateLongEntityUUID("own"));
+          const houseId = generateUniqueFirebaseHomeId(houseLabel);
+          const ownerName = user.username || "Propietario";
+          const link = buildLinkObject({ houseId, userId: user.userId, personId: ownerId, role: "owner", status: "active", createdBy: ownerName, personName: ownerName });
+          const cleanState = getEmptyHomeState(houseId, houseLabel.toUpperCase());
+          cleanState.links[link.linkId] = link;
+          cleanState.owners[ownerId] = {
+            id: ownerId, ownerId, userId: user.userId, linkId: link.linkId,
+            name: ownerName, email: normalizeEmail(user.email || "") || undefined,
+            createdAt: Date.now()
+          };
+          homeAliasMap[houseLabel.toUpperCase()] = houseId;
+          saveHomeAliasMap();
+          persistHomeLocalOnly(cleanState);
+          const houseSaved = await pushHomeWithRetries(cleanState, 3);
+          const linkSaved = await saveLinkToFirebase(link, cleanState);
+          let indexSaved = true;
+          try {
+            await rtdb.ref("houses/" + houseId).update({ houseId, ownerId, name: houseLabel.toUpperCase(), createdByUserId: user.userId, createdAt: Date.now() });
+          } catch (err) { indexSaved = false; fbLogError("índice de casa nueva", err); }
+          const accountSaved = await ensureGlobalAccount({
+            userId: user.userId, ownerId,
+            employeeId: user.employeeId || undefined,
+            username: ownerName, email: user.email || "", role: "owner"
+          });
+          user.ownerId = ownerId;
+          bg.classList.add("hidden");
+          activeHomeCode = houseId;
+          db = cleanState;
+          sess.loggedIn = true;
+          sess.role = "owner";
+          sess.userId = user.userId;
+          sess.ownerId = ownerId;
+          sess.employeeId = "";
+          sess.empUserName = "";
+          sess.homeCode = houseId;
+          sess.ownerName = ownerName;
+          sess.selectedEmpId = null;
+          sess.ownerTopOverlay = null;
+          sess.ownerBottomTab = "shifts";
+          upsertOwnerLocalShortcut({ name: ownerName, homeCode: houseId, homeAlias: houseLabel.toUpperCase() });
+          registerAlertBaseline(db.chats);
+          refreshNow();
+          subscribeHome(houseId);
+          toast(houseSaved && linkSaved && accountSaved && indexSaved
+            ? "Casa " + houseLabel + " creada y guardada en Firebase"
+            : "Casa " + houseLabel + " guardada SOLO en este aparato: Firebase no la aceptó (" + (getLastFbPushErrorText() || "sin conexión") + "). No borres la app ni la caché y pulsa Sincronizar", 9000);
         };
       }
       async function enterHouseFromMyHouses(entry, user) {
@@ -1606,7 +1918,7 @@
              (user && user.userId && l.userId === user.userId) ||
              (entry.personId && l.personId === entry.personId)));
           for (const link of mine) {
-            await rtdb.ref("links/" + link.linkId).update({ status: "revoked", revokedAt: Date.now() });
+            await rtdb.ref("links/" + link.linkId).update({ status: "revoked", revokedAt: Date.now(), updatedAt: Date.now() });
           }
           removeSavedHouseAccess(entry.houseId);
           toast("Has salido de " + entry.homeName + ". La casa sigue existiendo para los demás");
@@ -1628,7 +1940,7 @@
           const links = Object.values(snap.val() || {});
           for (const link of links) {
             if (link && link.linkId && link.status !== "revoked") {
-              await rtdb.ref("links/" + link.linkId).update({ status: "revoked", revokedAt: Date.now() });
+              await rtdb.ref("links/" + link.linkId).update({ status: "revoked", revokedAt: Date.now(), updatedAt: Date.now() });
             }
           }
           await rtdb.ref("homes/" + code).remove();
@@ -1829,28 +2141,38 @@
             : "No se pudieron leer tus casas de Firebase. Revisa la conexión y vuelve a intentarlo", 7000);
           return true;
         }
+        // v4.8: cuenta correcta pero sin casas del rol elegido -> buscar
+        // casas donde ya sea persona (coincidencia exacta) y reenlazar.
+        let relinkedCount = 0;
+        if (!entries.length) {
+          toast("Buscando tu casa para volver a enlazarla...");
+          try {
+            const relink = await relinkHousesForVerifiedUser(result.user, role);
+            relinkedCount = relink.relinked.length;
+            if (relinkedCount) entries = await collectHousesForUser(result.user, role);
+          } catch (err) { fbLogError("reenlazar casas al entrar", err); }
+        }
         try { localStorage.setItem("hc_my_links_v1", JSON.stringify({ userId: result.user.userId || "", links: entries })); } catch (_) {}
         const destination = loginDestinationForRole(role, entries);
+        const relinkMsg = relinkedCount === 1
+          ? "Hemos vuelto a enlazar tu casa"
+          : (relinkedCount > 1 ? "Hemos vuelto a enlazar tus " + relinkedCount + " casas" : "");
         if (destination === "employee-calendar") {
           // v4.4: directa a su calendario con todas sus casas, sin elegir.
-          await enterEmployeeDirectToCalendar(entries, result.user, { loginId, pass });
+          const entered = await enterEmployeeDirectToCalendar(entries, result.user, { loginId, pass });
+          if (entered && relinkMsg) toast(relinkMsg, 7000);
           return true;
         }
         if (destination === "employee-no-houses") {
-          if (entries.otherRoleCount) {
-            toast("No tienes casas como empleada, pero sí " + entries.otherRoleCount + " como propietario. No se ha perdido nada: sal y entra con el botón Entrar como propietario", 9000);
-            return true;
-          }
-          openEmployeeNoHousesModal(result.user, loginId, pass);
+          openEmployeeNoHousesModal(result.user, loginId, pass, entries.otherRoleCount || 0);
           return true;
         }
         if (destination === "owner-no-houses") {
-          toast(entries.otherRoleCount
-            ? "No tienes casas como propietario, pero sí " + entries.otherRoleCount + " como empleada. No se ha perdido nada: sal y entra con el botón Entrar como empleada"
-            : "Tu cuenta existe pero no tiene casas de propietario enlazadas todavía. Espera una invitación o crea un usuario nuevo con tu primera casa", 9000);
+          openOwnerNoHousesModal(result.user, loginId, pass, entries.otherRoleCount || 0);
           return true;
         }
         openMyHousesModal(entries, result.user);
+        if (relinkMsg) toast(relinkMsg, 7000);
         return true;
       }
       // Crea UNA invitación (empleada u otro propietario) y espera a que
@@ -3425,6 +3747,26 @@
         });
         return out;
       }
+      // v4.8: al fusionar enlaces, un revocado gana a un activo antiguo
+      // del mismo enlace. Antes mandaba el updatedAt y una copia local
+      // vieja podía resucitar un acceso ya quitado (o pisar el activo).
+      function mergeLinkMaps(localMap, remoteMap) {
+        const merged = mergeIdMaps(localMap, remoteMap, true);
+        const keys = new Set([...Object.keys(localMap || {}), ...Object.keys(remoteMap || {})]);
+        keys.forEach((k) => {
+          const a = (localMap || {})[k];
+          const b = (remoteMap || {})[k];
+          if (!a || !b) return;
+          const revoked = a.status === "revoked" ? a : (b.status === "revoked" ? b : null);
+          const other = revoked === a ? b : a;
+          if (revoked && other.status !== "revoked") {
+            const revokedTs = Number(revoked.revokedAt || revoked.updatedAt || 0);
+            const otherTs = Number(other.acceptedAt || other.updatedAt || other.createdAt || 0);
+            if (revokedTs >= otherTs) merged[k] = { ...other, ...revoked };
+          }
+        });
+        return merged;
+      }
       function mergeHomeStates(localState, remoteState) {
         if (!remoteState) return localState;
         if (!localState) return remoteState;
@@ -3450,7 +3792,7 @@
         merged.owners = mergeIdMaps(localState.owners, remoteState.owners, false);
         merged.employees = mergeIdMaps(localState.employees, remoteState.employees, false);
         merged.invites = mergeIdMaps(localState.invites, remoteState.invites, true);
-        merged.links = mergeIdMaps(localState.links, remoteState.links, true);
+        merged.links = mergeLinkMaps(localState.links, remoteState.links);
         merged.shifts = mergeIdMaps(localState.shifts, remoteState.shifts, true);
         merged.tasks = mergeIdMaps(localState.tasks, remoteState.tasks, true);
         merged.closures = mergeIdMaps(localState.closures, remoteState.closures, true);
@@ -5651,9 +5993,12 @@
         `;
         bg.classList.remove("hidden");
         document.getElementById("mRemEmpCancel").onclick = () => bg.classList.add("hidden");
-        document.getElementById("mRemEmpConfirm").onclick = () => {
+        document.getElementById("mRemEmpConfirm").onclick = async () => {
           bg.classList.add("hidden");
           if (editingEmpId === empId) clearAndHideEditEmpCard();
+          // v4.8: eliminar la ficha revoca también su enlace, para que el
+          // reenlace automático no la resucite al entrar con su cuenta.
+          await revokeLinksForPerson(empId, db);
           fbRemoveEmployeeCompletely(empId);
           if (sess.selectedEmpId === empId) {
             const rem = getActiveEmployees();

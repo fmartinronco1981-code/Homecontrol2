@@ -208,7 +208,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · v4.6 · 15-12-2026</div>
+    <div class="login-footer">HomeControl · v4.7 · 15-12-2026</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -1107,7 +1107,9 @@
         }
         // v4.4: cada botón entra en su rol. Como empleada solo sus casas
         // de empleada (calendario); como propietario solo las suyas.
-        let entries = dedupeHouseEntries(all).filter((e) => e.role === role);
+        const allEntries = dedupeHouseEntries(all);
+        let entries = allEntries.filter((e) => e.role === role);
+        const otherRoleCount = allEntries.filter((e) => e.role !== role).length;
         const alive = [];
         for (const entry of entries) {
           if (isHouseDeletedLocally(entry.houseId)) continue;
@@ -1135,6 +1137,7 @@
           if (!entry.homeName) entry.homeName = getDisplayHomeName({ homeCode: entry.houseId });
         }
         entries.sort((a, b) => String(a.homeName).localeCompare(String(b.homeName), "es"));
+        entries.otherRoleCount = otherRoleCount;
         return entries;
       }
       // Crea o repara el enlace activo casa-persona sin duplicar: si ya hay
@@ -1834,11 +1837,17 @@
           return true;
         }
         if (destination === "employee-no-houses") {
+          if (entries.otherRoleCount) {
+            toast("No tienes casas como empleada, pero sí " + entries.otherRoleCount + " como propietario. No se ha perdido nada: sal y entra con el botón Entrar como propietario", 9000);
+            return true;
+          }
           openEmployeeNoHousesModal(result.user, loginId, pass);
           return true;
         }
         if (destination === "owner-no-houses") {
-          toast("Tu cuenta existe pero no tiene casas de propietario enlazadas todavía. Espera una invitación o crea un usuario nuevo con tu primera casa", 7000);
+          toast(entries.otherRoleCount
+            ? "No tienes casas como propietario, pero sí " + entries.otherRoleCount + " como empleada. No se ha perdido nada: sal y entra con el botón Entrar como empleada"
+            : "Tu cuenta existe pero no tiene casas de propietario enlazadas todavía. Espera una invitación o crea un usuario nuevo con tu primera casa", 9000);
           return true;
         }
         openMyHousesModal(entries, result.user);
@@ -3338,18 +3347,25 @@
           .catch((err) => {
             lastFbPushError = err;
             fbLogError(coll, err);
-            if (opts.toastOnError) toast(opts.toastOnError + " (" + fbErrorText(err) + ")", 7000);
+            if (!opts.silent) toast((opts.toastOnError || "Guardado solo en este aparato: Firebase lo rechazó. Revisa internet y pulsa Sincronizar") + " (" + fbErrorText(err) + ")", 8000);
             return false;
           });
       }
       function fbDelNode(coll, key, stateObj = db) {
-        if (!key) return;
+        if (!key) return Promise.resolve(false);
         if (stateObj[coll] && !Array.isArray(stateObj[coll])) delete stateObj[coll][key];
         persistHomeLocalOnly(stateObj);
         const root = fbHomeRef(stateObj.homeCode);
-        if (!root || isApplyingRemote) return;
-        root.child(coll + "/" + sanitizeFirebaseKey(key)).remove().catch((err) => fbLogError(coll, err));
+        if (!root || isApplyingRemote) return Promise.resolve(false);
         fbWriteMeta(Date.now(), stateObj);
+        return root.child(coll + "/" + sanitizeFirebaseKey(key)).remove()
+          .then(() => true)
+          .catch((err) => {
+            lastFbPushError = err;
+            fbLogError(coll, err);
+            toast("Borrado solo en este aparato: Firebase lo rechazó (" + fbErrorText(err) + "). Pulsa Sincronizar", 8000);
+            return false;
+          });
       }
       const fbWriteOwnerAtomic = (o, st = db) => (o && o.id) ? fbPutNode("owners", o.id, o, st) : Promise.resolve(false);
       const fbWriteEmployeeAtomic = (e, st = db) => (e && e.id) ? fbPutNode("employees", e.id, e, st) : Promise.resolve(false);
@@ -3364,7 +3380,7 @@
       const fbRemoveClosureAtomic = (key) => fbDelNode("closures", key);
       async function fbWriteInviteAtomic(inviteObj, stateObj = db) {
         if (!inviteObj || !inviteObj.token) return false;
-        const ok = await fbPutNode("invites", inviteObj.token, inviteObj, stateObj);
+        const ok = await fbPutNode("invites", inviteObj.token, inviteObj, stateObj, { silent: true });
         return ok;
       }
       function fbArchiveEmployeePreservingHistory(empId) {
@@ -3591,7 +3607,7 @@
             if (sh && orphanIds.includes(sh.employeeId)) {
               sh.employeeId = target.id;
               report.reassignedShifts++;
-              await fbPutNode("shifts", sh.id, sh, stateObj, { stamp: true });
+              await fbPutNode("shifts", sh.id, sh, stateObj, { stamp: true, silent: true });
             }
           }
         }
@@ -3614,19 +3630,26 @@
       }
       // Lee la casa remota, la fusiona en la local y recupera personas
       // enlazadas sin registro. Devuelve la casa fusionada.
+      // v4.7: devuelve false si no se pudo leer la casa remota. Antes el
+      // error se tragaba y luego root.set() subia la copia local (a veces
+      // vacia o antigua) encima de Firebase: asi se podia perder todo.
       async function mergeRemoteHomeInto(stateObj) {
-        if (!rtdb || !stateObj || !stateObj.homeCode) return stateObj;
-        if (isHouseDeletedLocally(stateObj.homeCode)) return stateObj;
+        if (!rtdb || !stateObj || !stateObj.homeCode) return false;
+        if (isHouseDeletedLocally(stateObj.homeCode)) return false;
         try {
-          const remote = await fetchHomeOnceFromFirebase(stateObj.homeCode, { persist: false });
+          const remote = await fetchHomeOnceFromFirebase(stateObj.homeCode, { persist: false, throwOnError: true });
           if (remote) {
             const merged = mergeHomeStates(stateObj, remote);
             Object.assign(stateObj, merged);
           }
           await recoverMissingLinkedPeople(stateObj);
           persistHomeLocalOnly(stateObj);
-        } catch (err) { fbLogError("fusionar casa remota", err); }
-        return stateObj;
+          return true;
+        } catch (err) {
+          lastFbPushError = err;
+          fbLogError("fusionar casa remota", err);
+          return false;
+        }
       }
       // Verifica que el registro de una persona quedó en la casa en Firebase.
       async function verifyPersonNodeInFirebase(role, recordId, stateObj = db) {
@@ -3683,7 +3706,10 @@
             }
           } catch (_) {}
         }
-        if (!opts.skipMerge) await mergeRemoteHomeInto(stateObj);
+        if (!opts.skipMerge && !(await mergeRemoteHomeInto(stateObj))) {
+          if (!lastFbPushError) lastFbPushError = new Error("no se pudo leer la casa en Firebase antes de subirla; no se ha sobrescrito nada");
+          return false;
+        }
         const nowTs = Number.isFinite(Number(stateObj.updatedAt)) && Number(stateObj.updatedAt) > 0 ? Number(stateObj.updatedAt) : Date.now();
         const payload = sanitizeForFirebase({
           homeCode: stateObj.homeCode,
@@ -3728,6 +3754,12 @@
         });
         try {
           await root.set(payload);
+          // v4.7: verificar leyendo de vuelta antes de darlo por guardado.
+          const checkSnap = await root.child("meta/updatedAt").once("value");
+          if (Number(checkSnap.val() || 0) !== Number(nowTs)) {
+            lastFbPushError = new Error("se subio pero no aparece en Firebase al leerla de vuelta");
+            return false;
+          }
           lastFbPushError = null;
           return true;
         } catch (err) {
@@ -3807,7 +3839,9 @@
               db = normalizeHomeObject(localState, cleanCode);
               persistHomeLocalOnly(db);
               isApplyingRemote = false;
-              pushFullNormalizedHomeToFirebase(db);
+              pushFullNormalizedHomeToFirebase(db).then((ok) => {
+                if (!ok) toast("Tu casa está guardada SOLO en este aparato: Firebase no la aceptó (" + (getLastFbPushErrorText() || "sin conexión") + "). No borres la app ni la caché y pulsa Sincronizar", 9000);
+              });
               isApplyingRemote = true;
             }
             if (initialDone && sess.loggedIn) {
@@ -4949,11 +4983,15 @@
           saveHomeAliasMap();
 
           persistHomeLocalOnly(newState);
-          pushFullNormalizedHomeToFirebase(newState);
-          saveLinkToFirebase(empLink, newState);
+          // v4.7: esperar la subida y verificarla. Antes era sin esperar
+          // y salia "creada" aunque Firebase la hubiera rechazado.
+          const houseSaved = await pushHomeWithRetries(newState, 3);
+          const linkSaved = await saveLinkToFirebase(empLink, newState);
+          let accountSaved = true;
           if (!sess.userId && !currentEmpRec.userId) {
-            ensureGlobalAccount({ userId: empUserId, employeeId: empId, username: empName, email: empEmail, role: "employee", cred: existingCred || undefined });
+            accountSaved = await ensureGlobalAccount({ userId: empUserId, employeeId: empId, username: empName, email: empEmail, role: "employee", cred: existingCred || undefined });
           }
+          const savedInFirebase = houseSaved && linkSaved && accountSaved;
           sess.userId = empUserId;
 
           upsertEmpHouseEntry({
@@ -4983,7 +5021,9 @@
           syncAllEmployeeHouses();
           subscribeHome(newHomeId, () => renderEmployeeScreen());
           renderEmployeeScreen();
-          toast("Casa " + houseLabel + " creada. La gestionas tú");
+          toast(savedInFirebase
+            ? "Casa " + houseLabel + " creada y guardada en Firebase. La gestionas tú"
+            : "Casa " + houseLabel + " guardada SOLO en este aparato: Firebase no la aceptó (" + (getLastFbPushErrorText() || "sin conexión") + "). No borres la app ni la caché y pulsa Sincronizar en cuanto tengas conexión", 9000);
         };
       }
 
@@ -6146,6 +6186,9 @@
           });
 
           // Registro en nodos relacionales globales independientes
+          if (!rtdb) {
+            toast("Sin conexión con Firebase: la cuenta y la casa se guardarán SOLO en este aparato. No borres la app ni la caché y sincroniza en cuanto puedas", 9000);
+          }
           if (rtdb) {
             const globalUpdates = {};
             globalUpdates[`users/${userId}`] = {
@@ -6215,7 +6258,7 @@
             homeAliasMap[houseLabel.toUpperCase()] = houseId;
             saveHomeAliasMap();
             persistHomeLocalOnly(cleanState);
-            pushFullNormalizedHomeToFirebase(cleanState);
+            const houseSavedOwner = await pushHomeWithRetries(cleanState, 3);
 
             // Limpiar accesos rápidos previos de otros usuarios si se crea cuenta nueva limpia y guardar solo el nuevo
             upsertOwnerLocalShortcut({ name: userName, homeCode: houseId, homeAlias: houseLabel.toUpperCase() });
@@ -6236,7 +6279,9 @@
             refreshNow();
             subscribeHome(houseId);
             rememberSavedUser({ userId, name: userName, email: userEmail, loginId: userEmail || userName, role });
-            toast(`Usuario ${userName} y casa ${houseLabel} creados`);
+            toast(houseSavedOwner
+              ? `Usuario ${userName} y casa ${houseLabel} creados y guardados en Firebase`
+              : `Usuario ${userName} creado, pero la casa ${houseLabel} quedó guardada SOLO en este aparato: Firebase no la aceptó (${getLastFbPushErrorText() || "sin conexión"}). No borres la app ni la caché y pulsa Sincronizar`, 9000);
           } else {
             cleanState.employees[employeeId] = {
               id: employeeId,
@@ -6264,7 +6309,7 @@
             homeAliasMap[houseLabel.toUpperCase()] = houseId;
             saveHomeAliasMap();
             persistHomeLocalOnly(cleanState);
-            pushFullNormalizedHomeToFirebase(cleanState);
+            const houseSavedEmp = await pushHomeWithRetries(cleanState, 3);
 
             // Reiniciar lista local de casas de empleada para garantizar aislamiento total del nuevo usuario
             empHouses = [];
@@ -6292,7 +6337,9 @@
             refreshNow();
             subscribeHome(houseId);
             rememberSavedUser({ userId, name: userName, email: userEmail, loginId: userEmail || userName, role });
-            toast(`Usuario empleada ${userName} creado`);
+            toast(houseSavedEmp
+              ? `Usuario empleada ${userName} creado y casa guardada en Firebase`
+              : `Usuario empleada ${userName} creado, pero tu casa quedó guardada SOLO en este aparato: Firebase no la aceptó (${getLastFbPushErrorText() || "sin conexión"}). No borres la app ni la caché y pulsa Sincronizar`, 9000);
           }
         };
       }

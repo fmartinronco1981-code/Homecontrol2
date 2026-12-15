@@ -36,22 +36,15 @@
     .brand-box { display: flex; align-items: center; gap: 12px; }
     .hc-logo { width: 44px; height: 44px; border-radius: 12px; background: var(--blue); color: #fff; font-weight: 900; font-size: 17px; display: grid; place-items: center; flex-shrink: 0; }
     .hc-title { font-size: 20px; font-weight: 900; line-height: 1.15; }
-    .hc-sub { font-size: 13px; color: var(--muted); }
-    .home-code-row { display: flex; gap: 8px; align-items: center; }
     .invite-banner { border: 2px solid var(--blue); background: var(--blue-soft); color: #0c4a6e; border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
-    .profile-chip { min-height: 34px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; border: 1px solid var(--border); background: var(--surface-soft); color: var(--text); }
-    .profile-chip.selected { background: var(--blue-soft); border-color: var(--blue); color: var(--blue-dark); }
-    .selected-profile-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 12px; background: var(--surface-soft); border: 1px solid var(--border); font-size: 13px; }
     .login-footer { text-align: center; font-size: 12px; color: var(--muted); margin-top: auto; padding-top: 8px; }
     .session-bar { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 10px 14px; box-shadow: var(--shadow-sm); display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
     .session-left-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1 1 auto; }
     .session-identity { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15px; padding-top: 2px; flex-wrap: wrap; }
     .status-dot { width: 9px; height: 9px; border-radius: 999px; background: var(--green); flex-shrink: 0; }
     .home-color-dot { width: 11px; height: 11px; border-radius: 999px; display: inline-block; flex-shrink: 0; border: 1px solid rgba(15, 23, 42, 0.2); }
-    .top-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .session-right-corner { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex-shrink: 0; }
     .top-pill { min-height: 34px; padding: 5px 11px; border-radius: 10px; font-size: 12.5px; font-weight: 700; border: 1px solid var(--border); background: var(--surface-soft); color: var(--text); }
-    .top-pill.active-pill { background: var(--blue); border-color: var(--blue); color: #fff; }
     .top-pill.exit-pill { background: var(--red-soft); border-color: #fecaca; color: var(--red); min-height: 28px; padding: 2px 9px; font-size: 11.5px; border-radius: 8px; }
     .house-switcher-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .house-pills-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1 1 auto; }
@@ -105,6 +98,16 @@
     .chat-bar { display: flex; gap: 8px; padding: 8px; background: var(--surface); border-top: 1px solid var(--border); }
     .bottom-dock { position: fixed; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: calc(100% - 24px); max-width: 960px; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 6px; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; z-index: 40; }
     .bottom-dock.cols-4 { grid-template-columns: repeat(4, 1fr); }
+    .bottom-dock.cols-5 { grid-template-columns: repeat(5, 1fr); }
+    .bottom-dock.cols-5 .dock-btn { font-size: 11.5px; padding: 4px 2px; }
+    .house-menu { display: flex; flex-direction: column; gap: 8px; }
+    .menu-item { width: 100%; text-align: left; background: var(--surface-soft); border: 1px solid var(--border); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+    .menu-item .mi-title { font-size: 15px; font-weight: 800; }
+    .menu-item .mi-desc { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+    details.card summary { cursor: pointer; font-weight: 800; font-size: 14px; list-style: none; }
+    details.card summary::-webkit-details-marker { display: none; }
+    details.card summary::after { content: " ▾"; color: var(--muted); }
+    details.card[open] summary::after { content: " ▴"; }
     .dock-btn { min-height: 44px; border-radius: 12px; font-size: 12.5px; font-weight: 800; color: var(--text); background: transparent; padding: 4px 6px; }
     .dock-btn.active { background: var(--blue); color: #fff; }
     @keyframes chatOrangePulse { 0%, 100% { }
@@ -133,12 +136,9 @@
       <div class="login-header">
         <div class="brand-box">
           <div class="hc-logo">HC</div>
-          <div>
-            <div class="hc-title">HomeControl</div>
-            <div class="hc-sub">Turnos, tareas y pagos multi-hogar</div>
-          </div>
+          <div class="hc-title">HomeControl</div>
         </div>
-        <button type="button" class="btn-blue btn-sm" id="openCreateNewUserBtn">+ Crear usuario nuevo</button>
+        <button type="button" class="btn-blue" id="openCreateNewUserBtn">Crear usuario nuevo</button>
       </div>
     </div>
 
@@ -151,35 +151,13 @@
       <div id="inviteLandingDesc" style="font-size:13px;"></div>
     </div>
 
-    <div class="card" id="homeCodeCard">
-      <div class="section-kicker">Código o enlace de hogar</div>
-      <div class="home-code-row">
-        <input type="text" id="homeCodeInput" placeholder="Pega el enlace o código del hogar" autocomplete="off" />
-        <button type="button" class="btn-soft btn-sm" id="loadHomeBtn">Cargar</button>
-      </div>
-      <div class="muted" id="homeDetectedHint" style="margin-top:6px;"></div>
-    </div>
-
-    <!-- Iniciar sesión: visible en la página principal, sin tener que abrir paneles -->
     <div class="card stack" id="mainLoginCard">
-      <div class="section-kicker" style="margin:0;">Iniciar sesión</div>
-      <input type="text" id="mainLoginIdInput" placeholder="Correo o usuario" autocomplete="username" />
+      <input type="text" id="mainLoginIdInput" placeholder="Email o usuario" autocomplete="username" />
       <input type="password" id="mainLoginPassInput" placeholder="Contraseña" autocomplete="current-password" />
       <div class="row-wrap" style="gap:8px;">
         <button type="button" class="btn-blue" id="mainLoginOwnerBtn" style="flex:1;">Entrar como propietario</button>
         <button type="button" class="btn-green" id="mainLoginEmpBtn" style="flex:1;">Entrar como empleada</button>
       </div>
-      <div id="savedOwnerChips" class="row-wrap"></div>
-      <div id="selectedOwnerActionBar" class="selected-profile-bar hidden">
-        <span>Perfil guardado: <strong id="selectedOwnerLabel"></strong></span>
-        <button type="button" class="btn-red btn-sm" id="deleteSelectedOwnerProfileBtn">Eliminar</button>
-      </div>
-      <div id="savedEmpHouseChips" class="row-wrap"></div>
-      <div class="row-wrap" style="gap:8px;">
-        <button type="button" class="btn-soft btn-sm" id="createNewOwnerHomeBtn">+ Crear casa nueva (propietario)</button>
-        <button type="button" class="btn-soft btn-sm" id="createEmpHouseFromLoginBtn">+ Crear casa nueva (empleada)</button>
-      </div>
-      <div class="muted" style="font-size:12px;">Entra con tu correo o usuario y tu contraseña y te saldrán tus casas para elegir, sin meter códigos. El código de arriba solo hace falta la primera vez en una casa antigua o si entras por invitación.</div>
     </div>
 
     <!-- Panel Acceso Propietario -->
@@ -220,7 +198,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · v3.7 optimizada 15-12-2026 · Tus casas al entrar con correo · Turnos manuales · Enlaces casa-persona (lnk_) · Sincronizar · PBKDF2 · Firebase</div>
+    <div class="login-footer">HomeControl · v3.8 · 15-12-2026</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -234,7 +212,7 @@
         </div>
         <div class="house-switcher-bar">
           <div class="house-pills-row" id="empHousePillsRow"></div>
-          <button type="button" class="btn-green btn-sm" id="empOpenNewHouseModalBtn" style="min-height:32px; padding:4px 10px; font-size:12px;">+ Casa / Propietario</button>
+          <button type="button" class="btn-green btn-sm" id="empOpenNewHouseModalBtn" style="min-height:32px; padding:4px 10px; font-size:12px;">+ Añadir casa</button>
         </div>
       </div>
       <div class="session-right-corner">
@@ -352,18 +330,24 @@
           <span id="ownerTopName">Fran</span>
           <span class="muted" id="ownerTopHome">MARTIN</span>
         </div>
-        <div class="top-actions">
-          <button type="button" class="top-pill" id="topBtnEmployees">Empleadas</button>
-          <button type="button" class="top-pill" id="topBtnPay">Mes / Pago</button>
-          <button type="button" class="top-pill" id="topBtnShareHome">Invitar empleada</button>
-          <button type="button" class="top-pill" id="topBtnShareOwner">Invitar propietario</button>
-          <button type="button" class="top-pill" id="topBtnShowHomeCode">Código casa</button>
-          <button type="button" class="top-pill" id="topBtnSyncFirebase">Sincronizar</button>
-          <button type="button" class="top-pill" id="topBtnManageHouse">Gestionar casa</button>
-        </div>
       </div>
       <div class="session-right-corner">
-        <button type="button" class="top-pill exit-pill logout-btn">Salir</button>
+        <div class="row-wrap" style="gap:6px;">
+          <button type="button" class="top-pill" id="ownerHouseMenuBtn">Casa ▾</button>
+          <button type="button" class="top-pill exit-pill logout-btn">Salir</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card stack hidden" id="ownerHouseMenu">
+      <div class="section-kicker" style="margin:0;">Tu casa</div>
+      <div class="house-menu">
+        <button type="button" class="menu-item" id="topBtnShareHome"><span class="mi-title">Invitar empleada</span><span class="mi-desc">Genera un enlace para que se una a tu casa</span></button>
+        <button type="button" class="menu-item" id="topBtnShareOwner"><span class="mi-title">Invitar propietario</span><span class="mi-desc">Otro propietario con acceso completo, igual que tú</span></button>
+        <button type="button" class="menu-item" id="topBtnShowHomeCode"><span class="mi-title">Código de la casa</span><span class="mi-desc">Ver y copiar el código de esta casa</span></button>
+        <button type="button" class="menu-item" id="topBtnSyncFirebase"><span class="mi-title">Sincronizar</span><span class="mi-desc">Guardar tu casa y traer los cambios de otros aparatos</span></button>
+        <button type="button" class="menu-item" id="menuRepairAccessBtn"><span class="mi-title">Reparar accesos</span><span class="mi-desc">Si alguien se unió y no aparece en tu casa</span></button>
+        <button type="button" class="menu-item" id="topBtnManageHouse"><span class="mi-title">Gestionar casa</span><span class="mi-desc">Renombrar, quitar accesos o eliminar la casa</span></button>
       </div>
     </div>
 
@@ -374,15 +358,17 @@
         <span class="muted" style="font-weight:800; white-space:nowrap;">Empleada:</span>
         <select id="ownerEmpSelect"></select>
       </div>
-      <div id="ownerAddEmpTopBar" class="hidden">
-        <button type="button" class="btn-green" id="openNewEmpModalBtn" style="width:100%; min-height:50px; font-size:15.5px;">+ Añadir empleada sin cuenta</button>
-      </div>
     </div>
 
     <div id="ownerTopEmployeesView" class="grid-2 hidden">
       <div class="card stack">
         <div class="section-kicker" style="margin:0;">Empleadas de esta casa</div>
         <div id="ownerEmpList" class="stack"></div>
+        <button type="button" class="btn-blue" id="inviteEmpFromListBtn" style="width:100%; min-height:50px;">Invitar empleada</button>
+        <div id="ownerAddEmpTopBar">
+          <button type="button" class="btn-soft" id="openNewEmpModalBtn" style="width:100%;">Añadir empleada sin cuenta</button>
+          <div class="muted" style="font-size:12px; margin-top:6px;">Sin cuenta: solo su ficha para meter turnos y pagos a mano, sin enlace.</div>
+        </div>
       </div>
 
       <div class="stack" id="ownerEmpRightSlot">
@@ -537,10 +523,12 @@
       </div>
     </div>
 
-    <div class="bottom-dock">
+    <div class="bottom-dock cols-5">
       <button type="button" class="dock-btn active" data-own-nav="shifts">Turnos</button>
+      <button type="button" class="dock-btn" id="topBtnEmployees">Empleadas</button>
       <button type="button" class="dock-btn" data-own-nav="tasks">Tareas</button>
       <button type="button" class="dock-btn" data-own-nav="chat" id="ownerNavChatBtn">Chat</button>
+      <button type="button" class="dock-btn" id="topBtnPay">Mes / Pago</button>
     </div>
   </div>
 
@@ -1286,7 +1274,6 @@
           localStorage.removeItem(LEGACY_STATE_KEY_V5 + clean);
         } catch (_) {}
         if (typeof multiHomeCache !== "undefined" && multiHomeCache) delete multiHomeCache[clean];
-        selectedOwnerProfileId = null;
         if (sess && normalizeCode(sess.homeCode) === clean && sess.loggedIn) clearSession();
         if (normalizeCode(activeHomeCode) === clean) {
           const next = (userProfiles[0] && userProfiles[0].homeCode) || (empHouses[0] && empHouses[0].homeCode) || "MARTIN";
@@ -1827,14 +1814,6 @@
         return entry;
       }
 
-      function deleteOwnerProfileById(profileId) {
-        if (!profileId) return false;
-        const beforeLen = userProfiles.length;
-        userProfiles = userProfiles.filter((u) => u && u.id !== profileId);
-        if (userProfiles.length === beforeLen) return false;
-        saveUserProfiles();
-        return true;
-      }
 
       // Gestión multi-casa de la empleada (lista de casas/propietarios + color + estado "Mes cobrado")
       function loadEmpHousesRegistry() {
@@ -2282,7 +2261,6 @@
         shiftSelectedDateISO: loadedSess.shiftSelectedDateISO || todayISO()
       };
 
-      let selectedOwnerProfileId = null;
       let empCalDate = new Date();
       empCalDate.setDate(1);
       let empPayDate = new Date();
@@ -3301,7 +3279,6 @@
         document.getElementById("ownerScreen").classList.add("hidden");
 
         const invBanner = document.getElementById("inviteLandingBanner");
-        const homeCard = document.getElementById("homeCodeCard");
         const ownerPanel = document.getElementById("ownerLoginPanel");
         const empPanel = document.getElementById("empLoginPanel");
         const ownerConfirmWrap = document.getElementById("ownerInvitePassConfirmWrap");
@@ -3321,7 +3298,6 @@
               ? "Crea tu usuario y contraseña de propietario para activar tu acceso a esta casa."
               : "Crea o confirma tu usuario y contraseña para unirte a esta casa.";
 
-          homeCard.classList.add("hidden");
 
           if (pendingInvite.role === "owner") {
             ownerPanel.classList.remove("hidden");
@@ -3348,7 +3324,6 @@
         invBanner.classList.add("hidden");
         const mlc2 = document.getElementById("mainLoginCard");
         if (mlc2) mlc2.classList.remove("hidden");
-        homeCard.classList.remove("hidden");
         ownerPanel.classList.add("hidden");
         empPanel.classList.add("hidden");
         ownerConfirmWrap.classList.add("hidden");
@@ -3358,112 +3333,6 @@
         document.getElementById("empLoginPanelTitle").textContent = "Alta empleada";
         document.getElementById("enterEmpBtn").textContent = "Entrar a mis casas";
 
-        document.getElementById("homeCodeInput").value = activeHomeCode === "MARTIN" ? "MARTIN" : activeHomeCode;
-        document.getElementById("homeDetectedHint").textContent = `Casa seleccionada: ${getDisplayHomeName(db)}`;
-
-        // Chips propietarios guardados
-        const chipsWrap = document.getElementById("savedOwnerChips");
-        const currentName = document.getElementById("ownerNameInput").value.trim();
-        const ownersOnly = userProfiles.filter((u) => u && u.role === "owner");
-
-        if (selectedOwnerProfileId && !ownersOnly.some((u) => u.id === selectedOwnerProfileId)) {
-          selectedOwnerProfileId = null;
-        }
-
-        chipsWrap.innerHTML = ownersOnly.map((u) => {
-          const isSel = selectedOwnerProfileId === u.id || (!selectedOwnerProfileId && currentName && currentName.toLowerCase() === u.name.toLowerCase());
-          return `<span class="row-wrap" style="gap:4px; align-items:center;"><button type="button" class="profile-chip ${isSel ? "selected" : ""}" data-prof-id="${escapeHtml(u.id)}" data-prof="${escapeHtml(u.name)}" data-prof-home="${escapeHtml(u.homeCode || "")}">👤 ${escapeHtml(u.name)} · ${escapeHtml(u.homeAlias || "")}</button><button type="button" class="btn-soft btn-sm" data-manage-saved="${escapeHtml(u.homeCode || "")}" data-manage-name="${escapeHtml(u.homeAlias || u.homeCode || "")}" data-manage-role="owner">Gestionar</button></span>`;
-        }).join("");
-
-        const actionBar = document.getElementById("selectedOwnerActionBar");
-        const selLabel = document.getElementById("selectedOwnerLabel");
-        const chosenProfile = ownersOnly.find((u) => u.id === selectedOwnerProfileId) || null;
-        if (actionBar && selLabel) {
-          if (chosenProfile) {
-            selLabel.textContent = `${chosenProfile.name} (${chosenProfile.homeAlias || ""})`;
-            actionBar.classList.remove("hidden");
-          } else {
-            selLabel.textContent = "";
-            actionBar.classList.add("hidden");
-          }
-        }
-
-        chipsWrap.querySelectorAll("[data-prof]").forEach((btn) => {
-          btn.onclick = async () => {
-            const pId = btn.getAttribute("data-prof-id");
-            const pName = btn.getAttribute("data-prof");
-            const pHome = btn.getAttribute("data-prof-home");
-            selectedOwnerProfileId = pId || null;
-            document.getElementById("ownerNameInput").value = pName;
-            document.getElementById("mainLoginIdInput").value = pName;
-            if (pHome) {
-              activeHomeCode = normalizeCode(pHome);
-              db = loadHomeState(activeHomeCode);
-              const remote = await fetchHomeOnceFromFirebase(activeHomeCode);
-              if (remote) db = remote;
-            }
-            renderLogin();
-          };
-        });
-
-        // Chips casas guardadas de empleada
-        const empChipsWrap = document.getElementById("savedEmpHouseChips");
-        empChipsWrap.innerHTML = empHouses.map((h) => `
-          <span class="row-wrap" style="gap:4px; align-items:center;">
-            <button type="button" class="profile-chip ${normalizeCode(h.homeCode) === activeHomeCode ? "selected" : ""}" data-ehome="${escapeHtml(h.homeCode)}" data-euser="${escapeHtml(h.empName || "")}">
-              <span class="home-color-dot" style="background:${escapeHtml(h.color || "#059669")};"></span>
-              ${escapeHtml(h.ownerLabel || h.homeAlias)} (${escapeHtml(h.empName || "")})
-            </button>
-            <button type="button" class="btn-soft btn-sm" data-manage-saved="${escapeHtml(h.homeCode)}" data-manage-name="${escapeHtml(h.ownerLabel || h.homeAlias)}" data-manage-role="employee">Gestionar</button>
-          </span>
-        `).join("");
-
-        empChipsWrap.querySelectorAll("[data-ehome]").forEach((btn) => {
-          btn.onclick = async () => {
-            const hCode = normalizeCode(btn.getAttribute("data-ehome"));
-            const eUser = btn.getAttribute("data-euser") || "";
-            activeHomeCode = hCode;
-            if (eUser) { document.getElementById("empUserInput").value = eUser; document.getElementById("mainLoginIdInput").value = eUser; }
-            const remote = await fetchHomeOnceFromFirebase(hCode);
-            if (remote) db = remote;
-            else db = loadHomeState(hCode);
-            renderLogin();
-          };
-        });
-
-        document.querySelectorAll("[data-manage-saved]").forEach((btn) => {
-          btn.onclick = () => {
-            openManageHouseModal({
-              houseId: btn.getAttribute("data-manage-saved"),
-              homeName: btn.getAttribute("data-manage-name") || btn.getAttribute("data-manage-saved"),
-              role: btn.getAttribute("data-manage-role") === "owner" ? "owner" : "employee"
-            }, null, { localOnly: true });
-          };
-        });
-      }
-
-      function openDeleteOwnerProfileModal(profileId) {
-        const prof = userProfiles.find((u) => u && u.role === "owner" && u.id === profileId);
-        if (!prof) return;
-        const bg = document.getElementById("modalBg");
-        const box = document.getElementById("modalBox");
-        box.innerHTML = `
-          <h3 style="margin:0 0 8px;">Quitar acceso rápido</h3>
-          <p style="margin:0 0 14px; font-size:14px;">¿Quitar el acceso rápido de <strong>${escapeHtml(prof.name)}</strong> en este dispositivo? (Los datos en Firebase no se borran).</p>
-          <div class="row-wrap" style="justify-content:flex-end; gap:10px;">
-            <button type="button" class="btn-soft btn-sm" id="mDelProfCancel">Cancelar</button>
-            <button type="button" class="btn-red btn-sm" id="mDelProfConfirm">Quitar</button>
-          </div>
-        `;
-        bg.classList.remove("hidden");
-        document.getElementById("mDelProfCancel").onclick = () => bg.classList.add("hidden");
-        document.getElementById("mDelProfConfirm").onclick = () => {
-          bg.classList.add("hidden");
-          deleteOwnerProfileById(profileId);
-          selectedOwnerProfileId = null;
-          renderLogin();
-          toast("Acceso rápido eliminado");
-        };
       }
 
       function renderApp() {
@@ -4138,10 +4007,9 @@
         const empSelRow = document.getElementById("ownerEmpSelectRow");
         const addEmpTopBar = document.getElementById("ownerAddEmpTopBar");
         if (empSelRow) empSelRow.classList.toggle("hidden", isEmployeesTab);
-        if (addEmpTopBar) addEmpTopBar.classList.toggle("hidden", !isEmployeesTab);
 
-        document.getElementById("topBtnEmployees").classList.toggle("active-pill", sess.ownerTopOverlay === "employees");
-        document.getElementById("topBtnPay").classList.toggle("active-pill", sess.ownerTopOverlay === "pay");
+        document.getElementById("topBtnEmployees").classList.toggle("active", sess.ownerTopOverlay === "employees");
+        document.getElementById("topBtnPay").classList.toggle("active", sess.ownerTopOverlay === "pay");
 
         const hasOverlay = Boolean(sess.ownerTopOverlay);
         document.getElementById("ownerTopEmployeesView").classList.toggle("hidden", sess.ownerTopOverlay !== "employees");
@@ -5409,96 +5277,7 @@
       }
 
       // Modal para que un propietario cree una casa nueva desde el Login con usuario y contraseña
-      function openOwnerCreateHomeModal() {
-        const bg = document.getElementById("modalBg");
-        const box = document.getElementById("modalBox");
-        box.innerHTML = `
-          <h3 style="margin:0 0 8px;">Crear nueva casa (Propietario)</h3>
-          <p class="muted" style="margin:0 0 10px;">Se generará un código único aleatorio en Firebase para que nadie pueda acceder sin tu enlace o usuario/contraseña.</p>
-          <div class="stack">
-            <label class="field-lbl">
-              Nombre de la casa
-              <input type="text" id="mOwnNewHouseName" placeholder="Ej: Casa García" autocomplete="off" />
-            </label>
-            <label class="field-lbl">
-              Tu usuario propietario
-              <input type="text" id="mOwnNewHouseUser" placeholder="Ej: Carlos" autocomplete="username" />
-            </label>
-            <label class="field-lbl">
-              Tu correo (para entrar luego sin códigos)
-              <input type="email" id="mOwnNewHouseEmail" placeholder="Ej: carlos@correo.com" autocomplete="email" />
-            </label>
-            <label class="field-lbl">
-              Contraseña (mín. 4 caracteres)
-              <input type="password" id="mOwnNewHousePass" placeholder="Contraseña segura" autocomplete="new-password" />
-            </label>
-            <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:6px;">
-              <button type="button" class="btn-soft btn-sm" id="mOwnNewHouseCancel">Cancelar</button>
-              <button type="button" class="btn-blue btn-sm" id="mOwnNewHouseSave">Crear casa y entrar</button>
-            </div>
-          </div>
-        `;
-        bg.classList.remove("hidden");
-        document.getElementById("mOwnNewHouseCancel").onclick = () => bg.classList.add("hidden");
-        document.getElementById("mOwnNewHouseSave").onclick = async () => {
-          const houseName = (document.getElementById("mOwnNewHouseName").value || "").trim();
-          const ownerName = (document.getElementById("mOwnNewHouseUser").value || "").trim();
-          const passRaw = (document.getElementById("mOwnNewHousePass").value || "").trim();
-          const ownerEmail = normalizeEmail((document.getElementById("mOwnNewHouseEmail") || {}).value || "");
-          if (ownerEmail && !ownerEmail.includes("@")) { toast("Ese correo no parece válido"); return; }
-          if (!houseName || !ownerName) { toast("Rellena el nombre de la casa y tu usuario"); return; }
-          if (!passRaw || passRaw.length < 4) { toast("Contraseña mínimo 4 caracteres"); return; }
-
-          await ensureFirebaseAuthReady();
-          const newHomeId = generateUniqueFirebaseHomeId(houseName);
-          const newState = getEmptyHomeState(newHomeId, houseName.toUpperCase());
-          const ownerKey = normalizeUsernameKey(ownerName);
-          const cred = await createPasswordCredential(passRaw);
-
-          const newUserId = generateLongEntityUUID("usr");
-          const newOwnerId = generateLongEntityUUID("own");
-          const creatorLink = buildLinkObject({ houseId: newHomeId, userId: newUserId, personId: newOwnerId, role: "owner", status: "active", createdBy: ownerName, personName: ownerName });
-          newState.links[creatorLink.linkId] = creatorLink;
-          newState.owners[ownerKey] = {
-            id: ownerKey,
-            ownerId: newOwnerId,
-            userId: newUserId,
-            linkId: creatorLink.linkId,
-            name: ownerName,
-            email: ownerEmail || undefined,
-            passSalt: cred.passSalt,
-            passHash: cred.passHash,
-            createdAt: Date.now()
-          };
-          await ensureGlobalAccount({ userId: newUserId, ownerId: newOwnerId, username: ownerName, email: ownerEmail, role: "owner", cred });
-          await saveLinkToFirebase(creatorLink, newState);
-
-          homeAliasMap[houseName.toUpperCase()] = newHomeId;
-          saveHomeAliasMap();
-          persistHomeLocalOnly(newState);
-          pushFullNormalizedHomeToFirebase(newState);
-          upsertOwnerLocalShortcut({ name: ownerName, homeCode: newHomeId, homeAlias: houseName.toUpperCase() });
-
-          bg.classList.add("hidden");
-          activeHomeCode = newHomeId;
-          db = newState;
-          sess.loggedIn = true;
-          sess.role = "owner";
-          sess.homeCode = newHomeId;
-          sess.ownerName = ownerName;
-          sess.userId = newUserId;
-          sess.ownerId = newOwnerId;
-          sess.selectedEmpId = null;
-          sess.ownerTopOverlay = null;
-          sess.ownerBottomTab = "shifts";
-          registerAlertBaseline(db.chats);
-          refreshNow();
-          subscribeHome(newHomeId);
-          toast(`Casa ${houseName} creada`);
-        };
-      }
-
-      // ==========================================
+      // ===========================================
       // EVENTOS DE ACCESO Y NAVEGACIÓN
       // ==========================================
       function bindEvents() {
@@ -5519,38 +5298,13 @@
           renderLogin();
         };
 
-        const loadHomeAction = async () => {
-          const rawVal = document.getElementById("homeCodeInput").value.trim();
-          if (!rawVal) return;
-          const parsed = parseHomeInputOrUrl(rawVal);
-          if (parsed.homeId && parsed.token && (parsed.role === "owner" || parsed.role === "emp")) {
-            await handleIncomingUrlParams(parsed.homeId, parsed.role, parsed.token, parsed.alias, "", parsed.linkId);
-            return;
-          }
-          const resolved = resolveTargetHomeId(rawVal);
-          activeHomeCode = resolved;
-          const remote = await fetchHomeOnceFromFirebase(resolved);
-          db = remote || loadHomeState(resolved);
-          renderLogin();
-          toast(`Hogar cargado: ${getDisplayHomeName(db)}`);
-        };
-
-        document.getElementById("loadHomeBtn").onclick = loadHomeAction;
-        document.getElementById("homeCodeInput").onchange = loadHomeAction;
 
         document.getElementById("mainLoginOwnerBtn").onclick = async () => {
           const idVal = (document.getElementById("mainLoginIdInput").value || "").trim();
           const passVal = document.getElementById("mainLoginPassInput").value || "";
-          if (!idVal) { toast("Escribe tu correo o usuario"); return; }
+          if (!idVal) { toast("Escribe tu email o usuario"); return; }
           if (!passVal) { toast("Escribe tu contraseña"); return; }
-          // Sin código explícito, primero correo/usuario -> Tus casas.
-          const typedCode = (document.getElementById("homeCodeInput").value || "").trim();
-          const explicitCode = typedCode && normalizeCode(typedCode) !== "MARTIN" && !pendingInvite;
-          if (!explicitCode && !pendingInvite) {
-            const handled = await tryGlobalLoginAndShowHouses(idVal, passVal, "owner");
-            if (handled) return;
-          }
-          await loadHomeAction();
+          if (!pendingInvite && await tryGlobalLoginAndShowHouses(idVal, passVal, "owner")) return;
           document.getElementById("ownerNameInput").value = idVal;
           document.getElementById("ownerPassInput").value = passVal;
           document.getElementById("enterOwnerBtn").click();
@@ -5558,30 +5312,14 @@
         document.getElementById("mainLoginEmpBtn").onclick = async () => {
           const idVal = (document.getElementById("mainLoginIdInput").value || "").trim();
           const passVal = document.getElementById("mainLoginPassInput").value || "";
-          if (!idVal) { toast("Escribe tu correo o usuario"); return; }
+          if (!idVal) { toast("Escribe tu email o usuario"); return; }
           if (!passVal) { toast("Escribe tu contraseña"); return; }
-          const typedCode = (document.getElementById("homeCodeInput").value || "").trim();
-          const explicitCode = typedCode && normalizeCode(typedCode) !== "MARTIN" && !pendingInvite;
-          if (!explicitCode && !pendingInvite) {
-            const handled = await tryGlobalLoginAndShowHouses(idVal, passVal, "employee");
-            if (handled) return;
-          }
-          await loadHomeAction();
+          if (!pendingInvite && await tryGlobalLoginAndShowHouses(idVal, passVal, "employee")) return;
           document.getElementById("empUserInput").value = idVal;
           document.getElementById("empPassInput").value = passVal;
           document.getElementById("enterEmpBtn").click();
         };
 
-        document.getElementById("deleteSelectedOwnerProfileBtn").onclick = () => {
-          if (selectedOwnerProfileId) openDeleteOwnerProfileModal(selectedOwnerProfileId);
-        };
-
-        document.getElementById("createNewOwnerHomeBtn").onclick = openOwnerCreateHomeModal;
-        document.getElementById("createEmpHouseFromLoginBtn").onclick = () => {
-          const uName = document.getElementById("empUserInput").value.trim();
-          if (uName) sess.empUserName = uName;
-          openEmployeeCreateHouseModal();
-        };
 
         // ENTRADA PROPIETARIO
         document.getElementById("enterOwnerBtn").onclick = async () => {
@@ -5675,7 +5413,7 @@
             return;
           }
 
-          const rawHomeInput = (document.getElementById("homeCodeInput").value || activeHomeCode).trim();
+          const rawHomeInput = activeHomeCode;
           const code = resolveTargetHomeId(rawHomeInput);
           const remoteHome = await fetchHomeOnceFromFirebase(code);
           const targetDb = remoteHome || loadHomeState(code);
@@ -5695,7 +5433,7 @@
           }
 
           if (!ownerRec) {
-            toast("Usuario o correo no registrado en la casa " + code + ". Comprueba que arriba está cargado el código completo de tu casa, no solo MARTIN");
+            toast("Usuario o correo no registrado");
             return;
           }
 
@@ -5844,14 +5582,14 @@
             return;
           }
 
-          const rawHomeInput = (document.getElementById("homeCodeInput").value || activeHomeCode).trim();
+          const rawHomeInput = activeHomeCode;
           const code = resolveTargetHomeId(rawHomeInput);
           const remoteHome = await fetchHomeOnceFromFirebase(code);
           const targetDb = remoteHome || loadHomeState(code);
 
           const matchedEmp = findEmployeeByLoginId(targetDb, userName);
           if (!matchedEmp) {
-            toast("No existe ninguna empleada activa con ese usuario o correo en la casa " + code + ". Comprueba que arriba está cargado el código completo de tu casa, no solo MARTIN");
+            toast("No existe ninguna empleada activa con ese usuario o correo");
             return;
           }
 
@@ -6103,6 +5841,23 @@
         };
 
         document.getElementById("openNewEmpModalBtn").onclick = openNewEmployeeModal;
+
+        const houseMenu = document.getElementById("ownerHouseMenu");
+        document.getElementById("ownerHouseMenuBtn").onclick = () => houseMenu.classList.toggle("hidden");
+        houseMenu.querySelectorAll("button").forEach((btn) => btn.addEventListener("click", () => houseMenu.classList.add("hidden")));
+
+        document.getElementById("inviteEmpFromListBtn").onclick = () => {
+          shareEmployeeInvite({ title: `Invitar empleada a ${getDisplayHomeName(db)}`, desc: "Envía este enlace de un solo uso para que la empleada se una a tu casa:" });
+        };
+
+        document.getElementById("menuRepairAccessBtn").onclick = async () => {
+          toast("Reparando accesos de tu casa...");
+          const report = await repairHouseAccess(db);
+          await pushHomeWithRetries(db, 3);
+          renderApp();
+          const detail = repairReportText(report);
+          toast("Accesos reparados: " + getActiveEmployees(db).length + " empleada(s) en la casa" + (detail ? " (" + detail + ")" : ". Todo estaba correcto"), 8000);
+        };
 
         document.querySelectorAll("[data-own-nav]").forEach((btn) => {
           btn.onclick = () => {

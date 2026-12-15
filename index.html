@@ -220,7 +220,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · v3.5 optimizada 15-12-2026 · Tus casas al entrar con correo · Turnos manuales · Enlaces casa-persona (lnk_) · Sincronizar · PBKDF2 · Firebase</div>
+    <div class="login-footer">HomeControl · v3.6 optimizada 15-12-2026 · Tus casas al entrar con correo · Turnos manuales · Enlaces casa-persona (lnk_) · Sincronizar · PBKDF2 · Firebase</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -359,6 +359,7 @@
           <button type="button" class="top-pill" id="topBtnShareOwner">Invitar propietario</button>
           <button type="button" class="top-pill" id="topBtnShowHomeCode">Código casa</button>
           <button type="button" class="top-pill" id="topBtnSyncFirebase">Sincronizar</button>
+          <button type="button" class="top-pill" id="topBtnManageHouse">Gestionar casa</button>
         </div>
       </div>
       <div class="session-right-corner">
@@ -561,6 +562,7 @@
       const EMP_COLLECTED_KEY = "hc_emp_collected_v6";
       const SESSION_KEY = "hc_visual_session_v6";
       const HOME_ALIAS_MAP_KEY = "hc_home_alias_map_v2";
+      const DELETED_HOUSES_KEY = "hc_deleted_houses_v1";
 
       const HOUSE_COLOR_PALETTE = [
         "#dc2626", // Rojo
@@ -1031,7 +1033,18 @@
           const extra = await findLinksForPerson({ personId: otherId });
           all = links.concat(extra);
         }
-        const entries = dedupeHouseEntries(all);
+        let entries = dedupeHouseEntries(all);
+        const alive = [];
+        for (const entry of entries) {
+          if (isHouseDeletedLocally(entry.houseId)) continue;
+          try {
+            const tomb = await rtdb.ref("houses/" + entry.houseId).once("value");
+            const tv = tomb.val();
+            if (tv && tv.deleted) { markHouseDeletedLocally(entry.houseId); continue; }
+          } catch (_) {}
+          alive.push(entry);
+        }
+        entries = alive;
         for (const entry of entries) {
           entry.homeName = "";
           try {
@@ -1207,7 +1220,7 @@
               <div style="font-weight:700;">${escapeHtml(entry.homeName)}</div>
               <div class="muted" style="font-size:12px;">${entry.role === "owner" ? "Propietario" : "Empleada"} · ${escapeHtml(entry.houseId)}</div>
             </div>
-            <button type="button" class="btn-blue btn-sm" data-my-house="${i}">Entrar</button>
+            <span class="row-wrap" style="gap:6px;"><button type="button" class="btn-soft btn-sm" data-manage-house="${i}">Gestionar</button><button type="button" class="btn-blue btn-sm" data-my-house="${i}">Entrar</button></span>
           </div>`).join("");
         box.innerHTML = `
           <h3 style="margin:0 0 8px;">Tus casas</h3>
@@ -1219,6 +1232,12 @@
         `;
         bg.classList.remove("hidden");
         document.getElementById("mMyHousesCancel").onclick = () => bg.classList.add("hidden");
+        box.querySelectorAll("[data-manage-house]").forEach((btn) => {
+          btn.onclick = () => {
+            const entry = entries[Number(btn.getAttribute("data-manage-house"))];
+            openManageHouseModal(entry, user, { totalHouses: entries.length });
+          };
+        });
         box.querySelectorAll("[data-my-house]").forEach((btn) => {
           btn.onclick = async () => {
             const entry = entries[Number(btn.getAttribute("data-my-house"))];
@@ -1227,6 +1246,228 @@
           };
         });
       }
+
+      // ===== v3.6: gestión de casas (quitar acceso, salir, renombrar, eliminar) =====
+      function loadDeletedHouses() {
+        try { return JSON.parse(localStorage.getItem(DELETED_HOUSES_KEY) || "{}") || {}; } catch (_) { return {}; }
+      }
+      function isHouseDeletedLocally(code) {
+        return Boolean(loadDeletedHouses()[normalizeCode(code)]);
+      }
+      function markHouseDeletedLocally(code) {
+        const map = loadDeletedHouses();
+        map[normalizeCode(code)] = Date.now();
+        try { localStorage.setItem(DELETED_HOUSES_KEY, JSON.stringify(map)); } catch (_) {}
+      }
+      // Quita SOLO el acceso guardado en este aparato. No toca Firebase.
+      function removeSavedHouseAccess(code) {
+        const clean = normalizeCode(code);
+        userProfiles = userProfiles.filter((u) => !(u && normalizeCode(u.homeCode) === clean));
+        saveUserProfiles();
+        empHouses = empHouses.filter((h) => !(h && normalizeCode(h.homeCode) === clean));
+        saveEmpHousesRegistry();
+        Object.keys(homeAliasMap).forEach((k) => { if (normalizeCode(homeAliasMap[k]) === clean) delete homeAliasMap[k]; });
+        saveHomeAliasMap();
+        try {
+          const links = JSON.parse(localStorage.getItem("hc_my_links_v1") || "[]");
+          if (Array.isArray(links)) localStorage.setItem("hc_my_links_v1", JSON.stringify(links.filter((l) => normalizeCode(l.houseId || l.homeCode) !== clean)));
+        } catch (_) {}
+        try {
+          localStorage.removeItem(homeStorageKey(clean));
+          localStorage.removeItem(LEGACY_STATE_KEY_V5 + clean);
+        } catch (_) {}
+        if (typeof multiHomeCache !== "undefined" && multiHomeCache) delete multiHomeCache[clean];
+        selectedOwnerProfileId = null;
+        if (sess && normalizeCode(sess.homeCode) === clean && sess.loggedIn) clearSession();
+        if (normalizeCode(activeHomeCode) === clean) {
+          const next = (userProfiles[0] && userProfiles[0].homeCode) || (empHouses[0] && empHouses[0].homeCode) || "MARTIN";
+          activeHomeCode = normalizeCode(next);
+          db = loadHomeState(activeHomeCode);
+        }
+      }
+      function openManageConfirm({ title, body, confirmLabel, danger, onConfirm }) {
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+        box.innerHTML = `
+          <h3 style="margin:0 0 8px;">${escapeHtml(title)}</h3>
+          <p style="margin:0 0 14px; font-size:14px;">${body}</p>
+          <div class="row-wrap" style="justify-content:flex-end; gap:10px;">
+            <button type="button" class="btn-soft btn-sm" id="mManageCancel">Cancelar</button>
+            <button type="button" class="${danger ? "btn-red" : "btn-blue"} btn-sm" id="mManageConfirm">${escapeHtml(confirmLabel)}</button>
+          </div>`;
+        bg.classList.remove("hidden");
+        document.getElementById("mManageCancel").onclick = () => bg.classList.add("hidden");
+        document.getElementById("mManageConfirm").onclick = async () => { bg.classList.add("hidden"); await onConfirm(); };
+      }
+      async function refreshMyHousesAfterManage(entry, user) {
+        if (!user) { renderApp(); return; }
+        try {
+          const entries = await collectHousesForUser(user, entry.role);
+          if (entries.length) openMyHousesModal(entries, user);
+          else { renderApp(); toast("Ya no tienes casas enlazadas con esta cuenta"); }
+        } catch (_) { renderApp(); }
+      }
+      async function leaveHouseAsEmployee(entry, user) {
+        if (!rtdb) { toast("Firebase no está conectado en este aparato"); return false; }
+        try {
+          await ensureFirebaseAuthReady();
+          const snap = await rtdb.ref("links").orderByChild("houseId").equalTo(entry.houseId).once("value");
+          const all = Object.values(snap.val() || {});
+          const mine = all.filter((l) => l && l.status === "active" &&
+            ((entry.linkId && l.linkId === entry.linkId) ||
+             (user && user.userId && l.userId === user.userId) ||
+             (entry.personId && l.personId === entry.personId)));
+          for (const link of mine) {
+            await rtdb.ref("links/" + link.linkId).update({ status: "revoked", revokedAt: Date.now() });
+          }
+          removeSavedHouseAccess(entry.houseId);
+          toast("Has salido de " + entry.homeName + ". La casa sigue existiendo para los demás");
+          await refreshMyHousesAfterManage(entry, user);
+          return true;
+        } catch (err) {
+          fbLogError("salir de la casa", err);
+          toast("No se pudo salir de la casa (" + (err && err.message ? err.message : "error de Firebase") + ")", 8000);
+          return false;
+        }
+      }
+      async function deleteHouseInFirebase(entry, user) {
+        if (!rtdb) { toast("Firebase no está conectado en este aparato"); return false; }
+        const code = normalizeCode(entry.houseId);
+        try {
+          await ensureFirebaseAuthReady();
+          const snap = await rtdb.ref("links").orderByChild("houseId").equalTo(code).once("value");
+          const links = Object.values(snap.val() || {});
+          for (const link of links) {
+            if (link && link.linkId && link.status !== "revoked") {
+              await rtdb.ref("links/" + link.linkId).update({ status: "revoked", revokedAt: Date.now() });
+            }
+          }
+          await rtdb.ref("homes/" + code).remove();
+          // Marca de borrado: impide que una copia local antigua la resucite.
+          await rtdb.ref("houses/" + code).set({ houseId: code, deleted: true, deletedAt: Date.now() });
+          const check = await rtdb.ref("homes/" + code).once("value");
+          if (check.val()) throw new Error("la casa sigue apareciendo en Firebase");
+          markHouseDeletedLocally(code);
+          removeSavedHouseAccess(code);
+          toast("Casa " + entry.homeName + " eliminada de Firebase");
+          await refreshMyHousesAfterManage(entry, user);
+          return true;
+        } catch (err) {
+          fbLogError("eliminar casa", err);
+          toast("No se pudo eliminar la casa (" + (err && err.message ? err.message : "error de Firebase") + "). No la des por borrada", 8000);
+          return false;
+        }
+      }
+      function openDeleteHouseConfirm(entry, user, totalHouses) {
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+        const only = totalHouses === 1 ? "<p style=\"margin:0 0 10px; font-size:14px;\"><strong>Es tu única casa enlazada.</strong> Si la eliminas, esta cuenta se quedará sin casas.</p>" : "";
+        box.innerHTML = `
+          <h3 style="margin:0 0 8px;">Eliminar casa de verdad</h3>
+          <p style="margin:0 0 10px; font-size:14px;">Vas a eliminar <strong>${escapeHtml(entry.homeName)}</strong> de Firebase para todos: turnos, tareas, chats, pagos e invitaciones, y se revocarán los accesos de propietarios y empleadas. No se puede deshacer.</p>
+          ${only}
+          <p class="muted" style="margin:0 0 6px; font-size:13px;">Escribe el nombre de la casa para confirmar:</p>
+          <input type="text" id="mDeleteHouseName" placeholder="${escapeHtml(entry.homeName)}" autocomplete="off" />
+          <div class="row-wrap" style="justify-content:flex-end; gap:10px; margin-top:12px;">
+            <button type="button" class="btn-soft btn-sm" id="mDeleteHouseCancel">Cancelar</button>
+            <button type="button" class="btn-red btn-sm" id="mDeleteHouseConfirm">Eliminar casa</button>
+          </div>`;
+        bg.classList.remove("hidden");
+        document.getElementById("mDeleteHouseCancel").onclick = () => bg.classList.add("hidden");
+        document.getElementById("mDeleteHouseConfirm").onclick = async () => {
+          const typed = (document.getElementById("mDeleteHouseName").value || "").trim().toUpperCase();
+          if (typed !== String(entry.homeName || "").trim().toUpperCase()) {
+            toast("El nombre no coincide. No se ha borrado nada");
+            return;
+          }
+          bg.classList.add("hidden");
+          await deleteHouseInFirebase(entry, user);
+        };
+      }
+      function openRenameHouseModal(entry, user) {
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+        box.innerHTML = `
+          <h3 style="margin:0 0 8px;">Renombrar casa</h3>
+          <input type="text" id="mRenameHouseInput" value="${escapeHtml(entry.homeName)}" autocomplete="off" />
+          <div class="row-wrap" style="justify-content:flex-end; gap:10px; margin-top:12px;">
+            <button type="button" class="btn-soft btn-sm" id="mRenameCancel">Cancelar</button>
+            <button type="button" class="btn-blue btn-sm" id="mRenameConfirm">Guardar nombre</button>
+          </div>`;
+        bg.classList.remove("hidden");
+        document.getElementById("mRenameCancel").onclick = () => bg.classList.add("hidden");
+        document.getElementById("mRenameConfirm").onclick = async () => {
+          const newName = (document.getElementById("mRenameHouseInput").value || "").trim().toUpperCase();
+          if (!newName) { toast("Escribe un nombre para la casa"); return; }
+          const code = normalizeCode(entry.houseId);
+          try {
+            await ensureFirebaseAuthReady();
+            await rtdb.ref("homes/" + code).update({ homeAlias: newName, "meta/homeAlias": newName, updatedAt: Date.now() });
+            await rtdb.ref("houses/" + code).update({ name: newName, updatedAt: Date.now() });
+          } catch (err) {
+            fbLogError("renombrar casa", err);
+            toast("No se pudo renombrar en Firebase (" + (err && err.message ? err.message : "error") + ")", 8000);
+            return;
+          }
+          Object.keys(homeAliasMap).forEach((k) => { if (normalizeCode(homeAliasMap[k]) === code) delete homeAliasMap[k]; });
+          homeAliasMap[newName] = code; saveHomeAliasMap();
+          userProfiles.forEach((u) => { if (u && normalizeCode(u.homeCode) === code) u.homeAlias = newName; });
+          saveUserProfiles();
+          empHouses.forEach((h) => { if (h && normalizeCode(h.homeCode) === code) { h.homeAlias = newName; h.ownerLabel = newName; } });
+          saveEmpHousesRegistry();
+          if (db && normalizeCode(db.homeCode) === code) { db.homeAlias = newName; persistHomeLocalOnly(db); }
+          entry.homeName = newName;
+          bg.classList.add("hidden");
+          toast("Casa renombrada a " + newName);
+          await refreshMyHousesAfterManage(entry, user);
+        };
+      }
+      function openManageHouseModal(entry, user, opts = {}) {
+        const bg = document.getElementById("modalBg");
+        const box = document.getElementById("modalBox");
+        const localOnly = Boolean(opts.localOnly);
+        const isOwner = entry.role === "owner";
+        box.innerHTML = `
+          <h3 style="margin:0 0 4px;">Gestionar ${escapeHtml(entry.homeName)}</h3>
+          <p class="muted" style="margin:0 0 12px; font-size:13px;">${isOwner ? "Eres propietario" : "Eres empleada"} en esta casa.</p>
+          <div class="stack" style="gap:8px;">
+            ${!localOnly && isOwner ? `<button type="button" class="btn-soft" id="mManageRename">Renombrar casa</button>` : ""}
+            <button type="button" class="btn-soft" id="mManageRemoveLocal">Quitar acceso guardado de este aparato</button>
+            ${!localOnly && !isOwner ? `<button type="button" class="btn-soft" id="mManageLeave">Salir de esta casa</button>` : ""}
+            ${!localOnly && isOwner ? `<button type="button" class="btn-red" id="mManageDelete">Eliminar casa de Firebase</button>` : ""}
+            ${localOnly ? `<p class="muted" style="margin:0; font-size:12px;">Para eliminar la casa de verdad o salir de ella, entra con tu correo y contraseña y gestiónala desde «Tus casas».</p>` : ""}
+            <button type="button" class="btn-soft" id="mManageClose">Cerrar</button>
+          </div>`;
+        bg.classList.remove("hidden");
+        document.getElementById("mManageClose").onclick = () => bg.classList.add("hidden");
+        const renameBtn = document.getElementById("mManageRename");
+        if (renameBtn) renameBtn.onclick = () => openRenameHouseModal(entry, user);
+        document.getElementById("mManageRemoveLocal").onclick = () => {
+          openManageConfirm({
+            title: "Quitar acceso guardado",
+            body: "Se quitará el acceso a <strong>" + escapeHtml(entry.homeName) + "</strong> solo en este aparato. La casa y sus datos en Firebase no se tocan, y podrás volver a entrar con tu correo o con el código.",
+            confirmLabel: "Quitar de este aparato",
+            onConfirm: async () => {
+              removeSavedHouseAccess(entry.houseId);
+              toast("Acceso guardado quitado de este aparato");
+              if (user) await refreshMyHousesAfterManage(entry, user); else renderApp();
+            }
+          });
+        };
+        const leaveBtn = document.getElementById("mManageLeave");
+        if (leaveBtn) leaveBtn.onclick = () => {
+          openManageConfirm({
+            title: "Salir de esta casa",
+            body: "Tu acceso a <strong>" + escapeHtml(entry.homeName) + "</strong> quedará revocado. La casa seguirá existiendo para el propietario y las demás personas.",
+            confirmLabel: "Salir de la casa",
+            danger: true,
+            onConfirm: () => leaveHouseAsEmployee(entry, user)
+          });
+        };
+        const deleteBtn = document.getElementById("mManageDelete");
+        if (deleteBtn) deleteBtn.onclick = () => openDeleteHouseConfirm(entry, user, opts.totalHouses);
+      }
+
       // Intenta el flujo nuevo. Devuelve true si ya lo ha resuelto (lista
       // mostrada o error claro); false si no hay cuenta global y toca el
       // flujo antiguo por código de casa.
@@ -2002,6 +2243,8 @@
         role: loadedSess.role === "owner" || loadedSess.role === "employee" ? loadedSess.role : null,
         homeCode: activeHomeCode,
         ownerName: loadedSess.ownerName || "",
+        userId: loadedSess.userId || "",
+        ownerId: loadedSess.ownerId || "",
         employeeId: loadedSess.employeeId || "",
         empUserName: loadedSess.empUserName || "",
         selectedEmpId: loadedSess.selectedEmpId || null,
@@ -2594,6 +2837,7 @@
       // enlazadas sin registro. Devuelve la casa fusionada.
       async function mergeRemoteHomeInto(stateObj) {
         if (!rtdb || !stateObj || !stateObj.homeCode) return stateObj;
+        if (isHouseDeletedLocally(stateObj.homeCode)) return stateObj;
         try {
           const remote = await fetchHomeOnceFromFirebase(stateObj.homeCode, { persist: false });
           if (remote) {
@@ -2644,7 +2888,22 @@
           lastFbPushError = new Error("la app estaba aplicando datos recibidos de Firebase; inténtalo otra vez");
           return false;
         }
+        if (isHouseDeletedLocally(stateObj.homeCode) && !opts.allowRecreate) {
+          lastFbPushError = new Error("esta casa fue eliminada; no se recrea desde una copia antigua");
+          return false;
+        }
         await ensureFirebaseAuthReady();
+        if (!opts.allowRecreate && rtdb) {
+          try {
+            const tomb = await rtdb.ref("houses/" + normalizeCode(stateObj.homeCode)).once("value");
+            const tv = tomb.val();
+            if (tv && tv.deleted) {
+              markHouseDeletedLocally(stateObj.homeCode);
+              lastFbPushError = new Error("esta casa fue eliminada en Firebase; no se recrea desde una copia antigua");
+              return false;
+            }
+          } catch (_) {}
+        }
         if (!opts.skipMerge) await mergeRemoteHomeInto(stateObj);
         const nowTs = Number.isFinite(Number(stateObj.updatedAt)) && Number(stateObj.updatedAt) > 0 ? Number(stateObj.updatedAt) : Date.now();
         const payload = sanitizeForFirebase({
@@ -2731,6 +2990,12 @@
                 ? mergeHomeStates(db, remoteState)
                 : remoteState;
               persistHomeLocalOnly(db);
+            } else if (isHouseDeletedLocally(cleanCode)) {
+              if (sess.loggedIn && normalizeCode(sess.homeCode) === cleanCode) {
+                clearSession();
+                renderLogin();
+                toast("Esta casa fue eliminada");
+              }
             } else if (cleanCode === "MARTIN") {
               const localState = loadHomeState(cleanCode);
               db = normalizeHomeObject(localState, cleanCode);
@@ -2970,7 +3235,7 @@
 
         chipsWrap.innerHTML = ownersOnly.map((u) => {
           const isSel = selectedOwnerProfileId === u.id || (!selectedOwnerProfileId && currentName && currentName.toLowerCase() === u.name.toLowerCase());
-          return `<button type="button" class="profile-chip ${isSel ? "selected" : ""}" data-prof-id="${escapeHtml(u.id)}" data-prof="${escapeHtml(u.name)}" data-prof-home="${escapeHtml(u.homeCode || "")}">👤 ${escapeHtml(u.name)} · ${escapeHtml(u.homeAlias || "")}</button>`;
+          return `<span class="row-wrap" style="gap:4px; align-items:center;"><button type="button" class="profile-chip ${isSel ? "selected" : ""}" data-prof-id="${escapeHtml(u.id)}" data-prof="${escapeHtml(u.name)}" data-prof-home="${escapeHtml(u.homeCode || "")}">👤 ${escapeHtml(u.name)} · ${escapeHtml(u.homeAlias || "")}</button><button type="button" class="btn-soft btn-sm" data-manage-saved="${escapeHtml(u.homeCode || "")}" data-manage-name="${escapeHtml(u.homeAlias || u.homeCode || "")}" data-manage-role="owner">Gestionar</button></span>`;
         }).join("");
 
         const actionBar = document.getElementById("selectedOwnerActionBar");
@@ -3007,10 +3272,13 @@
         // Chips casas guardadas de empleada
         const empChipsWrap = document.getElementById("savedEmpHouseChips");
         empChipsWrap.innerHTML = empHouses.map((h) => `
-          <button type="button" class="profile-chip ${normalizeCode(h.homeCode) === activeHomeCode ? "selected" : ""}" data-ehome="${escapeHtml(h.homeCode)}" data-euser="${escapeHtml(h.empName || "")}">
-            <span class="home-color-dot" style="background:${escapeHtml(h.color || "#059669")};"></span>
-            ${escapeHtml(h.ownerLabel || h.homeAlias)} (${escapeHtml(h.empName || "")})
-          </button>
+          <span class="row-wrap" style="gap:4px; align-items:center;">
+            <button type="button" class="profile-chip ${normalizeCode(h.homeCode) === activeHomeCode ? "selected" : ""}" data-ehome="${escapeHtml(h.homeCode)}" data-euser="${escapeHtml(h.empName || "")}">
+              <span class="home-color-dot" style="background:${escapeHtml(h.color || "#059669")};"></span>
+              ${escapeHtml(h.ownerLabel || h.homeAlias)} (${escapeHtml(h.empName || "")})
+            </button>
+            <button type="button" class="btn-soft btn-sm" data-manage-saved="${escapeHtml(h.homeCode)}" data-manage-name="${escapeHtml(h.ownerLabel || h.homeAlias)}" data-manage-role="employee">Gestionar</button>
+          </span>
         `).join("");
 
         empChipsWrap.querySelectorAll("[data-ehome]").forEach((btn) => {
@@ -3023,6 +3291,16 @@
             if (remote) db = remote;
             else db = loadHomeState(hCode);
             renderLogin();
+          };
+        });
+
+        document.querySelectorAll("[data-manage-saved]").forEach((btn) => {
+          btn.onclick = () => {
+            openManageHouseModal({
+              houseId: btn.getAttribute("data-manage-saved"),
+              homeName: btn.getAttribute("data-manage-name") || btn.getAttribute("data-manage-saved"),
+              role: btn.getAttribute("data-manage-role") === "owner" ? "owner" : "employee"
+            }, null, { localOnly: true });
           };
         });
       }
@@ -5654,6 +5932,15 @@
           openHomeCodeModal();
         };
 
+        document.getElementById("topBtnManageHouse").onclick = () => {
+          openManageHouseModal({
+            houseId: db.homeCode,
+            homeName: getDisplayHomeName(db),
+            role: "owner",
+            userId: sess.userId || "",
+            personId: sess.ownerId || ""
+          }, { userId: sess.userId || "", ownerId: sess.ownerId || "", employeeId: sess.employeeId || "" }, { totalHouses: 1 });
+        };
         document.getElementById("topBtnSyncFirebase").onclick = async () => {
           toast("Sincronizando tu casa con Firebase...");
           await mergeRemoteHomeInto(db);

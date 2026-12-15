@@ -198,7 +198,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · v4.1 · 15-12-2026</div>
+    <div class="login-footer">HomeControl · v4.2 · 15-12-2026</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -556,7 +556,8 @@
       const SESSION_KEY = "hc_visual_session_v6";
       const HOME_ALIAS_MAP_KEY = "hc_home_alias_map_v2";
       const DELETED_HOUSES_KEY = "hc_deleted_houses_v1";
-      const EMP_PAY_HISTORY_KEY = "hc_emp_pay_history_v1";
+      const EMP_PAY_HISTORY_KEY = "hc_emp_pay_history_v1"; // legado sin dueña: nunca se muestra tal cual (v4.2)
+      const EMP_PAY_HISTORY_KEY_PREFIX = "hc_emp_pay_history_v2_";
 
       const HOUSE_COLOR_PALETTE = [
         "#dc2626", // Rojo
@@ -964,8 +965,12 @@
       }
       // Tras entrar, guarda localmente las casas enlazadas (sin bloquear el login).
       function rememberMyLinksInBackground(ids) {
+        const ownerUserId = String((ids && ids.userId) || "");
         findLinksForPerson(ids).then((links) => {
-          try { localStorage.setItem("hc_my_links_v1", JSON.stringify(links)); } catch (_) {}
+          // v4.2: caché de enlaces ligada a su cuenta; si la cuenta cambió
+          // mientras se buscaba, no se guarda nada de la anterior.
+          if (ownerUserId && typeof sess !== "undefined" && sess && sess.userId && String(sess.userId) !== ownerUserId) return;
+          try { localStorage.setItem("hc_my_links_v1", JSON.stringify({ userId: ownerUserId, links })); } catch (_) {}
         }).catch((err) => fbLogError("recordar mis enlaces", err));
       }
 
@@ -1279,8 +1284,10 @@
         Object.keys(homeAliasMap).forEach((k) => { if (normalizeCode(homeAliasMap[k]) === clean) delete homeAliasMap[k]; });
         saveHomeAliasMap();
         try {
-          const links = JSON.parse(localStorage.getItem("hc_my_links_v1") || "[]");
-          if (Array.isArray(links)) localStorage.setItem("hc_my_links_v1", JSON.stringify(links.filter((l) => normalizeCode(l.houseId || l.homeCode) !== clean)));
+          const storedLinks = JSON.parse(localStorage.getItem("hc_my_links_v1") || "null");
+          const linkList = Array.isArray(storedLinks) ? storedLinks : (storedLinks && Array.isArray(storedLinks.links) ? storedLinks.links : []);
+          const keptLinks = linkList.filter((l) => normalizeCode(l.houseId || l.homeCode) !== clean);
+          localStorage.setItem("hc_my_links_v1", JSON.stringify(Array.isArray(storedLinks) ? keptLinks : { userId: (storedLinks && storedLinks.userId) || "", links: keptLinks }));
         } catch (_) {}
         try {
           localStorage.removeItem(homeStorageKey(clean));
@@ -1289,7 +1296,7 @@
         if (typeof multiHomeCache !== "undefined" && multiHomeCache) delete multiHomeCache[clean];
         if (sess && normalizeCode(sess.homeCode) === clean && sess.loggedIn) clearSession();
         if (normalizeCode(activeHomeCode) === clean) {
-          const next = (userProfiles[0] && userProfiles[0].homeCode) || (empHouses[0] && empHouses[0].homeCode) || "MARTIN";
+          const next = ((userProfiles.find((u) => u && sess && u.userId && String(u.userId) === String(sess.userId)) || {}).homeCode) || ((empHousesForCurrentUser()[0] || {}).homeCode) || "MARTIN";
           activeHomeCode = normalizeCode(next);
           db = loadHomeState(activeHomeCode);
         }
@@ -1535,7 +1542,7 @@
           toast("Tu cuenta no tiene casas enlazadas todavía. Entra una vez con el código de tu casa y la próxima vez te saldrá aquí");
           return false;
         }
-        try { localStorage.setItem("hc_my_links_v1", JSON.stringify(entries)); } catch (_) {}
+        try { localStorage.setItem("hc_my_links_v1", JSON.stringify({ userId: result.user.userId || "", links: entries })); } catch (_) {}
         openMyHousesModal(entries, result.user);
         return true;
       }
@@ -1920,19 +1927,23 @@
         } catch (_) {}
       }
 
-      function upsertOwnerLocalShortcut({ name, homeCode, homeAlias }) {
+      function upsertOwnerLocalShortcut({ name, homeCode, homeAlias, userId }) {
         const cleanName = String(name || "").trim();
         const cleanHome = normalizeCode(homeCode);
         if (!cleanName || !cleanHome) return null;
+        const cleanUserId = String(userId || (typeof sess !== "undefined" && sess && sess.userId) || "");
         const idx = userProfiles.findIndex(
-          (u) => u && u.role === "owner" && u.name.toLowerCase() === cleanName.toLowerCase() && u.homeCode === cleanHome
+          (u) => u && u.role === "owner" && u.homeCode === cleanHome &&
+            ((cleanUserId && String(u.userId || "") === cleanUserId) ||
+             (!u.userId && u.name.toLowerCase() === cleanName.toLowerCase()))
         );
         const entry = {
           id: idx >= 0 ? userProfiles[idx].id : ("usr_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5)),
           name: cleanName,
           role: "owner",
           homeCode: cleanHome,
-          homeAlias: String(homeAlias || getDisplayHomeName({ homeCode: cleanHome })).toUpperCase()
+          homeAlias: String(homeAlias || getDisplayHomeName({ homeCode: cleanHome })).toUpperCase(),
+          userId: cleanUserId || String((idx >= 0 && userProfiles[idx].userId) || "")
         };
         if (idx >= 0) userProfiles[idx] = entry;
         else userProfiles.push(entry);
@@ -1974,7 +1985,10 @@
         const eid = String((typeof sess !== "undefined" && sess && sess.employeeId) || "");
         if (h.userId) return Boolean(uid && String(h.userId) === uid);
         if (h.empId) return Boolean(eid && String(h.empId) === eid);
-        return Boolean(uid || eid);
+        // v4.2: entrada antigua sin cuenta ni empleada atribuible: no se
+        // muestra a ninguna cuenta en este aparato. Al entrar por «Tus
+        // casas» se vuelve a registrar ya ligada a su dueña.
+        return false;
       }
       function empHousesForCurrentUser() {
         return empHouses.filter(empHouseBelongsToCurrentUser);
@@ -1985,8 +1999,7 @@
         const cleanUserId = String(userId || (typeof sess !== "undefined" && sess && sess.userId) || "");
         const idx = empHouses.findIndex((h) => h && normalizeCode(h.homeCode) === cleanHome &&
           ((cleanUserId && String(h.userId || "") === cleanUserId) ||
-           (empId && String(h.empId || "") === String(empId)) ||
-           (!h.userId && !h.empId)));
+           (empId && String(h.empId || "") === String(empId))));
         const existing = idx >= 0 ? empHouses[idx] : null;
         const cleanAlias = String(homeAlias || (existing && existing.homeAlias) || getDisplayHomeName({ homeCode: cleanHome })).trim().toUpperCase();
         const entry = {
@@ -2034,20 +2047,41 @@
         } catch (_) {}
       }
 
-      function collectedKey(homeCode, empId, ym) {
+      function collectedAccountId(empId, accountId) {
+        return String(accountId || (typeof sess !== "undefined" && sess && sess.userId) || ("emp_" + String(empId || "")));
+      }
+      function collectedKey(homeCode, empId, ym, accountId) {
+        // v4.2: «mes cobrado» ligado a la cuenta dueña, no solo a la casa.
+        return `${collectedAccountId(empId, accountId)}__${normalizeCode(homeCode)}__${String(empId)}__${String(ym)}`;
+      }
+      function legacyCollectedKey(homeCode, empId, ym) {
         return `${normalizeCode(homeCode)}__${String(empId)}__${String(ym)}`;
       }
-
-      function isEmpMonthCollected(homeCode, empId, ym) {
-        return Boolean(empCollectedMap[collectedKey(homeCode, empId, ym)]);
+      function adoptLegacyCollected(homeCode, empId, ym, accountId) {
+        // La clave antigua solo se adopta si es de la misma empleada
+        // (mismo employeeId que la sesión); si no, ni se lee.
+        if (!empId || !sess || String(sess.employeeId || "") !== String(empId)) return null;
+        const legacyKey = legacyCollectedKey(homeCode, empId, ym);
+        const legacy = empCollectedMap[legacyKey];
+        if (!legacy) return null;
+        const k = collectedKey(homeCode, empId, ym, accountId);
+        if (!empCollectedMap[k]) empCollectedMap[k] = legacy;
+        delete empCollectedMap[legacyKey];
+        saveEmpCollectedMap();
+        return empCollectedMap[k];
       }
 
-      function getEmpMonthCollectedInfo(homeCode, empId, ym) {
-        return empCollectedMap[collectedKey(homeCode, empId, ym)] || null;
+      function isEmpMonthCollected(homeCode, empId, ym, accountId) {
+        return Boolean(empCollectedMap[collectedKey(homeCode, empId, ym, accountId)] || adoptLegacyCollected(homeCode, empId, ym, accountId));
       }
 
-      function toggleEmpMonthCollected(homeCode, empId, ym, amount) {
-        const k = collectedKey(homeCode, empId, ym);
+      function getEmpMonthCollectedInfo(homeCode, empId, ym, accountId) {
+        return empCollectedMap[collectedKey(homeCode, empId, ym, accountId)] || adoptLegacyCollected(homeCode, empId, ym, accountId) || null;
+      }
+
+      function toggleEmpMonthCollected(homeCode, empId, ym, amount, accountId) {
+        const k = collectedKey(homeCode, empId, ym, accountId);
+        adoptLegacyCollected(homeCode, empId, ym, accountId);
         if (empCollectedMap[k]) {
           delete empCollectedMap[k];
           saveEmpCollectedMap();
@@ -2412,7 +2446,7 @@
       let editingEmpId = null;
 
       function normalizeHomeObject(raw, fallbackCode) {
-        // Aislamiento v4.1: si se pide una casa concreta, esa manda.
+        // Aislamiento v4.1/v4.2: si se pide una casa concreta, esa manda.
         // Nunca se acepta el código que traiga un objeto de otra casa.
         const cleanCode = normalizeCode(fallbackCode || (raw && (raw.homeCode || (raw.meta && raw.meta.homeCode))) || "MARTIN");
         const base = getDefaultState(cleanCode);
@@ -2671,7 +2705,14 @@
         sess.employeeId = "";
         sess.ownerName = "";
         sess.empUserName = "";
+        sess.userId = "";
         sess.selectedEmpId = null;
+        sess.empCalHouseFilter = "all";
+        sess.empPayOwnerFilter = "all";
+        // v4.2: nada de la cuenta anterior queda en memoria ni en vista.
+        if (typeof multiHomeCache !== "undefined" && multiHomeCache) Object.keys(multiHomeCache).forEach((k) => delete multiHomeCache[k]);
+        const histEl = document.getElementById("empPayHistoryList");
+        if (histEl) histEl.innerHTML = "";
         try {
           localStorage.removeItem(SESSION_KEY);
           sessionStorage.removeItem(SESSION_KEY);
@@ -2969,7 +3010,7 @@
       function mergeHomeStates(localState, remoteState) {
         if (!remoteState) return localState;
         if (!localState) return remoteState;
-        // Aislamiento v4.1: la fusión anti-borrado solo dentro de la
+        // Aislamiento v4.1/v4.2: la fusión anti-borrado solo dentro de la
         // misma casa. Entre casas distintas no se mezcla nada.
         const localCode = normalizeCode(localState.homeCode || "");
         const remoteCode = normalizeCode(remoteState.homeCode || "");
@@ -3316,7 +3357,7 @@
       function subscribeHome(code, onInitialLoaded) {
         const cleanCode = normalizeCode(code || activeHomeCode || "MARTIN");
         activeHomeCode = cleanCode;
-        // Aislamiento v4.1: al cambiar de casa, db se sustituye por
+        // Aislamiento v4.1/v4.2: al cambiar de casa, db se sustituye por
         // completo. Antes se renombraba la casa anterior con el código
         // nuevo y se fusionaba con la destino: ese era el cruce.
         if (!db || normalizeCode(db.homeCode || "") !== cleanCode) {
@@ -3409,6 +3450,7 @@
           }
         });
 
+        const syncOwnerUserId = String(sess.userId || "");
         myHouses.forEach((h) => {
           const code = normalizeCode(h.homeCode);
           if (!multiHomeCache[code] || normalizeCode(multiHomeCache[code].homeCode || "") !== code) {
@@ -3418,6 +3460,7 @@
           const ref = rtdb.ref("homes/" + code);
           multiHomeListeners[code] = ref;
           ref.on("value", (snap) => {
+            if (!sess.loggedIn || sess.role !== "employee" || String(sess.userId || "") !== syncOwnerUserId) return;
             const val = snap.val();
             if (!val) return;
             const norm = normalizeHomeObject(val, code);
@@ -3434,6 +3477,7 @@
                 ownerLabel: h.ownerLabel || getDisplayHomeName(norm),
                 empId: matchedEmp.id,
                 empName: matchedEmp.name,
+                userId: syncOwnerUserId,
                 color: h.color,
                 homeType: isEmployeeManagedHouse(norm, h) ? "employee" : "owner"
               });
@@ -3654,10 +3698,59 @@
         const f = overlaps[0];
         return window.confirm(`Ese turno se solapa con otro en ${f.houseLabel}: ${formatDMY(f.dateISO)} ${formatHHMM(f.startTs)} – ${formatHHMM(f.endTs)}. ¿Guardarlo igualmente?`);
       }
-      function loadEmpPayHistory() {
-        try { const v = JSON.parse(localStorage.getItem(EMP_PAY_HISTORY_KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch (_) { return {}; }
+      // v4.2: histórico de cobros ligado a su dueña (userId + employeeId).
+      // Antes se guardaba en una clave única por casa y se mostraba a
+      // cualquier empleada que entrara en el mismo aparato: ese era el cruce.
+      function payHistoryOwnerIds(user) {
+        return {
+          userId: String((user && user.userId) || (typeof sess !== "undefined" && sess && sess.userId) || ""),
+          employeeId: String((user && (user.employeeId || user.personId)) || (typeof sess !== "undefined" && sess && sess.employeeId) || "")
+        };
       }
-      function saveEmpPayHistoryLocal(map) { try { localStorage.setItem(EMP_PAY_HISTORY_KEY, JSON.stringify(map)); } catch (_) {} }
+      function payHistoryBelongsTo(snap, owner) {
+        if (!snap || typeof snap !== "object" || !owner || !owner.userId) return false;
+        if (snap.userId) return String(snap.userId) === owner.userId;
+        // Foto antigua sin userId: solo vale si su employeeId es el de la
+        // cuenta actual. Sin atribución segura, no se muestra ni se sube.
+        return Boolean(owner.employeeId && snap.employeeId && String(snap.employeeId) === owner.employeeId);
+      }
+      function loadEmpPayHistory(user) {
+        const owner = payHistoryOwnerIds(user);
+        if (!owner.userId) return {};
+        let map = {};
+        try { const v = JSON.parse(localStorage.getItem(EMP_PAY_HISTORY_KEY_PREFIX + owner.userId) || "{}"); if (v && typeof v === "object") map = v; } catch (_) {}
+        Object.keys(map).forEach((k) => { if (!payHistoryBelongsTo(map[k], owner)) delete map[k]; });
+        // Adopción del legado: solo las fotos cuyo employeeId es el de esta
+        // cuenta pasan a su clave; el resto queda intacto en la clave antigua
+        // para que su dueña lo adopte al entrar, y nunca se muestra a otra.
+        try {
+          const legacy = JSON.parse(localStorage.getItem(EMP_PAY_HISTORY_KEY) || "{}");
+          if (legacy && typeof legacy === "object") {
+            let legacyChanged = false;
+            Object.keys(legacy).forEach((k) => {
+              const snap = legacy[k];
+              if (payHistoryBelongsTo(snap, owner)) {
+                if (!map[k]) map[k] = { ...snap, userId: owner.userId };
+                delete legacy[k];
+                legacyChanged = true;
+              }
+            });
+            if (legacyChanged) {
+              if (Object.keys(legacy).length) localStorage.setItem(EMP_PAY_HISTORY_KEY, JSON.stringify(legacy));
+              else localStorage.removeItem(EMP_PAY_HISTORY_KEY);
+              saveEmpPayHistoryLocal(map, owner);
+            }
+          }
+        } catch (_) {}
+        return map;
+      }
+      function saveEmpPayHistoryLocal(map, user) {
+        const owner = payHistoryOwnerIds(user);
+        if (!owner.userId) return;
+        const clean = {};
+        Object.keys(map || {}).forEach((k) => { if (payHistoryBelongsTo(map[k], owner)) clean[k] = { ...map[k], userId: owner.userId }; });
+        try { localStorage.setItem(EMP_PAY_HISTORY_KEY_PREFIX + owner.userId, JSON.stringify(clean)); } catch (_) {}
+      }
       function buildPayHistorySnapshot(stateObj, empObj, houseLabel) {
         const months = {};
         getAllShiftsList(stateObj).filter((s) => s.employeeId === empObj.id).forEach((s) => {
@@ -3676,7 +3769,7 @@
           months[ym].eur = Math.round(months[ym].eur * 100) / 100;
           months[ym].pendingEur = Math.round(months[ym].pendingEur * 100) / 100;
         });
-        return { houseId: normalizeCode(stateObj.homeCode), houseName: String(houseLabel || getDisplayHomeName(stateObj)).toUpperCase(), employeeId: empObj.id, employeeName: empObj.name, months, archivedAt: Date.now() };
+        return { houseId: normalizeCode(stateObj.homeCode), houseName: String(houseLabel || getDisplayHomeName(stateObj)).toUpperCase(), userId: String(empObj.userId || (typeof sess !== "undefined" && sess && sess.userId) || ""), employeeId: empObj.id, employeeName: empObj.name, months, archivedAt: Date.now() };
       }
       async function archiveEmployeePayHistory(entry, user, opts = {}) {
         try {
@@ -3687,12 +3780,18 @@
           const personId = entry.personId || (user && user.employeeId) || "";
           const empObj = Object.values(home.employees || {}).find((e) => e && ((personId && (e.id === personId || e.employeeId === personId)) || (user && user.userId && e.userId === user.userId) || normalizeUsernameKey(e.name) === normalizeUsernameKey((user && user.username) || sess.empUserName)));
           if (!empObj) return false;
-          const snap = buildPayHistorySnapshot(home, empObj, entry.homeName);
-          const map = loadEmpPayHistory();
-          map[code] = snap;
-          saveEmpPayHistoryLocal(map);
-          if (opts.localOnly) return true;
           const userId = (user && user.userId) || sess.userId || empObj.userId || "";
+          const snap = buildPayHistorySnapshot(home, empObj, entry.homeName);
+          if (userId) snap.userId = String(userId);
+          // Solo se guarda en local ligado a su dueña; sin userId no se
+          // deja ninguna foto suelta que otra cuenta pudiera ver.
+          if (userId) {
+            const owner = { userId: String(userId), employeeId: String(empObj.id || "") };
+            const map = loadEmpPayHistory(owner);
+            map[code] = snap;
+            saveEmpPayHistoryLocal(map, owner);
+          }
+          if (opts.localOnly) return true;
           if (rtdb && userId) {
             await ensureFirebaseAuthReady();
             await rtdb.ref("users/" + sanitizeFirebaseKey(userId) + "/payHistory/" + sanitizeFirebaseKey(code)).set(sanitizeForFirebase(snap));
@@ -3704,14 +3803,21 @@
         } catch (err) { fbLogError("archivar histórico de cobros", err); return false; }
       }
       async function loadRemoteEmpPayHistory() {
-        const map = loadEmpPayHistory();
-        if (!rtdb || !sess.userId) return map;
+        const owner = payHistoryOwnerIds();
+        const map = loadEmpPayHistory(owner);
+        if (!rtdb || !owner.userId) return map;
         try {
           await ensureFirebaseAuthReady();
-          const snap = await rtdb.ref("users/" + sanitizeFirebaseKey(sess.userId) + "/payHistory").once("value");
+          const snap = await rtdb.ref("users/" + sanitizeFirebaseKey(owner.userId) + "/payHistory").once("value");
+          // Si la cuenta cambió mientras se leía, se descarta: nada de la
+          // cuenta anterior puede aparecer en la vista de la nueva.
+          if (!sess || String(sess.userId || "") !== owner.userId) return {};
           const val = snap.val() || {};
-          Object.keys(val).forEach((k) => { if (val[k]) map[k] = val[k]; });
-          saveEmpPayHistoryLocal(map);
+          Object.keys(val).forEach((k) => {
+            const item = val[k];
+            if (item && payHistoryBelongsTo(item, owner)) map[k] = { ...item, userId: owner.userId };
+          });
+          saveEmpPayHistoryLocal(map, owner);
         } catch (err) { fbLogError("leer histórico de cobros", err); }
         return map;
       }
@@ -3826,6 +3932,7 @@
           homeAlias: getDisplayHomeName(db),
           empId: emp.id,
           empName: emp.name,
+          userId: sess.userId || emp.userId || "",
           homeType: managedHouse ? "employee" : "owner"
         });
         const chatBtn = document.getElementById("empNavChatBtn");
@@ -4286,7 +4393,11 @@
         const listEl = document.getElementById("empPayOwnersList");
         listEl.innerHTML = rowsHtml || `<div class="muted">No hay casas registradas todavía. Pulsa "+ Casa / Propietario" arriba para añadir una.</div>`;
 
+        const histOwnerUserId = String(sess.userId || "");
+        const histElNow = document.getElementById("empPayHistoryList");
+        if (histElNow) histElNow.innerHTML = "";
         loadRemoteEmpPayHistory().then((histMap) => {
+          if (String(sess.userId || "") !== histOwnerUserId) return;
           const histEl = document.getElementById("empPayHistoryList"); if (!histEl) return;
           const rows = [];
           Object.values(histMap || {}).forEach((snap) => {
@@ -4434,6 +4545,7 @@
             ownerLabel: houseLabel,
             empId,
             empName,
+            userId: empUserId,
             color: chosenColor,
             homeType: "employee"
           });
@@ -6047,7 +6159,8 @@
               homeAlias: getDisplayHomeName(db),
               ownerLabel: pendingInvite.homeAlias || getDisplayHomeName(db),
               empId: empObj.id,
-              empName: empObj.name
+              empName: empObj.name,
+              userId: empObj.userId
             });
 
             pendingInvite = null;
@@ -6101,7 +6214,8 @@
             homeCode: code,
             homeAlias: getDisplayHomeName(db),
             empId: matchedEmp.id,
-            empName: matchedEmp.name
+            empName: matchedEmp.name,
+            userId: matchedEmp.userId || ""
           });
 
           await repairIdentityAfterLegacyLogin({ role: "employee", record: matchedEmp, loginId: userName, stateObj: targetDb });

@@ -220,7 +220,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · v3.4 optimizada 15-12-2026 · Tus casas al entrar con correo · Turnos manuales · Enlaces casa-persona (lnk_) · Sincronizar · PBKDF2 · Firebase</div>
+    <div class="login-footer">HomeControl · v3.5 optimizada 15-12-2026 · Tus casas al entrar con correo · Turnos manuales · Enlaces casa-persona (lnk_) · Sincronizar · PBKDF2 · Firebase</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -374,7 +374,7 @@
         <select id="ownerEmpSelect"></select>
       </div>
       <div id="ownerAddEmpTopBar" class="hidden">
-        <button type="button" class="btn-green" id="openNewEmpModalBtn" style="width:100%; min-height:50px; font-size:15.5px;">+ Añadir empleada y generar enlace</button>
+        <button type="button" class="btn-green" id="openNewEmpModalBtn" style="width:100%; min-height:50px; font-size:15.5px;">+ Añadir empleada sin cuenta</button>
       </div>
     </div>
 
@@ -890,7 +890,7 @@
           stateObj.links[link.linkId] = link;
           persistHomeLocalOnly(stateObj);
           // Espejo dentro de la casa (no bloquea si falla: queda logueado)
-          fbRemoteSet("links/" + link.linkId, link, stateObj);
+          await fbRemoteSet("links/" + link.linkId, link, stateObj);
         }
         if (!rtdb) return false;
         try {
@@ -1154,6 +1154,7 @@
         const code = normalizeCode(entry.houseId);
         const home = await fetchHomeOnceFromFirebase(code);
         if (!home) { toast("No se pudo cargar esa casa desde Firebase. Revisa la conexión"); return; }
+        await recoverMissingLinkedPeople(home);
         const personId = entry.personId || (entry.role === "owner" ? user.ownerId : user.employeeId);
         if (entry.role === "owner") {
           const owners = Object.values(home.owners || {});
@@ -2451,8 +2452,8 @@
         root.child(coll + "/" + sanitizeFirebaseKey(key)).remove().catch((err) => fbLogError(coll, err));
         fbWriteMeta(Date.now(), stateObj);
       }
-      const fbWriteOwnerAtomic = (o, st = db) => { if (o && o.id) fbPutNode("owners", o.id, o, st); };
-      const fbWriteEmployeeAtomic = (e, st = db) => { if (e && e.id) fbPutNode("employees", e.id, e, st); };
+      const fbWriteOwnerAtomic = (o, st = db) => (o && o.id) ? fbPutNode("owners", o.id, o, st) : Promise.resolve(false);
+      const fbWriteEmployeeAtomic = (e, st = db) => (e && e.id) ? fbPutNode("employees", e.id, e, st) : Promise.resolve(false);
       const fbWriteTaskAtomic = (t) => { if (t && t.id) fbPutNode("tasks", t.id, t, db, { stamp: true }); };
       const fbWriteShiftAtomic = (sh) => (sh && sh.id)
         ? fbPutNode("shifts", sh.id, sh, db, { stamp: true, toastOnError: "Turno guardado en este aparato, pero Firebase lo rechazó. Revisa internet y pulsa Sincronizar" })
@@ -2475,7 +2476,165 @@
         if (empId && db.employees && db.employees[empId]) fbDelNode("employees", empId);
       }
 
-      async function pushFullNormalizedHomeToFirebase(stateObj = db) {
+
+      // ===== v3.5: fusión anti-borrado y recuperación de personas =====
+      // Una copia local antigua NUNCA debe borrar a quien se unió desde
+      // otro aparato: antes de subir la casa completa se lee la remota y
+      // se fusiona por id (propietarios, empleadas, enlaces, invitaciones,
+      // turnos, tareas, chats y cierres).
+      function mergeRecordFields(localRec, remoteRec) {
+        const out = { ...(localRec || {}) };
+        Object.keys(remoteRec || {}).forEach((k) => {
+          const v = remoteRec[k];
+          if (v !== undefined && v !== null && v !== "") out[k] = v;
+        });
+        return out;
+      }
+      function mergeIdMaps(localMap, remoteMap, preferNewer) {
+        const out = {};
+        const keys = new Set([...Object.keys(localMap || {}), ...Object.keys(remoteMap || {})]);
+        keys.forEach((k) => {
+          const a = (localMap || {})[k];
+          const b = (remoteMap || {})[k];
+          if (a && b) {
+            if (preferNewer) {
+              const ta = Number(a.updatedAt || a.createdAt || 0);
+              const tb = Number(b.updatedAt || b.createdAt || 0);
+              out[k] = tb >= ta ? mergeRecordFields(a, b) : mergeRecordFields(b, a);
+            } else {
+              out[k] = mergeRecordFields(a, b);
+            }
+          } else {
+            out[k] = a || b;
+          }
+        });
+        return out;
+      }
+      function mergeHomeStates(localState, remoteState) {
+        if (!remoteState) return localState;
+        if (!localState) return remoteState;
+        const merged = { ...localState };
+        merged.homeCode = localState.homeCode || remoteState.homeCode;
+        merged.homeAlias = localState.homeAlias || remoteState.homeAlias;
+        merged.updatedAt = Math.max(Number(localState.updatedAt || 0), Number(remoteState.updatedAt || 0));
+        merged.owners = mergeIdMaps(localState.owners, remoteState.owners, false);
+        merged.employees = mergeIdMaps(localState.employees, remoteState.employees, false);
+        merged.invites = mergeIdMaps(localState.invites, remoteState.invites, true);
+        merged.links = mergeIdMaps(localState.links, remoteState.links, true);
+        merged.shifts = mergeIdMaps(localState.shifts, remoteState.shifts, true);
+        merged.tasks = mergeIdMaps(localState.tasks, remoteState.tasks, true);
+        merged.closures = mergeIdMaps(localState.closures, remoteState.closures, true);
+        const chats = {};
+        const chatIds = new Set([...Object.keys(localState.chats || {}), ...Object.keys(remoteState.chats || {})]);
+        chatIds.forEach((eid) => {
+          chats[eid] = mergeIdMaps((localState.chats || {})[eid], (remoteState.chats || {})[eid], true);
+        });
+        merged.chats = chats;
+        return merged;
+      }
+      function personRecordExists(stateObj, link) {
+        const role = normalizeLinkRole(link.role);
+        const coll = role === "owner" ? (stateObj.owners || {}) : (stateObj.employees || {});
+        return Object.values(coll).find((r) => r && (
+          (link.personId && (r.id === link.personId || r.ownerId === link.personId || r.employeeId === link.personId)) ||
+          (link.userId && r.userId === link.userId) ||
+          (link.linkId && r.linkId === link.linkId)
+        )) || null;
+      }
+      // Recupera en la casa a personas con enlace activo pero sin registro
+      // (caso ya ocurrido: la empleada se unió y no aparecía). Lee su
+      // cuenta global para nombre/correo y recrea su registro en la casa.
+      async function recoverMissingLinkedPeople(stateObj) {
+        if (!rtdb || !stateObj || !stateObj.homeCode) return 0;
+        let recovered = 0;
+        const linksById = { ...(stateObj.links || {}) };
+        try {
+          await ensureFirebaseAuthReady();
+          const snap = await rtdb.ref("links").orderByChild("houseId").equalTo(stateObj.homeCode).once("value");
+          const val = snap.val() || {};
+          Object.keys(val).forEach((k) => { linksById[k] = val[k]; });
+        } catch (err) { fbLogError("buscar enlaces de la casa", err); }
+        stateObj.links = mergeIdMaps(stateObj.links, linksById, true);
+        for (const link of Object.values(linksById)) {
+          if (!link || link.status !== "active" || link.houseId !== stateObj.homeCode) continue;
+          if (personRecordExists(stateObj, link)) continue;
+          let name = link.personName || "";
+          let email = "";
+          try {
+            if (link.userId) {
+              const uSnap = await rtdb.ref("users/" + link.userId).once("value");
+              const u = uSnap.val();
+              if (u) { name = name || u.username || ""; email = u.email || ""; }
+            }
+            if ((!name || !email) && link.personId) {
+              const node = normalizeLinkRole(link.role) === "owner" ? "owners/" : "employees/";
+              const pSnap = await rtdb.ref(node + link.personId).once("value");
+              const pv = pSnap.val();
+              if (pv) { name = name || pv.name || ""; email = email || pv.email || ""; }
+            }
+          } catch (err) { fbLogError("leer cuenta para recuperar persona", err); }
+          const role = normalizeLinkRole(link.role);
+          const personId = link.personId || generateLongEntityUUID(role === "owner" ? "own" : "emp");
+          if (role === "owner") {
+            const rec = { id: normalizeUsernameKey(name || personId), ownerId: personId, userId: link.userId || undefined, linkId: link.linkId, name: name || "Propietario", email: email || undefined, createdAt: Date.now() };
+            if (stateObj.owners[rec.id] && stateObj.owners[rec.id].ownerId !== personId) rec.id = personId;
+            stateObj.owners[rec.id] = rec;
+            await fbWriteOwnerAtomic(rec, stateObj);
+          } else {
+            const rec = { id: personId, employeeId: personId, userId: link.userId || undefined, linkId: link.linkId, name: name || "Empleada", email: email || undefined, rate: 12, dailyHours: 4, archived: false };
+            stateObj.employees[rec.id] = rec;
+            await fbWriteEmployeeAtomic(rec, stateObj);
+          }
+          recovered++;
+        }
+        if (recovered) persistHomeLocalOnly(stateObj);
+        return recovered;
+      }
+      // Lee la casa remota, la fusiona en la local y recupera personas
+      // enlazadas sin registro. Devuelve la casa fusionada.
+      async function mergeRemoteHomeInto(stateObj) {
+        if (!rtdb || !stateObj || !stateObj.homeCode) return stateObj;
+        try {
+          const remote = await fetchHomeOnceFromFirebase(stateObj.homeCode, { persist: false });
+          if (remote) {
+            const merged = mergeHomeStates(stateObj, remote);
+            Object.assign(stateObj, merged);
+          }
+          await recoverMissingLinkedPeople(stateObj);
+          persistHomeLocalOnly(stateObj);
+        } catch (err) { fbLogError("fusionar casa remota", err); }
+        return stateObj;
+      }
+      // Verifica que el registro de una persona quedó en la casa en Firebase.
+      async function verifyPersonNodeInFirebase(role, recordId, stateObj = db) {
+        if (!rtdb || !recordId) return false;
+        const coll = role === "owner" ? "owners" : "employees";
+        for (let i = 0; i < 3; i++) {
+          if (i > 0) await new Promise((r) => setTimeout(r, 600 * i));
+          try {
+            await ensureFirebaseAuthReady();
+            const snap = await fbHomeRef(stateObj.homeCode).child(coll + "/" + sanitizeFirebaseKey(recordId)).once("value");
+            if (snap.val()) return true;
+          } catch (err) { lastFbPushError = err; fbLogError("verificar persona en la casa", err); }
+        }
+        return false;
+      }
+      // Reconciliación: registro previo creado a mano por el propietario
+      // (para meter turnos) que coincide por correo o nombre normalizado y
+      // aún no tiene cuenta enlazada. Se reutiliza conservando turnos.
+      function findManualPersonMatch(stateObj, role, { name, email } = {}) {
+        const coll = role === "owner" ? Object.values(stateObj.owners || {}) : Object.values(stateObj.employees || {});
+        const em = normalizeEmail(email || "");
+        if (em) {
+          const byEmail = coll.find((r) => r && normalizeEmail(r.email) === em);
+          if (byEmail) return byEmail;
+        }
+        const key = normalizeUsernameKey(name || "");
+        if (!key) return null;
+        return coll.find((r) => r && !r.userId && normalizeUsernameKey(r.name) === key) || null;
+      }
+
+      async function pushFullNormalizedHomeToFirebase(stateObj = db, opts = {}) {
         const root = fbHomeRef(stateObj.homeCode);
         if (!root) {
           lastFbPushError = new Error("Firebase no está conectado en este aparato");
@@ -2486,6 +2645,7 @@
           return false;
         }
         await ensureFirebaseAuthReady();
+        if (!opts.skipMerge) await mergeRemoteHomeInto(stateObj);
         const nowTs = Number.isFinite(Number(stateObj.updatedAt)) && Number(stateObj.updatedAt) > 0 ? Number(stateObj.updatedAt) : Date.now();
         const payload = sanitizeForFirebase({
           homeCode: stateObj.homeCode,
@@ -2516,7 +2676,7 @@
         }
       }
 
-      async function fetchHomeOnceFromFirebase(code) {
+      async function fetchHomeOnceFromFirebase(code, opts = {}) {
         const cleanCode = normalizeCode(code);
         await ensureFirebaseAuthReady();
         if (!rtdb) return loadHomeState(cleanCode);
@@ -2525,7 +2685,7 @@
           const val = snap.val();
           if (val) {
             const norm = normalizeHomeObject(val, cleanCode);
-            persistHomeLocalOnly(norm);
+            if (opts.persist !== false) persistHomeLocalOnly(norm);
             return norm;
           }
         } catch (err) {
@@ -2567,7 +2727,9 @@
           try {
             if (val) {
               const remoteState = normalizeHomeObject(val, cleanCode);
-              db = remoteState;
+              db = (db && normalizeCode(db.homeCode) === cleanCode)
+                ? mergeHomeStates(db, remoteState)
+                : remoteState;
               persistHomeLocalOnly(db);
             } else if (cleanCode === "MARTIN") {
               const localState = loadHomeState(cleanCode);
@@ -5043,30 +5205,37 @@
             if (!preLinkCheck.ok) { toast(preLinkCheck.error); return; }
             const inviteEmail = normalizeEmail((document.getElementById("ownerInviteEmailInput") || {}).value || "");
             if (inviteEmail && !inviteEmail.includes("@")) { toast("Ese correo no parece válido"); return; }
-            const ownerKey = normalizeUsernameKey(name);
             const cred = await createPasswordCredential(pass);
-            const newUserId = generateLongEntityUUID("usr");
-            const newOwnerId = generateLongEntityUUID("own");
+            const manualOwner = findManualPersonMatch(remoteHome, "owner", { name, email: inviteEmail });
+            const newUserId = (manualOwner && manualOwner.userId) || generateLongEntityUUID("usr");
+            const newOwnerId = (manualOwner && manualOwner.ownerId) || generateLongEntityUUID("own");
             const newOwnerObj = {
-              id: ownerKey,
+              ...(manualOwner || {}),
+              id: manualOwner ? manualOwner.id : normalizeUsernameKey(name),
               ownerId: newOwnerId,
               userId: newUserId,
               linkId: invObj.linkId || pendingInvite.linkId || undefined,
               name,
-              email: inviteEmail || undefined,
+              email: inviteEmail || (manualOwner && manualOwner.email) || undefined,
               passSalt: cred.passSalt,
               passHash: cred.passHash,
-              createdAt: Date.now()
+              createdAt: (manualOwner && manualOwner.createdAt) || Date.now()
             };
+            delete newOwnerObj.pass;
 
             db = remoteHome;
             activeHomeCode = targetCode;
-            fbWriteOwnerAtomic(newOwnerObj, db);
-            fbWriteInviteAtomic({ ...invObj, used: true, usedBy: name, usedAt: Date.now() }, db);
+            const ownerWritten = await fbWriteOwnerAtomic(newOwnerObj, db);
+            const ownerVerified = ownerWritten && await verifyPersonNodeInFirebase("owner", newOwnerObj.id, db);
+            if (!ownerVerified) {
+              toast("No se pudo guardar tu usuario de propietario en la casa en Firebase (" + (getLastFbPushErrorText() || "sin detalle") + "). La invitación no se ha consumido; revisa la conexión y vuelve a intentarlo", 8000);
+              return;
+            }
+            await fbWriteInviteAtomic({ ...invObj, used: true, usedBy: name, usedAt: Date.now() }, db);
             await activateLinkForInvite(invObj, { userId: newUserId, personId: newOwnerId, personName: name }, db);
             await ensureGlobalAccount({ userId: newUserId, ownerId: newOwnerId, username: name, email: inviteEmail, role: "owner", cred });
             const ownerLink = await ensureActiveLinkForPerson({ houseId: targetCode, userId: newUserId, personId: newOwnerId, role: "owner", personName: name, stateObj: db });
-            if (ownerLink && newOwnerObj.linkId !== ownerLink.linkId) { newOwnerObj.linkId = ownerLink.linkId; fbWriteOwnerAtomic(newOwnerObj, db); }
+            if (ownerLink && newOwnerObj.linkId !== ownerLink.linkId) { newOwnerObj.linkId = ownerLink.linkId; await fbWriteOwnerAtomic(newOwnerObj, db); }
             sess.userId = newUserId;
             sess.ownerId = newOwnerId;
             upsertOwnerLocalShortcut({ name, homeCode: targetCode, homeAlias: getDisplayHomeName(db) });
@@ -5191,7 +5360,8 @@
             const inviteEmail = normalizeEmail((document.getElementById("empInviteEmailInput") || {}).value || "");
             if (inviteEmail && !inviteEmail.includes("@")) { toast("Ese correo no parece válido"); return; }
             const cred = await createPasswordCredential(pass);
-            let empObj = invObj.empId && remoteHome.employees && remoteHome.employees[invObj.empId];
+            let empObj = (invObj.empId && remoteHome.employees && remoteHome.employees[invObj.empId]) ||
+              findManualPersonMatch(remoteHome, "employee", { name: userName, email: inviteEmail });
             if (empObj) {
               empObj = {
                 ...empObj,
@@ -5220,12 +5390,17 @@
             empObj.linkId = invObj.linkId || pendingInvite.linkId || empObj.linkId;
             db = remoteHome;
             activeHomeCode = targetCode;
-            fbWriteEmployeeAtomic(empObj, db);
-            fbWriteInviteAtomic({ ...invObj, used: true, usedBy: userName, usedAt: Date.now() }, db);
+            const empWritten = await fbWriteEmployeeAtomic(empObj, db);
+            const empVerified = empWritten && await verifyPersonNodeInFirebase("employee", empObj.id, db);
+            if (!empVerified) {
+              toast("No se pudo guardar tu usuario de empleada en la casa en Firebase (" + (getLastFbPushErrorText() || "sin detalle") + "). La invitación no se ha consumido; revisa la conexión y vuelve a intentarlo", 8000);
+              return;
+            }
+            await fbWriteInviteAtomic({ ...invObj, used: true, usedBy: userName, usedAt: Date.now() }, db);
             await activateLinkForInvite(invObj, { userId: empObj.userId, personId: empObj.employeeId, personName: userName }, db);
             await ensureGlobalAccount({ userId: empObj.userId, employeeId: empObj.employeeId, username: userName, email: empObj.email || inviteEmail, role: "employee", cred });
             const empLink = await ensureActiveLinkForPerson({ houseId: targetCode, userId: empObj.userId, personId: empObj.employeeId, role: "employee", personName: userName, stateObj: db });
-            if (empLink && empObj.linkId !== empLink.linkId) { empObj.linkId = empLink.linkId; fbWriteEmployeeAtomic(empObj, db); }
+            if (empLink && empObj.linkId !== empLink.linkId) { empObj.linkId = empLink.linkId; await fbWriteEmployeeAtomic(empObj, db); }
             sess.userId = empObj.userId;
 
             upsertEmpHouseEntry({
@@ -5480,7 +5655,8 @@
         };
 
         document.getElementById("topBtnSyncFirebase").onclick = async () => {
-          toast("Subiendo tu casa a Firebase...");
+          toast("Sincronizando tu casa con Firebase...");
+          await mergeRemoteHomeInto(db);
           const ok = await pushHomeWithRetries(db, 3);
           if (!ok) {
             toast("No se pudo subir a Firebase (" + (getLastFbPushErrorText() || "sin detalle") + "). Tu casa sigue guardada en este aparato", 8000);
@@ -5492,7 +5668,10 @@
             check = await fetchHomeOnceFromFirebase(db.homeCode);
           }
           if (check && check.owners && Object.keys(check.owners).length) {
-            toast("Casa sincronizada en Firebase: " + Object.keys(check.owners).length + " propietario(s), " + Object.keys(check.employees || {}).length + " empleada(s). Ya se puede abrir en otros aparatos");
+            db = mergeHomeStates(db, check);
+            persistHomeLocalOnly(db);
+            renderApp();
+            toast("Casa sincronizada en Firebase: " + Object.keys(db.owners).length + " propietario(s), " + getActiveEmployees(db).length + " empleada(s). Ya se puede abrir en otros aparatos");
           } else {
             toast("Se subió pero no aparece en Firebase al leerla. No cambies de aparato todavía", 7000);
           }

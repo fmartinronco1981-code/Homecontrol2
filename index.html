@@ -198,7 +198,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · v3.9 · 15-12-2026</div>
+    <div class="login-footer">HomeControl · v4.0 · 15-12-2026</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -826,6 +826,7 @@
       function validateInviteObject(invObj, role) {
         if (!invObj) return { ok: false, error: "Esta invitación no existe o no es válida" };
         if (invObj.role && invObj.role !== role) return { ok: false, error: "Esta invitación no es válida para este rol" };
+        if (invObj.revoked === true) return { ok: false, error: "Esta invitación ha sido anulada. Pide un enlace nuevo" };
         if (invObj.used === true) return { ok: false, error: "Esta invitación ya ha sido utilizada" };
         if (isInviteExpired(invObj)) return { ok: false, error: "Esta invitación ha caducado (7 días). Pide una nueva al propietario" };
         return { ok: true, invObj };
@@ -1440,6 +1441,7 @@
             ${!localOnly && (isOwner || isManaged) ? `<button type="button" class="btn-soft" id="mManageRename">Renombrar casa</button>` : ""}
             ${!localOnly && !isOwner ? `<button type="button" class="btn-soft" id="mManageColor">Color en mi calendario</button>` : ""}
             ${!localOnly && isManaged ? `<button type="button" class="btn-soft" id="mManageRate">Cambiar mi tarifa</button>` : ""}
+            ${!localOnly && isManaged ? `<button type="button" class="btn-blue" id="mManageInviteOwner">Invitar al propietario</button>` : ""}
             ${!localOnly && isOwner ? `<button type="button" class="btn-green" id="mManageRepair">Reparar accesos</button>` : ""}
             <button type="button" class="btn-soft" id="mManageRemoveLocal">Quitar acceso guardado de este aparato</button>
             ${!localOnly && !isOwner && !isManaged ? `<button type="button" class="btn-soft" id="mManageLeave">Salir de esta casa</button>` : ""}
@@ -1455,6 +1457,12 @@
         if (colorBtn) colorBtn.onclick = () => openEmpHouseColorModal(entry, user);
         const rateBtn = document.getElementById("mManageRate");
         if (rateBtn) rateBtn.onclick = () => openEmpManagedRateModal(entry, user);
+        const inviteOwnerBtn = document.getElementById("mManageInviteOwner");
+        if (inviteOwnerBtn) inviteOwnerBtn.onclick = async () => {
+          bg.classList.add("hidden");
+          if (normalizeCode(db.homeCode) !== normalizeCode(entry.houseId)) await switchEmployeeActiveHouse(entry.houseId);
+          if (normalizeCode(db.homeCode) === normalizeCode(entry.houseId)) openInviteOwnerConversionConfirm();
+        };
         const repairBtn = document.getElementById("mManageRepair");
         if (repairBtn) repairBtn.onclick = async () => {
           repairBtn.disabled = true;
@@ -1529,11 +1537,19 @@
       // Crea UNA invitación (empleada u otro propietario) y espera a que
       // Firebase confirme el guardado. Si falla, avisa y NO muestra ningún
       // enlace (antes lo mostraba igual). Un solo uso, caduca a los 7 días.
-      async function createInvite({ role = "emp", empId, presetName } = {}) {
+      async function createInvite({ role = "emp", empId, presetName, conversion = false } = {}) {
         const safeRole = role === "owner" ? "owner" : "emp";
         const tok = (safeRole === "owner" ? "inv_own_" : "inv_emp_") + generateCryptoRandomString(24);
         const linkId = generateLongEntityUUID("lnk");
-        const inviteObj = { token: tok, role: safeRole, linkId, createdBy: sess.ownerName || "Propietario", createdAt: Date.now(), used: false };
+        const creatorName = sess.ownerName || sess.empUserName || "Propietario";
+        const isConversion = Boolean(conversion && safeRole === "owner" && isEmployeeManagedHouse(db));
+        if (conversion && safeRole === "owner" && hasActiveOwnerLink(db)) {
+          toast("Esta casa ya tiene un propietario enlazado. No hace falta convertirla");
+          return null;
+        }
+        if (isConversion) await revokePendingOwnerConversionInvites(db);
+        const inviteObj = { token: tok, role: safeRole, linkId, createdBy: creatorName, createdAt: Date.now(), updatedAt: Date.now(), used: false };
+        if (isConversion) inviteObj.conversion = true;
         if (empId) inviteObj.empId = empId;
         if (presetName) inviteObj.presetName = presetName;
         // v3.4: antes de invitar se sube la casa completa a Firebase
@@ -1566,10 +1582,11 @@
           personId: empId || undefined,
           role: safeRole === "owner" ? "owner" : "employee",
           status: "pending",
-          createdBy: sess.ownerName || "Propietario",
+          createdBy: creatorName,
           inviteToken: tok,
           personName: presetName || undefined
         });
+        if (isConversion) { pendingLink.conversion = true; pendingLink.homeType = "employee"; }
         const linkSavedGlobal = await saveLinkToFirebase(pendingLink, db);
         // Verificación nodo a nodo (sin descargar la casa entera, que
         // podría pisar el estado local): invitación y enlace en la casa.
@@ -1612,10 +1629,10 @@
           if (typeof onSaved === "function") onSaved();
         };
       }
-      async function shareInvite({ role = "emp", empId, presetName, title, desc } = {}) {
+      async function shareInvite({ role = "emp", empId, presetName, title, desc, conversion = false } = {}) {
         const safeRole = role === "owner" ? "owner" : "emp";
-        if (!getInviteBaseUrl()) { openPublicBaseUrlModal(() => shareInvite({ role: safeRole, empId, presetName, title, desc })); return; }
-        const inv = await createInvite({ role: safeRole, empId, presetName });
+        if (!getInviteBaseUrl()) { openPublicBaseUrlModal(() => shareInvite({ role: safeRole, empId, presetName, title, desc, conversion })); return; }
+        const inv = await createInvite({ role: safeRole, empId, presetName, conversion });
         if (!inv) return;
         const defaultTitle = safeRole === "owner" ? `Invitar propietario a ${getDisplayHomeName(db)}` : `Enlace invitación para ${presetName || "empleada"}`;
         const defaultDesc = safeRole === "owner"
@@ -1625,13 +1642,95 @@
           ? " Nota: tu casa aún usa el código compartido " + db.homeCode + "; el enlace funciona igual, pero quien conozca ese código podría cargar la casa. Cuando puedas, migra a código único."
           : "";
         const syncNote = inv.warning ? " Aviso: " + inv.warning + "." : "";
-        openShareLinkModal(title || defaultTitle, (desc || defaultDesc) + martinNote + syncNote, inv.url);
+        const shareText = conversion
+          ? `Hola, te invito a gestionar la casa ${getDisplayHomeName(db)} en HomeControl. Abre este enlace, crea tu usuario y verás los turnos ya metidos. Al aceptar pasarás a gestionar las horas y la tarifa: ${inv.url}`
+          : "";
+        openShareLinkModal(title || defaultTitle, (desc || defaultDesc) + martinNote + syncNote, inv.url, shareText);
       }
       async function shareEmployeeInvite({ empId, presetName, title, desc } = {}) {
         return shareInvite({ role: "emp", empId, presetName, title, desc });
       }
-      async function shareOwnerInvite({ presetName, title, desc } = {}) {
-        return shareInvite({ role: "owner", presetName, title, desc });
+      async function shareOwnerInvite({ presetName, title, desc, conversion = false } = {}) {
+        return shareInvite({ role: "owner", presetName, title, desc, conversion });
+      }
+      // ===== v4.0: invitar al propietario a una casa gestionada por la empleada =====
+      function hasActiveOwnerLink(stateObj) {
+        return Object.values((stateObj && stateObj.links) || {}).some((l) => l && l.role === "owner" && l.status === "active");
+      }
+      function pendingOwnerConversionInvite(stateObj = db) {
+        return Object.values((stateObj && stateObj.invites) || {})
+          .filter((i) => i && i.role === "owner" && i.conversion && !i.used && !i.revoked && !isInviteExpired(i))
+          .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))[0] || null;
+      }
+      async function revokePendingOwnerConversionInvites(stateObj = db) {
+        let count = 0;
+        for (const inv of Object.values((stateObj && stateObj.invites) || {})) {
+          if (inv && inv.role === "owner" && inv.conversion && !inv.used && !inv.revoked) {
+            const revoked = { ...inv, revoked: true, revokedAt: Date.now(), updatedAt: Date.now() };
+            stateObj.invites[inv.token] = revoked;
+            await fbWriteInviteAtomic(revoked, stateObj);
+            if (inv.linkId) await revokeLink(inv.linkId, stateObj);
+            count++;
+          }
+        }
+        if (count) persistHomeLocalOnly(stateObj);
+        return count;
+      }
+      function openInviteOwnerConversionConfirm() {
+        if (!isEmployeeManagedHouse(db) || hasActiveOwnerLink(db)) {
+          toast("Esta casa ya tiene un propietario enlazado. No hace falta convertirla");
+          return;
+        }
+        const pending = pendingOwnerConversionInvite(db);
+        const bg = document.getElementById("modalBg"); const box = document.getElementById("modalBox");
+        box.innerHTML = `
+          <h3 style="margin:0 0 8px;">Invitar al propietario</h3>
+          <p class="muted" style="margin:0 0 10px;">Le enviarás un enlace de un solo uso, válido 7 días. Al aceptarlo, el propietario gestionará las horas y la tarifa y tú solo ficharás entrada y salida. Tus turnos, tu ficha, tu color y tu histórico de cobros se conservan.</p>
+          ${pending ? `<p class="muted" style="margin:0 0 10px;">Ya hay un enlace pendiente. Si generas uno nuevo, el anterior quedará anulado.</p>` : ""}
+          <div class="row-wrap" style="justify-content:flex-end; gap:8px;">
+            ${pending ? `<button type="button" class="btn-red btn-sm" id="mConvRevoke">Anular enlace pendiente</button>` : ""}
+            <button type="button" class="btn-soft btn-sm" id="mConvCancel">Cancelar</button>
+            <button type="button" class="btn-green btn-sm" id="mConvConfirm">${pending ? "Generar enlace nuevo" : "Generar enlace"}</button>
+          </div>`;
+        bg.classList.remove("hidden");
+        document.getElementById("mConvCancel").onclick = () => bg.classList.add("hidden");
+        const revokeBtn = document.getElementById("mConvRevoke");
+        if (revokeBtn) revokeBtn.onclick = async () => {
+          await revokePendingOwnerConversionInvites(db);
+          bg.classList.add("hidden");
+          toast("Enlace pendiente anulado. La casa sigue gestionada por ti");
+          renderApp();
+        };
+        document.getElementById("mConvConfirm").onclick = () => {
+          bg.classList.add("hidden");
+          shareOwnerInvite({
+            conversion: true,
+            title: `Invitar al propietario a ${getDisplayHomeName(db)}`,
+            desc: "Envía este enlace al propietario. Al crear su usuario verá los turnos ya metidos y pasará a gestionar las horas y la tarifa; tú pasarás a solo fichar entrada y salida."
+          });
+        };
+      }
+      // Al aceptar el propietario, la casa deja de ser gestionada por la
+      // empleada. La marca ownerConvertedAt hace que una copia antigua de
+      // la empleada no resucite el tipo anterior al sincronizar.
+      async function convertHouseToOwnerManaged(stateObj, ownerName) {
+        const now = Date.now();
+        stateObj.formerManagedByUserId = stateObj.managedByUserId || "";
+        stateObj.formerManagedByEmployeeId = stateObj.managedByEmployeeId || "";
+        stateObj.homeType = "owner";
+        stateObj.managedByEmployee = false;
+        stateObj.managedByUserId = "";
+        stateObj.managedByEmployeeId = "";
+        stateObj.ownerConvertedAt = now;
+        stateObj.ownerConvertedBy = ownerName || "";
+        stateObj.updatedAt = now;
+        for (const link of Object.values(stateObj.links || {})) {
+          if (link && link.status === "active" && link.homeType !== "owner") {
+            await saveLinkToFirebase({ ...link, homeType: "owner", updatedAt: now }, stateObj);
+          }
+        }
+        persistHomeLocalOnly(stateObj);
+        return pushHomeWithRetries(stateObj, 3);
       }
       function openHomeCodeModal() {
         openShareLinkModal(`Código de ${getDisplayHomeName(db)}`,
@@ -1776,14 +1875,14 @@
         return {
           homeCode: cleanCode,
           homeAlias: resolvedAlias,
-          homeType: String(metaObj.homeType || raw.homeType || (raw.managedByEmployee || metaObj.managedByEmployee ? "employee" : "owner")),
-          managedByEmployee: Boolean(raw.managedByEmployee || metaObj.managedByEmployee || raw.homeType === "employee" || metaObj.homeType === "employee"),
-          managedByUserId: String(raw.managedByUserId || metaObj.managedByUserId || ""),
-          managedByEmployeeId: String(raw.managedByEmployeeId || metaObj.managedByEmployeeId || ""),
           masterPass: "1234",
           updatedAt: Date.now(),
           homeType: "owner",
           managedByEmployee: false,
+          managedByUserId: "",
+          managedByEmployeeId: "",
+          managedSince: 0,
+          ownerConvertedAt: 0,
           owners: {},
           invites: {},
           links: {},
@@ -2419,12 +2518,26 @@
         const finalEmps = raw.employees === undefined ? base.employees : mergedEmps;
         const resolvedAlias = String(metaObj.homeAlias || raw.homeAlias || (cleanCode.includes("__") ? cleanCode.split("__")[0] : cleanCode));
         const resolvedUpdatedAt = Math.max(Number(metaObj.updatedAt || 0), Number(raw.updatedAt || 0));
+        const ownerConvertedAt = Math.max(Number(raw.ownerConvertedAt || 0), Number(metaObj.ownerConvertedAt || 0));
+        const managedSince = Math.max(Number(raw.managedSince || 0), Number(metaObj.managedSince || 0));
+        const rawManaged = Boolean(raw.managedByEmployee || metaObj.managedByEmployee || raw.homeType === "employee" || metaObj.homeType === "employee");
+        const converted = ownerConvertedAt > 0 && ownerConvertedAt >= managedSince;
+        const resolvedManaged = rawManaged && !converted;
 
         return {
           homeCode: cleanCode,
           homeAlias: resolvedAlias,
           masterPass: String(metaObj.masterPass || raw.masterPass || base.masterPass),
           updatedAt: resolvedUpdatedAt,
+          homeType: resolvedManaged ? "employee" : "owner",
+          managedByEmployee: resolvedManaged,
+          managedByUserId: resolvedManaged ? String(raw.managedByUserId || metaObj.managedByUserId || "") : "",
+          managedByEmployeeId: resolvedManaged ? String(raw.managedByEmployeeId || metaObj.managedByEmployeeId || "") : "",
+          managedSince,
+          ownerConvertedAt,
+          ownerConvertedBy: String(raw.ownerConvertedBy || metaObj.ownerConvertedBy || ""),
+          formerManagedByUserId: String(raw.formerManagedByUserId || metaObj.formerManagedByUserId || ""),
+          formerManagedByEmployeeId: String(raw.formerManagedByEmployeeId || metaObj.formerManagedByEmployeeId || ""),
           owners: cleanOwners,
           invites: cleanInvites,
           links: cleanLinks,
@@ -2783,10 +2896,16 @@
         const merged = { ...localState };
         merged.homeCode = localState.homeCode || remoteState.homeCode;
         merged.homeAlias = localState.homeAlias || remoteState.homeAlias;
-        merged.managedByEmployee = Boolean(localState.managedByEmployee || remoteState.managedByEmployee);
-        merged.homeType = merged.managedByEmployee ? "employee" : (localState.homeType || remoteState.homeType || "owner");
-        merged.managedByUserId = localState.managedByUserId || remoteState.managedByUserId || "";
-        merged.managedByEmployeeId = localState.managedByEmployeeId || remoteState.managedByEmployeeId || "";
+        merged.ownerConvertedAt = Math.max(Number(localState.ownerConvertedAt || 0), Number(remoteState.ownerConvertedAt || 0));
+        merged.managedSince = Math.max(Number(localState.managedSince || 0), Number(remoteState.managedSince || 0));
+        const eitherManaged = Boolean(localState.managedByEmployee || remoteState.managedByEmployee || localState.homeType === "employee" || remoteState.homeType === "employee");
+        merged.managedByEmployee = eitherManaged && !(merged.ownerConvertedAt > 0 && merged.ownerConvertedAt >= merged.managedSince);
+        merged.homeType = merged.managedByEmployee ? "employee" : "owner";
+        merged.managedByUserId = merged.managedByEmployee ? (localState.managedByUserId || remoteState.managedByUserId || "") : "";
+        merged.managedByEmployeeId = merged.managedByEmployee ? (localState.managedByEmployeeId || remoteState.managedByEmployeeId || "") : "";
+        merged.ownerConvertedBy = localState.ownerConvertedBy || remoteState.ownerConvertedBy || "";
+        merged.formerManagedByUserId = localState.formerManagedByUserId || remoteState.formerManagedByUserId || "";
+        merged.formerManagedByEmployeeId = localState.formerManagedByEmployeeId || remoteState.formerManagedByEmployeeId || "";
         merged.updatedAt = Math.max(Number(localState.updatedAt || 0), Number(remoteState.updatedAt || 0));
         merged.owners = mergeIdMaps(localState.owners, remoteState.owners, false);
         merged.employees = mergeIdMaps(localState.employees, remoteState.employees, false);
@@ -3056,6 +3175,11 @@
           managedByEmployee: Boolean(stateObj.managedByEmployee),
           managedByUserId: stateObj.managedByUserId || "",
           managedByEmployeeId: stateObj.managedByEmployeeId || "",
+          managedSince: Number(stateObj.managedSince || 0),
+          ownerConvertedAt: Number(stateObj.ownerConvertedAt || 0),
+          ownerConvertedBy: stateObj.ownerConvertedBy || "",
+          formerManagedByUserId: stateObj.formerManagedByUserId || "",
+          formerManagedByEmployeeId: stateObj.formerManagedByEmployeeId || "",
           meta: {
             homeCode: stateObj.homeCode,
             homeAlias: getDisplayHomeName(stateObj),
@@ -3063,6 +3187,16 @@
             managedByEmployee: Boolean(stateObj.managedByEmployee),
             managedByUserId: stateObj.managedByUserId || "",
             managedByEmployeeId: stateObj.managedByEmployeeId || "",
+            managedSince: Number(stateObj.managedSince || 0),
+            ownerConvertedAt: Number(stateObj.ownerConvertedAt || 0),
+            ownerConvertedBy: stateObj.ownerConvertedBy || "",
+            formerManagedByUserId: stateObj.formerManagedByUserId || "",
+            formerManagedByEmployeeId: stateObj.formerManagedByEmployeeId || "",
+          managedSince: Number(stateObj.managedSince || 0),
+          ownerConvertedAt: Number(stateObj.ownerConvertedAt || 0),
+          ownerConvertedBy: stateObj.ownerConvertedBy || "",
+          formerManagedByUserId: stateObj.formerManagedByUserId || "",
+          formerManagedByEmployeeId: stateObj.formerManagedByEmployeeId || "",
             updatedAt: nowTs
           },
           owners: stateObj.owners || {},
@@ -3331,7 +3465,9 @@
               : `Invitación de Empleada · ${hLabel}`;
           document.getElementById("inviteLandingDesc").textContent =
             pendingInvite.role === "owner"
-              ? "Crea tu usuario y contraseña de propietario para activar tu acceso a esta casa."
+              ? (pendingInvite.conversion
+                ? `Vas a gestionar la casa ${hLabel}: verás los turnos ya metidos y pasarás a gestionar las horas y la tarifa. Crea tu usuario y contraseña para aceptarlo.`
+                : "Crea tu usuario y contraseña de propietario para activar tu acceso a esta casa.")
               : "Crea o confirma tu usuario y contraseña para unirte a esta casa.";
 
 
@@ -3395,13 +3531,15 @@
       // ==========================================
       // ===== v3.9: interfaz de empleada (tipos de casa, cobros e histórico) =====
       function isEmployeeManagedHouse(stateObj, entry) {
-        if (entry && entry.homeType === "employee") return true;
-        if (entry && entry.homeType === "owner") return false;
-        if (!stateObj) return false;
+        if (stateObj && Number(stateObj.ownerConvertedAt || 0) > 0 && Number(stateObj.ownerConvertedAt || 0) >= Number(stateObj.managedSince || 0)) return false;
+        if (stateObj && hasActiveOwnerLink(stateObj)) return false;
+        if (entry && entry.homeType === "employee" && !stateObj) return true;
+        if (entry && entry.homeType === "owner" && !stateObj) return false;
+        if (!stateObj) return Boolean(entry && entry.homeType === "employee");
         if (stateObj.managedByEmployee || stateObj.homeType === "employee") return true;
         const hasOwnerRecord = Object.values(stateObj.owners || {}).some((o) => o && o.name);
-        const hasActiveOwnerLink = Object.values(stateObj.links || {}).some((l) => l && l.role === "owner" && l.status === "active");
-        return !hasOwnerRecord && !hasActiveOwnerLink;
+        const hasOwnerLink = Object.values(stateObj.links || {}).some((l) => l && l.role === "owner" && l.status === "active");
+        return !hasOwnerRecord && !hasOwnerLink;
       }
       function rateForShift(emp, shift) {
         const fallback = Number(emp && emp.rate) || 0;
@@ -3565,7 +3703,9 @@
             <button type="button" class="btn-green btn-sm" id="empManagedAddShiftBtn">＋ Añadir turno</button>
             <button type="button" class="btn-soft btn-sm" id="empManagedCalBtn">Calendario de esta casa</button>
             <button type="button" class="btn-soft btn-sm" id="empManagedManageBtn">Gestionar casa</button>
+            <button type="button" class="btn-blue btn-sm" id="empManagedInviteOwnerBtn">Invitar al propietario</button>
           </div>
+          ${pendingOwnerConversionInvite(db) ? `<div class="muted">Enlace para el propietario pendiente de aceptar. Si generas uno nuevo, el anterior se anula.</div>` : ""}
           <div class="stack">
             ${mShifts.length ? mShifts.map((sh) => `
               <div class="task-row">
@@ -3578,6 +3718,7 @@
           </div>`;
         document.getElementById("empManagedAddShiftBtn").onclick = () => openAddManualShiftModal({ employeeId: emp.id, fromEmployee: true });
         document.getElementById("empManagedCalBtn").onclick = () => { sess.empCalHouseFilter = db.homeCode; sess.empTab = "cal"; saveSession(); renderEmployeeScreen(); };
+        document.getElementById("empManagedInviteOwnerBtn").onclick = () => openInviteOwnerConversionConfirm();
         document.getElementById("empManagedManageBtn").onclick = () => openManageHouseModal(
           { houseId: db.homeCode, homeName: getDisplayHomeName(db), role: "employee", homeType: "employee", personId: emp.employeeId || emp.id, linkId: emp.linkId || "" },
           { userId: sess.userId, employeeId: emp.employeeId || emp.id, username: emp.name, email: emp.email || "" },
@@ -4158,7 +4299,7 @@
           await ensureFirebaseAuthReady();
           const newHomeId = generateUniqueFirebaseHomeId(houseLabel);
           const newState = getEmptyHomeState(newHomeId, houseLabel.toUpperCase());
-          newState.homeType = "employee"; newState.managedByEmployee = true;
+          newState.homeType = "employee"; newState.managedByEmployee = true; newState.managedSince = Date.now(); newState.ownerConvertedAt = 0;
 
           const empName = sess.empUserName || (db.employees[sess.employeeId] && db.employees[sess.employeeId].name) || "Empleada";
           const currentEmpRec = (db.employees && db.employees[sess.employeeId]) || {};
@@ -4946,23 +5087,24 @@
         });
       }
 
-      function openShareLinkModal(title, desc, url) {
+      function openShareLinkModal(title, desc, url, shareText = "") {
         const bg = document.getElementById("modalBg");
         const box = document.getElementById("modalBox");
         box.innerHTML = `
           <h3 style="margin:0 0 8px;">${escapeHtml(title)}</h3>
           <p class="muted" style="margin:0 0 10px;">${escapeHtml(desc)}</p>
           <input type="text" id="mShareUrlInput" value="${escapeHtml(url)}" readonly style="font-size:12px; background:#f8fafc;" />
+          ${shareText ? `<label class="field-lbl" style="margin-top:10px;">Texto listo para WhatsApp<textarea id="mShareTextInput" readonly rows="4" style="font-size:13px;">${escapeHtml(shareText)}</textarea></label>` : ""}
           <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:12px;">
             <button type="button" class="btn-soft btn-sm" id="mShareCloseBtn">Cerrar</button>
-            <button type="button" class="btn-blue btn-sm" id="mShareCopyBtn">Copiar enlace</button>
+            <button type="button" class="btn-blue btn-sm" id="mShareCopyBtn">${shareText ? "Copiar texto y enlace" : "Copiar enlace"}</button>
           </div>
         `;
         bg.classList.remove("hidden");
         document.getElementById("mShareCloseBtn").onclick = () => bg.classList.add("hidden");
         document.getElementById("mShareCopyBtn").onclick = async () => {
-          const ok = await copyTextToClipboard(url);
-          toast(ok ? "Enlace copiado al portapapeles" : "No se pudo copiar");
+          const ok = await copyTextToClipboard(shareText || url);
+          toast(ok ? (shareText ? "Texto y enlace copiados, listos para WhatsApp" : "Enlace copiado al portapapeles") : "No se pudo copiar");
         };
       }
 
@@ -5432,7 +5574,7 @@
 
           // Inicializar estado limpio aislado de la casa (sin ver casas ni empleadas previas)
           const cleanState = getEmptyHomeState(houseId, houseLabel.toUpperCase());
-          if (role === "employee") { cleanState.homeType = "employee"; cleanState.managedByEmployee = true; cleanState.managedByUserId = userId; cleanState.managedByEmployeeId = employeeId; }
+          if (role === "employee") { cleanState.homeType = "employee"; cleanState.managedByEmployee = true; cleanState.managedSince = Date.now(); cleanState.ownerConvertedAt = 0; cleanState.managedByUserId = userId; cleanState.managedByEmployeeId = employeeId; }
           cleanState.ownerId = role === "owner" ? ownerId : null;
           cleanState.createdByUserId = userId;
           cleanState.links[creatorLink.linkId] = creatorLink;
@@ -5642,8 +5784,13 @@
               toast("No se pudo guardar tu usuario de propietario en la casa en Firebase (" + (getLastFbPushErrorText() || "sin detalle") + "). La invitación no se ha consumido; revisa la conexión y vuelve a intentarlo", 8000);
               return;
             }
-            await fbWriteInviteAtomic({ ...invObj, used: true, usedBy: name, usedAt: Date.now() }, db);
+            const isConversionAccept = Boolean(invObj.conversion || pendingInvite.conversion || isEmployeeManagedHouse(db));
+            await fbWriteInviteAtomic({ ...invObj, used: true, usedBy: name, usedAt: Date.now(), updatedAt: Date.now() }, db);
             await activateLinkForInvite(invObj, { userId: newUserId, personId: newOwnerId, personName: name }, db);
+            if (isConversionAccept) {
+              const converted = await convertHouseToOwnerManaged(db, name);
+              if (!converted) toast("Ya eres propietario de esta casa, pero el cambio de gestión no se pudo confirmar en Firebase (" + (getLastFbPushErrorText() || "sin detalle") + "). Pulsa Sincronizar dentro de la casa", 8000);
+            }
             await ensureGlobalAccount({ userId: newUserId, ownerId: newOwnerId, username: name, email: inviteEmail, role: "owner", cred });
             const ownerLink = await ensureActiveLinkForPerson({ houseId: targetCode, userId: newUserId, personId: newOwnerId, role: "owner", personName: name, stateObj: db });
             if (ownerLink && newOwnerObj.linkId !== ownerLink.linkId) { newOwnerObj.linkId = ownerLink.linkId; await fbWriteOwnerAtomic(newOwnerObj, db); }
@@ -5667,7 +5814,7 @@
             registerAlertBaseline(db.chats);
             refreshNow();
             subscribeHome(targetCode);
-            toast(`Cuenta activada en ${getDisplayHomeName(db)}`);
+            toast(isConversionAccept ? `Ya gestionas ${getDisplayHomeName(db)}: ves los turnos ya metidos y mandas en horas y tarifa` : `Cuenta activada en ${getDisplayHomeName(db)}`);
             return;
           }
 
@@ -6369,7 +6516,8 @@
               token: urlToken,
               linkId: urlLinkId || invObj.linkId || "",
               homeAlias: urlCasa || getDisplayHomeName(db),
-              presetName: invObj.presetName || urlUsuario || ""
+              presetName: invObj.presetName || urlUsuario || "",
+              conversion: Boolean(invObj.conversion)
             };
             renderLogin();
             return true;

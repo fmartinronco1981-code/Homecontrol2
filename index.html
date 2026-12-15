@@ -220,7 +220,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · v3.6 optimizada 15-12-2026 · Tus casas al entrar con correo · Turnos manuales · Enlaces casa-persona (lnk_) · Sincronizar · PBKDF2 · Firebase</div>
+    <div class="login-footer">HomeControl · v3.7 optimizada 15-12-2026 · Tus casas al entrar con correo · Turnos manuales · Enlaces casa-persona (lnk_) · Sincronizar · PBKDF2 · Firebase</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -1171,8 +1171,12 @@
         const personId = entry.personId || (entry.role === "owner" ? user.ownerId : user.employeeId);
         if (entry.role === "owner") {
           const owners = Object.values(home.owners || {});
-          const ownerRec = owners.find((o) => o && ((personId && (o.ownerId === personId || o.id === personId)) || (user.userId && o.userId === user.userId) || (user.email && normalizeEmail(o.email) === normalizeEmail(user.email)))) || null;
-          if (!ownerRec) { toast("Tu usuario ya no aparece como propietario en esa casa"); return; }
+          let ownerRec = owners.find((o) => o && ((personId && (o.ownerId === personId || o.id === personId)) || (user.userId && o.userId === user.userId) || (user.email && normalizeEmail(o.email) === normalizeEmail(user.email)))) || null;
+          if (!ownerRec) {
+            const res = await ensurePersonRecordInHouse(home, "owner", { personId, userId: user.userId, linkId: entry.linkId, name: user.username, email: user.email });
+            ownerRec = res.record;
+            if (!res.verified) toast("Entraste en la casa, pero tu ficha de propietario no se pudo guardar en Firebase (" + (getLastFbPushErrorText() || "sin detalle") + ")", 8000);
+          }
           activeHomeCode = code;
           db = home;
           sess.loggedIn = true;
@@ -1193,8 +1197,13 @@
           toast("Has entrado en " + getDisplayHomeName(db));
         } else {
           const emps = getActiveEmployees(home);
-          const empRec = emps.find((e) => e && ((personId && (e.employeeId === personId || e.id === personId)) || (user.userId && e.userId === user.userId) || (user.email && normalizeEmail(e.email) === normalizeEmail(user.email)))) || null;
-          if (!empRec) { toast("Tu usuario ya no aparece como empleada activa en esa casa"); return; }
+          let empRec = emps.find((e) => e && ((personId && (e.employeeId === personId || e.id === personId)) || (user.userId && e.userId === user.userId) || (user.email && normalizeEmail(e.email) === normalizeEmail(user.email)))) || null;
+          if (!empRec) {
+            const res = await ensurePersonRecordInHouse(home, "employee", { personId, userId: user.userId, linkId: entry.linkId, name: user.username, email: user.email });
+            empRec = res.record;
+            await repairHouseAccess(home);
+            if (!res.verified) toast("Entraste en la casa, pero tu ficha de empleada no se pudo guardar en Firebase (" + (getLastFbPushErrorText() || "sin detalle") + ")", 8000);
+          }
           activeHomeCode = code;
           db = home;
           sess.loggedIn = true;
@@ -1432,6 +1441,7 @@
           <p class="muted" style="margin:0 0 12px; font-size:13px;">${isOwner ? "Eres propietario" : "Eres empleada"} en esta casa.</p>
           <div class="stack" style="gap:8px;">
             ${!localOnly && isOwner ? `<button type="button" class="btn-soft" id="mManageRename">Renombrar casa</button>` : ""}
+            ${!localOnly && isOwner ? `<button type="button" class="btn-green" id="mManageRepair">Reparar accesos</button>` : ""}
             <button type="button" class="btn-soft" id="mManageRemoveLocal">Quitar acceso guardado de este aparato</button>
             ${!localOnly && !isOwner ? `<button type="button" class="btn-soft" id="mManageLeave">Salir de esta casa</button>` : ""}
             ${!localOnly && isOwner ? `<button type="button" class="btn-red" id="mManageDelete">Eliminar casa de Firebase</button>` : ""}
@@ -1442,6 +1452,19 @@
         document.getElementById("mManageClose").onclick = () => bg.classList.add("hidden");
         const renameBtn = document.getElementById("mManageRename");
         if (renameBtn) renameBtn.onclick = () => openRenameHouseModal(entry, user);
+        const repairBtn = document.getElementById("mManageRepair");
+        if (repairBtn) repairBtn.onclick = async () => {
+          repairBtn.disabled = true;
+          repairBtn.textContent = "Reparando accesos...";
+          let home = (db && normalizeCode(db.homeCode) === normalizeCode(entry.houseId)) ? db : await fetchHomeOnceFromFirebase(entry.houseId);
+          if (!home) { toast("No se pudo cargar la casa desde Firebase para reparar los accesos"); repairBtn.disabled = false; return; }
+          const report = await repairHouseAccess(home);
+          await pushHomeWithRetries(home, 3);
+          if (db && normalizeCode(db.homeCode) === normalizeCode(entry.houseId)) { db = home; renderApp(); }
+          const detail = repairReportText(report);
+          toast("Accesos reparados: " + getActiveEmployees(home).length + " empleada(s) en la casa" + (detail ? " (" + detail + ")" : ". Todo estaba correcto"), 8000);
+          bg.classList.add("hidden");
+        };
         document.getElementById("mManageRemoveLocal").onclick = () => {
           openManageConfirm({
             title: "Quitar acceso guardado",
@@ -2784,54 +2807,168 @@
           (link.linkId && r.linkId === link.linkId)
         )) || null;
       }
-      // Recupera en la casa a personas con enlace activo pero sin registro
-      // (caso ya ocurrido: la empleada se unió y no aparecía). Lee su
-      // cuenta global para nombre/correo y recrea su registro en la casa.
-      async function recoverMissingLinkedPeople(stateObj) {
-        if (!rtdb || !stateObj || !stateObj.homeCode) return 0;
-        let recovered = 0;
-        const linksById = { ...(stateObj.links || {}) };
-        try {
-          await ensureFirebaseAuthReady();
-          const snap = await rtdb.ref("links").orderByChild("houseId").equalTo(stateObj.homeCode).once("value");
-          const val = snap.val() || {};
-          Object.keys(val).forEach((k) => { linksById[k] = val[k]; });
-        } catch (err) { fbLogError("buscar enlaces de la casa", err); }
-        stateObj.links = mergeIdMaps(stateObj.links, linksById, true);
-        for (const link of Object.values(linksById)) {
-          if (!link || link.status !== "active" || link.houseId !== stateObj.homeCode) continue;
-          if (personRecordExists(stateObj, link)) continue;
-          let name = link.personName || "";
-          let email = "";
-          try {
-            if (link.userId) {
-              const uSnap = await rtdb.ref("users/" + link.userId).once("value");
-              const u = uSnap.val();
-              if (u) { name = name || u.username || ""; email = u.email || ""; }
-            }
-            if ((!name || !email) && link.personId) {
-              const node = normalizeLinkRole(link.role) === "owner" ? "owners/" : "employees/";
-              const pSnap = await rtdb.ref(node + link.personId).once("value");
-              const pv = pSnap.val();
-              if (pv) { name = name || pv.name || ""; email = email || pv.email || ""; }
-            }
-          } catch (err) { fbLogError("leer cuenta para recuperar persona", err); }
-          const role = normalizeLinkRole(link.role);
-          const personId = link.personId || generateLongEntityUUID(role === "owner" ? "own" : "emp");
-          if (role === "owner") {
-            const rec = { id: normalizeUsernameKey(name || personId), ownerId: personId, userId: link.userId || undefined, linkId: link.linkId, name: name || "Propietario", email: email || undefined, createdAt: Date.now() };
-            if (stateObj.owners[rec.id] && stateObj.owners[rec.id].ownerId !== personId) rec.id = personId;
-            stateObj.owners[rec.id] = rec;
-            await fbWriteOwnerAtomic(rec, stateObj);
-          } else {
-            const rec = { id: personId, employeeId: personId, userId: link.userId || undefined, linkId: link.linkId, name: name || "Empleada", email: email || undefined, rate: 12, dailyHours: 4, archived: false };
-            stateObj.employees[rec.id] = rec;
-            await fbWriteEmployeeAtomic(rec, stateObj);
-          }
-          recovered++;
+      // ===== v3.7: autorreparación real de accesos =====
+      // Caso Wendy: entraba en la casa por su enlace, pero no existía como
+      // empleada dentro (0 empleadas, sin turnos). Causas que se cubren:
+      // enlace solo en el nodo global links/, enlace guardado con el alias
+      // de la casa en vez del código único, enlace que quedó pending pese
+      // a invitación usada, ficha manual archivada que bloqueaba la
+      // recuperación, y turnos asignados a un id huérfano.
+      let lastRepairReport = null;
+      function houseIdVariants(stateObj) {
+        const out = new Set();
+        const code = normalizeCode((stateObj && stateObj.homeCode) || "");
+        if (code) out.add(code);
+        const alias = String((stateObj && stateObj.homeAlias) || "").trim();
+        if (alias) {
+          out.add(alias);
+          out.add(alias.toUpperCase());
+          out.add(normalizeCode(alias));
+          out.add(alias.toUpperCase().replace(/[^A-Z0-9]/g, ""));
         }
-        if (recovered) persistHomeLocalOnly(stateObj);
-        return recovered;
+        if (code.includes("__")) out.add(code.split("__")[0]);
+        return [...out].filter(Boolean);
+      }
+      function linkBelongsToHouse(link, stateObj) {
+        if (!link || !link.houseId) return false;
+        const variants = houseIdVariants(stateObj);
+        return variants.includes(link.houseId) || variants.includes(normalizeCode(link.houseId));
+      }
+      async function fetchLinksForHouse(stateObj, report) {
+        const byId = { ...((stateObj && stateObj.links) || {}) };
+        if (!rtdb) return byId;
+        await ensureFirebaseAuthReady();
+        for (const variant of houseIdVariants(stateObj)) {
+          try {
+            const snap = await rtdb.ref("links").orderByChild("houseId").equalTo(variant).once("value");
+            const val = snap.val() || {};
+            Object.keys(val).forEach((k) => { byId[k] = val[k]; });
+          } catch (err) {
+            fbLogError("buscar enlaces de la casa", err);
+            if (report) report.errors.push(fbErrorText(err));
+          }
+        }
+        return byId;
+      }
+      function findPersonRecordLoose(stateObj, role, { personId, userId, linkId, name, email } = {}) {
+        const coll = role === "owner" ? Object.values(stateObj.owners || {}) : Object.values(stateObj.employees || {});
+        let rec = coll.find((r) => r && (
+          (personId && (r.id === personId || r.ownerId === personId || r.employeeId === personId)) ||
+          (userId && r.userId === userId) ||
+          (linkId && r.linkId === linkId)
+        )) || null;
+        if (!rec) rec = findManualPersonMatch(stateObj, role, { name, email });
+        return rec;
+      }
+      async function ensurePersonRecordInHouse(stateObj, role, info = {}) {
+        const safeRole = normalizeLinkRole(role);
+        let name = info.name || info.personName || "";
+        let email = info.email || "";
+        if ((!name || !email) && rtdb && info.userId) {
+          try {
+            const u = (await rtdb.ref("users/" + info.userId).once("value")).val();
+            if (u) { name = name || u.username || ""; email = email || u.email || ""; }
+          } catch (err) { fbLogError("leer cuenta para reparar persona", err); }
+        }
+        if ((!name || !email) && rtdb && info.personId) {
+          try {
+            const node = safeRole === "owner" ? "owners/" : "employees/";
+            const pv = (await rtdb.ref(node + info.personId).once("value")).val();
+            if (pv) { name = name || pv.name || ""; email = email || pv.email || ""; }
+          } catch (err) { fbLogError("leer persona global para reparar", err); }
+        }
+        let rec = findPersonRecordLoose(stateObj, safeRole, { ...info, name, email });
+        const wasArchived = Boolean(rec && safeRole === "employee" && isEmployeeArchived(rec));
+        const personId = info.personId || (rec && (safeRole === "owner" ? rec.ownerId : rec.employeeId)) || (rec && rec.id) ||
+          generateLongEntityUUID(safeRole === "owner" ? "own" : "emp");
+        if (!rec) {
+          rec = safeRole === "owner"
+            ? { id: personId, ownerId: personId, name: name || "Propietario", createdAt: Date.now() }
+            : { id: personId, employeeId: personId, name: name || "Empleada", rate: 12, dailyHours: 4, archived: false };
+        }
+        if (safeRole === "owner") { rec.ownerId = rec.ownerId || personId; }
+        else { rec.employeeId = rec.employeeId || personId; rec.archived = false; rec.active = true; delete rec.archivedAt; }
+        if (info.userId && !rec.userId) rec.userId = info.userId;
+        if (info.linkId && !rec.linkId) rec.linkId = info.linkId;
+        if (name && (!rec.name || rec.name === rec.id)) rec.name = name;
+        if (email && !rec.email) rec.email = normalizeEmail(email);
+        const collName = safeRole === "owner" ? "owners" : "employees";
+        if (!stateObj[collName]) stateObj[collName] = {};
+        stateObj[collName][rec.id] = rec;
+        persistHomeLocalOnly(stateObj);
+        const written = safeRole === "owner" ? await fbWriteOwnerAtomic(rec, stateObj) : await fbWriteEmployeeAtomic(rec, stateObj);
+        const verified = written && await verifyPersonNodeInFirebase(safeRole, rec.id, stateObj);
+        return { record: rec, created: !info._existed && !wasArchived, wasArchived, verified };
+      }
+      async function repairHouseAccess(stateObj) {
+        const report = { linksFound: 0, activeLinks: 0, recovered: 0, unarchived: 0, reassignedShifts: 0, errors: [] };
+        if (!stateObj || !stateObj.homeCode) { lastRepairReport = report; return report; }
+        if (isHouseDeletedLocally(stateObj.homeCode)) { lastRepairReport = report; return report; }
+        const linksById = await fetchLinksForHouse(stateObj, report);
+        stateObj.links = mergeIdMaps(stateObj.links, linksById, true);
+        const usedInviteTokens = new Set(Object.values(stateObj.invites || {})
+          .filter((i) => i && i.used).map((i) => i.token));
+        for (const link of Object.values(linksById)) {
+          if (!linkBelongsToHouse(link, stateObj)) continue;
+          report.linksFound++;
+          const inviteUsed = link.inviteToken && usedInviteTokens.has(link.inviteToken);
+          if (link.status !== "active" && !(link.status === "pending" && inviteUsed)) continue;
+          report.activeLinks++;
+          // Normalizar alias -> código único de la casa, sin duplicar casas.
+          if (link.houseId !== stateObj.homeCode || link.status !== "active") {
+            const fixed = { ...link, houseId: stateObj.homeCode, status: "active", acceptedAt: link.acceptedAt || Date.now() };
+            stateObj.links[fixed.linkId] = fixed;
+            await saveLinkToFirebase(fixed, stateObj);
+          }
+          const existed = personRecordExists(stateObj, link);
+          const res = await ensurePersonRecordInHouse(stateObj, link.role, {
+            personId: link.personId, userId: link.userId, linkId: link.linkId,
+            name: link.personName, _existed: Boolean(existed)
+          });
+          if (res.wasArchived) report.unarchived++;
+          else if (!existed) report.recovered++;
+          if (!res.verified) report.errors.push("no se pudo guardar la ficha de " + (res.record.name || "una persona") + " en Firebase (" + (getLastFbPushErrorText() || "sin detalle") + ")");
+        }
+        // Invitaciones usadas sin enlace localizable: recrear desde la invitación.
+        for (const inv of Object.values(stateObj.invites || {})) {
+          if (!inv || !inv.used) continue;
+          const role = inv.role === "owner" ? "owner" : "employee";
+          const name = inv.usedBy || inv.presetName || "";
+          if (!name) continue;
+          if (findPersonRecordLoose(stateObj, role, { personId: inv.empId, linkId: inv.linkId, name })) continue;
+          const res = await ensurePersonRecordInHouse(stateObj, role, { personId: inv.empId, linkId: inv.linkId, name });
+          if (res.record) report.recovered++;
+        }
+        // Turnos huérfanos: si solo hay una empleada activa, son suyos.
+        const activeEmps = getActiveEmployees(stateObj);
+        const orphanIds = [...new Set(Object.values(stateObj.shifts || {})
+          .map((sh) => sh && sh.employeeId).filter((id) => id && !(stateObj.employees || {})[id]))];
+        if (activeEmps.length === 1 && orphanIds.length) {
+          const target = activeEmps[0];
+          for (const sh of Object.values(stateObj.shifts || {})) {
+            if (sh && orphanIds.includes(sh.employeeId)) {
+              sh.employeeId = target.id;
+              report.reassignedShifts++;
+              await fbPutNode("shifts", sh.id, sh, stateObj, { stamp: true });
+            }
+          }
+        }
+        persistHomeLocalOnly(stateObj);
+        lastRepairReport = report;
+        return report;
+      }
+      async function recoverMissingLinkedPeople(stateObj) {
+        const report = await repairHouseAccess(stateObj);
+        return report.recovered + report.unarchived;
+      }
+      function repairReportText(report) {
+        if (!report) return "";
+        const parts = [];
+        if (report.recovered) parts.push(report.recovered + " persona(s) recuperada(s)");
+        if (report.unarchived) parts.push(report.unarchived + " ficha(s) reactivada(s)");
+        if (report.reassignedShifts) parts.push(report.reassignedShifts + " turno(s) reasignado(s)");
+        if (report.errors && report.errors.length) parts.push("avisos: " + report.errors[0]);
+        return parts.join(", ");
       }
       // Lee la casa remota, la fusiona en la local y recupera personas
       // enlazadas sin registro. Devuelve la casa fusionada.
@@ -5958,7 +6095,8 @@
             db = mergeHomeStates(db, check);
             persistHomeLocalOnly(db);
             renderApp();
-            toast("Casa sincronizada en Firebase: " + Object.keys(db.owners).length + " propietario(s), " + getActiveEmployees(db).length + " empleada(s). Ya se puede abrir en otros aparatos");
+            const repairDetail = repairReportText(lastRepairReport);
+            toast("Casa sincronizada en Firebase: " + Object.keys(db.owners).length + " propietario(s), " + getActiveEmployees(db).length + " empleada(s)" + (repairDetail ? " (" + repairDetail + ")" : "") + ". Ya se puede abrir en otros aparatos", 8000);
           } else {
             toast("Se subió pero no aparece en Firebase al leerla. No cambies de aparato todavía", 7000);
           }
@@ -6264,6 +6402,9 @@
           if (!sess.loggedIn || !sess.role) renderLogin();
           else renderApp();
         });
+        if (sess.loggedIn && sess.role) {
+          repairHouseAccess(db).then(() => renderApp()).catch((err) => fbLogError("reparar accesos al abrir", err));
+        }
       })();
     })();
   </script>

@@ -6,967 +6,122 @@
   <title>HomeControl</title>
     <!-- Versión optimizada: invitaciones unificadas, errores de Firebase visibles, URL base pública configurable, caducidad 7 días, PBKDF2 para contraseñas nuevas (compatibles con las antiguas SHA-256). Original intacto en Home_Control_bueno_2.html -->
   <style>
-    :root {
-      --bg: #eef4fb;
-      --bg-grad: linear-gradient(180deg, #e7f0fa 0%, #f5f8fc 55%, #eef4fb 100%);
-      --surface: #ffffff;
-      --surface-soft: #f8fbff;
-      --text: #0f172a;
-      --muted: #64748b;
-      --border: #dbe5f0;
-      --blue: #0284c7;
-      --blue-dark: #0369a1;
-      --blue-soft: #e0f2fe;
-      --green: #059669;
-      --green-dark: #047857;
-      --green-soft: #d1fae5;
-      --amber: #d97706;
-      --amber-soft: #fef3c7;
-      --orange: #f97316;
-      --red: #dc2626;
-      --red-soft: #fee2e2;
-      --radius: 18px;
-      --radius-sm: 12px;
-      --shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
-      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.04);
-      --tap: 44px;
-    }
-
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      max-width: 100vw;
-      min-height: 100dvh;
-      overflow-x: hidden;
-      overflow-y: auto;
-      touch-action: pan-y;
-      -webkit-overflow-scrolling: touch;
-      background: var(--bg-grad);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
-      font-size: 15px;
-      line-height: 1.4;
-    }
-
-    button, input, select, textarea {
-      font-family: inherit;
-      font-size: 15px;
-      color: var(--text);
-    }
-
-    button {
-      cursor: pointer;
-      border: none;
-      background: transparent;
-      min-height: var(--tap);
-      border-radius: var(--radius-sm);
-      font-weight: 700;
-      transition: transform 0.08s ease, background-color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
-    }
-
-    button:active:not(:disabled) {
-      transform: scale(0.98);
-    }
-
-    button:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-
-    input, select, textarea {
-      width: 100%;
-      min-width: 0;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      border-radius: var(--radius-sm);
-      padding: 10px 12px;
-      outline: none;
-    }
-
-    input:focus, select:focus, textarea:focus {
-      border-color: var(--blue);
-      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
-    }
-
-    .hidden {
-      display: none !important;
-    }
-
-    .app-shell {
-      width: 100%;
-      max-width: 1280px;
-      margin: 0 auto;
-      min-height: 100dvh;
-      padding: 12px 14px 104px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px;
-      box-shadow: var(--shadow);
-      min-width: 0;
-    }
-
-    .card-compact {
-      padding: 12px 14px;
-    }
-
-    .section-kicker {
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-
-    .card-title {
-      font-size: 16px;
-      font-weight: 800;
-      margin: 0 0 8px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .muted {
-      color: var(--muted);
-      font-size: 13px;
-    }
-
-    .stack {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      min-width: 0;
-    }
-
-    .row-wrap {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-      min-width: 0;
-    }
-
-    .btn-blue {
-      background: var(--blue);
-      color: #fff;
-      padding: 10px 16px;
-    }
-    .btn-blue:hover:not(:disabled) { background: var(--blue-dark); }
-
-    .btn-green {
-      background: var(--green);
-      color: #fff;
-      padding: 10px 16px;
-    }
-    .btn-green:hover:not(:disabled) { background: var(--green-dark); }
-
-    .btn-amber {
-      background: var(--amber);
-      color: #fff;
-      padding: 10px 16px;
-    }
-
-    .btn-red {
-      background: var(--red-soft);
-      color: var(--red);
-      border: 1px solid #fecaca;
-      padding: 8px 12px;
-    }
-
-    .btn-soft {
-      background: var(--surface-soft);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 8px 12px;
-    }
-
-    .btn-sm {
-      min-height: 36px;
-      padding: 6px 12px;
-      font-size: 12.5px;
-      border-radius: 10px;
-    }
-
-    .date-picker-box {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface-soft);
-      border-radius: var(--radius-sm);
-      padding: 8px 12px;
-      cursor: pointer;
-    }
-
-    .date-picker-box input[type="date"] {
-      position: absolute;
-      opacity: 0;
-      width: 1px;
-      height: 1px;
-      pointer-events: none;
-    }
-
-    .login-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .brand-box {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .hc-logo {
-      width: 44px;
-      height: 44px;
-      border-radius: 12px;
-      background: var(--blue);
-      color: #fff;
-      font-weight: 900;
-      font-size: 17px;
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
-    }
-
-    .hc-title {
-      font-size: 20px;
-      font-weight: 900;
-      line-height: 1.15;
-    }
-
-    .hc-sub {
-      font-size: 13px;
-      color: var(--muted);
-    }
-
-    .home-code-row {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-    }
-
-    .invite-banner {
-      border: 2px solid var(--blue);
-      background: var(--blue-soft);
-      color: #0c4a6e;
-      border-radius: var(--radius);
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .role-selector {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-
-    .role-tile {
-      border: 2px solid var(--border);
-      background: var(--surface);
-      border-radius: var(--radius);
-      padding: 16px;
-      text-align: left;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      min-height: 92px;
-    }
-
-    .role-tile strong {
-      font-size: 15px;
-      letter-spacing: 0.02em;
-    }
-
-    .role-tile.active-owner {
-      background: var(--blue);
-      border-color: var(--blue);
-      color: #fff;
-    }
-    .role-tile.active-owner .muted { color: #e0f2fe; }
-
-    .role-tile.active-emp {
-      background: var(--green);
-      border-color: var(--green);
-      color: #fff;
-    }
-    .role-tile.active-emp .muted { color: #d1fae5; }
-
-    .profile-chip {
-      min-height: 34px;
-      padding: 6px 12px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 700;
-      border: 1px solid var(--border);
-      background: var(--surface-soft);
-      color: var(--text);
-    }
-
-    .profile-chip.selected {
-      background: var(--blue-soft);
-      border-color: var(--blue);
-      color: var(--blue-dark);
-    }
-
-    .selected-profile-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 8px 12px;
-      border-radius: 12px;
-      background: var(--surface-soft);
-      border: 1px solid var(--border);
-      font-size: 13px;
-    }
-
-    .login-footer {
-      text-align: center;
-      font-size: 12px;
-      color: var(--muted);
-      margin-top: auto;
-      padding-top: 8px;
-    }
-
-    .session-bar {
-      position: relative;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 10px 14px;
-      box-shadow: var(--shadow-sm);
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .session-left-col {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      min-width: 0;
-      flex: 1 1 auto;
-    }
-
-    .session-identity {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-weight: 800;
-      font-size: 15px;
-      padding-top: 2px;
-      flex-wrap: wrap;
-    }
-
-    .status-dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 999px;
-      background: var(--green);
-      flex-shrink: 0;
-    }
-
-    .home-color-dot {
-      width: 11px;
-      height: 11px;
-      border-radius: 999px;
-      display: inline-block;
-      flex-shrink: 0;
-      border: 1px solid rgba(15, 23, 42, 0.2);
-    }
-
-    .top-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-
-    .session-right-corner {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 3px;
-      flex-shrink: 0;
-    }
-
-    .top-pill {
-      min-height: 34px;
-      padding: 5px 11px;
-      border-radius: 10px;
-      font-size: 12.5px;
-      font-weight: 700;
-      border: 1px solid var(--border);
-      background: var(--surface-soft);
-      color: var(--text);
-    }
-
-    .top-pill.active-pill {
-      background: var(--blue);
-      border-color: var(--blue);
-      color: #fff;
-    }
-
-    .top-pill.active-green-pill {
-      background: var(--green);
-      border-color: var(--green);
-      color: #fff;
-    }
-
-    .top-pill.exit-pill {
-      background: var(--red-soft);
-      border-color: #fecaca;
-      color: var(--red);
-      min-height: 28px;
-      padding: 2px 9px;
-      font-size: 11.5px;
-      border-radius: 8px;
-    }
-
-    .house-switcher-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .house-pills-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-      flex: 1 1 auto;
-    }
-
-    .house-pill {
-      min-height: 36px;
-      padding: 5px 11px;
-      border-radius: 999px;
-      font-size: 12.5px;
-      font-weight: 800;
-      border: 2px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .house-pill.selected {
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
-    }
-
-    .emp-fichaje-layout {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 14px;
-    }
-
-    @media (min-width: 760px) {
-      .emp-fichaje-layout {
-        grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-        align-items: start;
-      }
-    }
-
-    .owner-shifts-layout,
-    .owner-pay-layout {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 14px;
-    }
-
-    @media (min-width: 760px) and (orientation: landscape) {
-      .owner-shifts-layout {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
-        align-items: start;
-      }
-      .owner-pay-layout {
-        grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
-        align-items: start;
-      }
-    }
-
-    .chrono-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 6px;
-    }
-
-    .chrono-big {
-      text-align: center;
-      font-size: 42px;
-      font-weight: 900;
-      font-variant-numeric: tabular-nums;
-      padding: 10px 0 14px;
-      line-height: 1.1;
-    }
-
-    .punch-pair {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-
-    .punch-btn {
-      min-height: 58px;
-      border-radius: 14px;
-      font-size: 14px;
-      font-weight: 900;
-      letter-spacing: 0.04em;
-    }
-
-    .punch-in {
-      background: #e2e8f0;
-      color: #334155;
-    }
-    .punch-in.ready {
-      background: var(--green);
-      color: #fff;
-    }
-
-    .punch-out {
-      background: #f59e0b;
-      color: #fff;
-    }
-
-    .cal-legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 10px;
-      font-size: 12px;
-      font-weight: 700;
-      align-items: center;
-    }
-
-    .cal-nav {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      background: var(--surface-soft);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 6px 10px;
-      margin-bottom: 10px;
-    }
-
-    .kpi-2x2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-
-    .kpi-box {
-      border: 1px solid var(--border);
-      background: var(--surface-soft);
-      border-radius: 12px;
-      padding: 10px;
-    }
-
-    .kpi-box .lbl {
-      font-size: 11.5px;
-      color: var(--muted);
-      font-weight: 600;
-    }
-
-    .kpi-box .val {
-      font-size: 17px;
-      font-weight: 900;
-      margin-top: 2px;
-    }
-
-    .cal-dow, .cal-days {
-      display: grid;
-      grid-template-columns: repeat(7, minmax(0, 1fr));
-      gap: 5px;
-    }
-
-    .cal-dow {
-      margin-bottom: 6px;
-      text-align: center;
-      font-size: 12px;
-      font-weight: 800;
-      color: var(--muted);
-    }
-
-    .cal-cell {
-      min-height: 54px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--surface);
-      padding: 5px 3px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: space-between;
-      text-align: center;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .cal-cell.empty {
-      background: transparent;
-      border-color: transparent;
-    }
-
-    .cal-cell.is-confirmed {
-      background: var(--green-soft);
-      border-color: #6ee7b7;
-    }
-
-    .cal-cell.is-pending {
-      background: var(--amber-soft);
-      border-color: #fcd34d;
-    }
-
-    .cal-cell.is-active {
-      background: var(--blue-soft);
-      border-color: #7dd3fc;
-    }
-
-    .cal-cell.is-selected-day {
-      outline: 2.5px solid var(--text);
-      outline-offset: -1px;
-    }
-
-    .cal-cell.has-multi-house .cal-num,
-    .cal-cell.has-multi-house .cal-sub {
-      background: rgba(255, 255, 255, 0.88);
-      padding: 1px 4px;
-      border-radius: 5px;
-      color: #0f172a;
-    }
-
-    .cal-num {
-      font-size: 12.5px;
-      font-weight: 800;
-    }
-
-    .cal-sub {
-      font-size: 9.5px;
-      font-weight: 800;
-      line-height: 1.1;
-      max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .task-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 10px 12px;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      background: var(--surface-soft);
-    }
-
-    .task-row label {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex: 1 1 auto;
-      cursor: pointer;
-    }
-
-    .task-row input[type="checkbox"] {
-      width: 19px;
-      height: 19px;
-      flex-shrink: 0;
-    }
-
-    .done-text {
-      text-decoration: line-through;
-      color: var(--muted);
-    }
-
-    .shift-item {
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 12px;
-      background: var(--surface-soft);
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 3px 9px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 800;
-    }
-    .b-confirmed { background: var(--green-soft); color: #065f46; }
-    .b-pending { background: var(--amber-soft); color: #92400e; }
-    .b-active { background: var(--blue-soft); color: #075985; }
-    .b-archived { background: #e2e8f0; color: #334155; }
-
-    .over1h-banner {
-      border: 1px solid #f59e0b;
-      background: #fef3c7;
-      color: #92400e;
-      border-radius: 14px;
-      padding: 10px 14px;
-      font-size: 13px;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-      box-shadow: var(--shadow-sm);
-    }
-
-    .chat-wrap {
-      display: flex;
-      flex-direction: column;
-      height: clamp(280px, 50dvh, 460px);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      background: var(--surface-soft);
-      overflow: hidden;
-    }
-
-    .chat-list {
-      flex: 1 1 auto;
-      overflow-y: auto;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .bubble {
-      max-width: 82%;
-      padding: 9px 12px;
-      border-radius: 14px;
-      font-size: 13.5px;
-      word-break: break-word;
-    }
-
-    .bubble.mine {
-      align-self: flex-end;
-      background: var(--blue);
-      color: #fff;
-    }
-
-    .bubble.theirs {
-      align-self: flex-start;
-      background: var(--surface);
-      border: 1px solid var(--border);
-    }
-
-    .bubble.sys {
-      align-self: center;
-      max-width: 95%;
-      background: #e2e8f0;
-      color: #1e293b;
-      font-size: 12px;
-      text-align: center;
-    }
-
-    .bubble-meta {
-      font-size: 10.5px;
-      opacity: 0.78;
-      margin-top: 3px;
-    }
-
-    .chat-bar {
-      display: flex;
-      gap: 8px;
-      padding: 8px;
-      background: var(--surface);
-      border-top: 1px solid var(--border);
-    }
-
-    .bottom-dock {
-      position: fixed;
-      left: 50%;
-      bottom: max(10px, env(safe-area-inset-bottom));
-      transform: translateX(-50%);
-      width: calc(100% - 24px);
-      max-width: 960px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 6px;
-      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      z-index: 40;
-    }
-
-    .bottom-dock.cols-4 {
-      grid-template-columns: repeat(4, 1fr);
-    }
-
-    .dock-btn {
-      min-height: 44px;
-      border-radius: 12px;
-      font-size: 12.5px;
-      font-weight: 800;
-      color: var(--text);
-      background: transparent;
-      padding: 4px 6px;
-    }
-
-    .dock-btn.active {
-      background: var(--blue);
-      color: #fff;
-    }
-
-    @keyframes chatOrangePulse {
-      0%, 100% {
-        background-color: #f97316;
-        color: #ffffff;
-        box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.42), 0 0 16px rgba(234, 88, 12, 0.8);
-      }
-      50% {
-        background-color: #fb923c;
-        color: #fff7ed;
-        box-shadow: 0 0 0 5px rgba(251, 146, 60, 0.52), 0 0 22px rgba(249, 115, 22, 0.95);
-      }
-    }
-
-    .dock-btn.chat-alert-blink {
-      animation: chatOrangePulse 0.6s ease-in-out infinite;
-      border: 1px solid #c2410c;
-    }
-
-    .modal-bg {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.5);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 14px;
-      z-index: 70;
-    }
-
-    .modal-box {
-      width: 100%;
-      max-width: 460px;
-      max-height: 88dvh;
-      overflow-y: auto;
-      background: var(--surface);
-      border-radius: var(--radius);
-      padding: 16px;
-      box-shadow: var(--shadow);
-    }
-
-    .toast {
-      position: fixed;
-      top: 14px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: #0f172a;
-      color: #fff;
-      padding: 9px 16px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 700;
-      z-index: 90;
-      max-width: 92vw;
-      text-align: center;
-    }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 12px;
-    }
-    @media (min-width: 720px) {
-      .grid-2 {
-        grid-template-columns: 1fr 1fr;
-        align-items: start;
-      }
-    }
-
-    .field-lbl {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--muted);
-    }
-
-    .paid-check-btn {
-      min-height: 38px;
-      padding: 6px 12px;
-      border-radius: 10px;
-      font-size: 13px;
-      font-weight: 800;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      border: 1.5px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
-    }
-
-    .paid-check-btn.is-paid {
-      background: var(--green-soft);
-      border-color: var(--green);
-      color: #065f46;
-    }
-
-    .color-swatch-row {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .color-swatch {
-      width: 30px;
-      height: 30px;
-      min-height: 30px;
-      border-radius: 999px;
-      border: 2px solid transparent;
-      padding: 0;
-    }
-
-    .color-swatch.selected {
-      border-color: #0f172a;
-      transform: scale(1.12);
-    }
+    :root { --bg: #eef4fb; --bg-grad: linear-gradient(180deg, #e7f0fa 0%, #f5f8fc 55%, #eef4fb 100%); --surface: #ffffff; --surface-soft: #f8fbff; --text: #0f172a; --muted: #64748b; --border: #dbe5f0; --blue: #0284c7; --blue-dark: #0369a1; --blue-soft: #e0f2fe; --green: #059669; --green-dark: #047857; --green-soft: #d1fae5; --amber: #d97706; --amber-soft: #fef3c7; --orange: #f97316; --red: #dc2626; --red-soft: #fee2e2; --radius: 18px; --radius-sm: 12px; --shadow: 0 6px 20px rgba(15, 23, 42, 0.05); --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.04); --tap: 44px; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; width: 100%; max-width: 100vw; min-height: 100dvh; overflow-x: hidden; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; background: var(--bg-grad); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif; font-size: 15px; line-height: 1.4; }
+    button, input, select, textarea { font-family: inherit; font-size: 15px; color: var(--text); }
+    button { cursor: pointer; border: none; background: transparent; min-height: var(--tap); border-radius: var(--radius-sm); font-weight: 700; transition: transform 0.08s ease, background-color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease; }
+    button:active:not(:disabled) { transform: scale(0.98); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    input, select, textarea { width: 100%; min-width: 0; border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-sm); padding: 10px 12px; outline: none; }
+    input:focus, select:focus, textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14); }
+    .hidden { display: none !important; }
+    .app-shell { width: 100%; max-width: 1280px; margin: 0 auto; min-height: 100dvh; padding: 12px 14px 104px; display: flex; flex-direction: column; gap: 12px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+    .card-compact { padding: 12px 14px; }
+    .section-kicker { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+    .card-title { font-size: 16px; font-weight: 800; margin: 0 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .stack { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .row-wrap { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+    .btn-blue { background: var(--blue); color: #fff; padding: 10px 16px; }
+    .btn-blue:hover:not(:disabled) { background: var(--blue-dark); } .btn-green { background: var(--green); color: #fff; padding: 10px 16px; }
+    .btn-green:hover:not(:disabled) { background: var(--green-dark); } .btn-amber { background: var(--amber); color: #fff; padding: 10px 16px; }
+    .btn-red { background: var(--red-soft); color: var(--red); border: 1px solid #fecaca; padding: 8px 12px; }
+    .btn-soft { background: var(--surface-soft); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; }
+    .btn-sm { min-height: 36px; padding: 6px 12px; font-size: 12.5px; border-radius: 10px; }
+    .date-picker-box { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--border); background: var(--surface-soft); border-radius: var(--radius-sm); padding: 8px 12px; cursor: pointer; }
+    .date-picker-box input[type="date"] { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+    .login-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .brand-box { display: flex; align-items: center; gap: 12px; }
+    .hc-logo { width: 44px; height: 44px; border-radius: 12px; background: var(--blue); color: #fff; font-weight: 900; font-size: 17px; display: grid; place-items: center; flex-shrink: 0; }
+    .hc-title { font-size: 20px; font-weight: 900; line-height: 1.15; }
+    .hc-sub { font-size: 13px; color: var(--muted); }
+    .home-code-row { display: flex; gap: 8px; align-items: center; }
+    .invite-banner { border: 2px solid var(--blue); background: var(--blue-soft); color: #0c4a6e; border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+    .profile-chip { min-height: 34px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; border: 1px solid var(--border); background: var(--surface-soft); color: var(--text); }
+    .profile-chip.selected { background: var(--blue-soft); border-color: var(--blue); color: var(--blue-dark); }
+    .selected-profile-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 12px; background: var(--surface-soft); border: 1px solid var(--border); font-size: 13px; }
+    .login-footer { text-align: center; font-size: 12px; color: var(--muted); margin-top: auto; padding-top: 8px; }
+    .session-bar { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 10px 14px; box-shadow: var(--shadow-sm); display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .session-left-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1 1 auto; }
+    .session-identity { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15px; padding-top: 2px; flex-wrap: wrap; }
+    .status-dot { width: 9px; height: 9px; border-radius: 999px; background: var(--green); flex-shrink: 0; }
+    .home-color-dot { width: 11px; height: 11px; border-radius: 999px; display: inline-block; flex-shrink: 0; border: 1px solid rgba(15, 23, 42, 0.2); }
+    .top-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .session-right-corner { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex-shrink: 0; }
+    .top-pill { min-height: 34px; padding: 5px 11px; border-radius: 10px; font-size: 12.5px; font-weight: 700; border: 1px solid var(--border); background: var(--surface-soft); color: var(--text); }
+    .top-pill.active-pill { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .top-pill.exit-pill { background: var(--red-soft); border-color: #fecaca; color: var(--red); min-height: 28px; padding: 2px 9px; font-size: 11.5px; border-radius: 8px; }
+    .house-switcher-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .house-pills-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1 1 auto; }
+    .house-pill { min-height: 36px; padding: 5px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 800; border: 2px solid var(--border); background: var(--surface); color: var(--text); display: inline-flex; align-items: center; gap: 6px; }
+    .house-pill.selected { box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12); }
+    .emp-fichaje-layout { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    @media (min-width: 760px) { .emp-fichaje-layout {
+    } grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); align-items: start; }
+    .owner-shifts-layout, .owner-pay-layout { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    @media (min-width: 760px) and (orientation: landscape) { .owner-shifts-layout {
+    }
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); align-items: start; .owner-pay-layout { } grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); align-items: start; }
+    .chrono-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .chrono-big { text-align: center; font-size: 42px; font-weight: 900; font-variant-numeric: tabular-nums; padding: 10px 0 14px; line-height: 1.1; }
+    .punch-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .punch-btn { min-height: 58px; border-radius: 14px; font-size: 14px; font-weight: 900; letter-spacing: 0.04em; }
+    .punch-in { background: #e2e8f0; color: #334155; }
+    .punch-in.ready { background: var(--green); color: #fff; }
+    .punch-out { background: #f59e0b; color: #fff; }
+    .cal-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; font-size: 12px; font-weight: 700; align-items: center; }
+    .cal-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--surface-soft); border: 1px solid var(--border); border-radius: 12px; padding: 6px 10px; margin-bottom: 10px; }
+    .kpi-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .kpi-box { border: 1px solid var(--border); background: var(--surface-soft); border-radius: 12px; padding: 10px; }
+    .kpi-box .lbl { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+    .kpi-box .val { font-size: 17px; font-weight: 900; margin-top: 2px; }
+    .cal-dow, .cal-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+    .cal-dow { margin-bottom: 6px; text-align: center; font-size: 12px; font-weight: 800; color: var(--muted); }
+    .cal-cell { min-height: 54px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 5px 3px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; position: relative; overflow: hidden; }
+    .cal-cell.empty { background: transparent; border-color: transparent; }
+    .cal-cell.is-confirmed { background: var(--green-soft); border-color: #6ee7b7; }
+    .cal-cell.is-pending { background: var(--amber-soft); border-color: #fcd34d; }
+    .cal-cell.is-active { background: var(--blue-soft); border-color: #7dd3fc; }
+    .cal-cell.is-selected-day { outline: 2.5px solid var(--text); outline-offset: -1px; }
+    .cal-cell.has-multi-house .cal-num, .cal-cell.has-multi-house .cal-sub { background: rgba(255, 255, 255, 0.88); padding: 1px 4px; border-radius: 5px; color: #0f172a; }
+    .cal-num { font-size: 12.5px; font-weight: 800; }
+    .cal-sub { font-size: 9.5px; font-weight: 800; line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .task-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-soft); }
+    .task-row label { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; cursor: pointer; }
+    .task-row input[type="checkbox"] { width: 19px; height: 19px; flex-shrink: 0; }
+    .done-text { text-decoration: line-through; color: var(--muted); }
+    .shift-item { border: 1px solid var(--border); border-radius: 14px; padding: 12px; background: var(--surface-soft); display: flex; flex-direction: column; gap: 6px; }
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+    .b-confirmed { background: var(--green-soft); color: #065f46; } .b-pending { background: var(--amber-soft); color: #92400e; } .b-active { background: var(--blue-soft); color: #075985; } .b-archived { background: #e2e8f0; color: #334155; } .over1h-banner { border: 1px solid #f59e0b; background: #fef3c7; color: #92400e; border-radius: 14px; padding: 10px 14px; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; box-shadow: var(--shadow-sm); }
+    .chat-wrap { display: flex; flex-direction: column; height: clamp(280px, 50dvh, 460px); border: 1px solid var(--border); border-radius: 14px; background: var(--surface-soft); overflow: hidden; }
+    .chat-list { flex: 1 1 auto; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .bubble { max-width: 82%; padding: 9px 12px; border-radius: 14px; font-size: 13.5px; word-break: break-word; }
+    .bubble.mine { align-self: flex-end; background: var(--blue); color: #fff; }
+    .bubble.theirs { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); }
+    .bubble.sys { align-self: center; max-width: 95%; background: #e2e8f0; color: #1e293b; font-size: 12px; text-align: center; }
+    .bubble-meta { font-size: 10.5px; opacity: 0.78; margin-top: 3px; }
+    .chat-bar { display: flex; gap: 8px; padding: 8px; background: var(--surface); border-top: 1px solid var(--border); }
+    .bottom-dock { position: fixed; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: calc(100% - 24px); max-width: 960px; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 6px; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; z-index: 40; }
+    .bottom-dock.cols-4 { grid-template-columns: repeat(4, 1fr); }
+    .dock-btn { min-height: 44px; border-radius: 12px; font-size: 12.5px; font-weight: 800; color: var(--text); background: transparent; padding: 4px 6px; }
+    .dock-btn.active { background: var(--blue); color: #fff; }
+    @keyframes chatOrangePulse { 0%, 100% { }
+    background-color: #f97316; color: #ffffff; box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.42), 0 0 16px rgba(234, 88, 12, 0.8); 50% { } background-color: #fb923c; color: #fff7ed; box-shadow: 0 0 0 5px rgba(251, 146, 60, 0.52), 0 0 22px rgba(249, 115, 22, 0.95); }
+    .dock-btn.chat-alert-blink { animation: chatOrangePulse 0.6s ease-in-out infinite; border: 1px solid #c2410c; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 70; }
+    .modal-box { width: 100%; max-width: 460px; max-height: 88dvh; overflow-y: auto; background: var(--surface); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); }
+    .toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 700; z-index: 90; max-width: 92vw; text-align: center; }
+    .grid-2 { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 720px) { .grid-2 {
+    } grid-template-columns: 1fr 1fr; align-items: start; }
+    .field-lbl { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: var(--muted); }
+    .paid-check-btn { min-height: 38px; padding: 6px 12px; border-radius: 10px; font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; gap: 8px; border: 1.5px solid var(--border); background: var(--surface); color: var(--text); }
+    .paid-check-btn.is-paid { background: var(--green-soft); border-color: var(--green); color: #065f46; }
+    .color-swatch-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .color-swatch { width: 30px; height: 30px; min-height: 30px; border-radius: 999px; border: 2px solid transparent; padding: 0; }
+    .color-swatch.selected { border-color: #0f172a; transform: scale(1.12); }
   </style>
 </head>
 <body>
@@ -1027,7 +182,6 @@
       <div class="muted" style="font-size:12px;">Entra con tu correo o usuario y tu contraseña y te saldrán tus casas para elegir, sin meter códigos. El código de arriba solo hace falta la primera vez en una casa antigua o si entras por invitación.</div>
     </div>
 
-
     <!-- Panel Acceso Propietario -->
     <div id="ownerLoginPanel" class="card stack hidden">
       <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -1066,7 +220,7 @@
       </div>
     </div>
 
-    <div class="login-footer">HomeControl · v3.2 optimizada 15-12-2026 · Tus casas al entrar con correo · Turnos manuales · Enlaces casa-persona (lnk_) · Sincronizar · Migrar a código único · PBKDF2 · Firebase</div>
+    <div class="login-footer">HomeControl · v3.3 optimizada 15-12-2026 · Tus casas al entrar con correo · Turnos manuales · Enlaces casa-persona (lnk_) · Sincronizar · PBKDF2 · Firebase</div>
   </div>
 
   <!-- VISTA EMPLEADA -->
@@ -1816,7 +970,8 @@
         }).catch((err) => fbLogError("recordar mis enlaces", err));
       }
 
-      // ===== v3.2: entrar con correo/usuario y ver «Tus casas» =====
+      // ===== Entrar con correo/usuario y ver «Tus casas» =====
+      // (v3.2) entrar con correo/usuario y ver «Tus casas» =====
       // La cuenta global (users/) guarda correo, usuario y contraseña
       // (PBKDF2 o SHA-256 antiguo). Solo tras verificar la contraseña se
       // buscan los enlaces activos (links/) y se listan las casas. Los
@@ -2113,7 +1268,7 @@
         const inviteObj = { token: tok, role: safeRole, linkId, createdBy: sess.ownerName || "Propietario", createdAt: Date.now(), used: false };
         if (empId) inviteObj.empId = empId;
         if (presetName) inviteObj.presetName = presetName;
-        // v3.0: compartir NO exige migrar. Antes de invitar se sube la casa
+        // Antes de invitar se sube la casa
         // completa a Firebase (aunque su código sea MARTIN), para que en el
         // otro aparato la casa exista entera y la invitación se pueda aceptar.
         await ensureFirebaseAuthReady();
@@ -2160,9 +1315,6 @@
       async function createEmployeeInvite({ empId, presetName } = {}) {
         return createInvite({ role: "emp", empId, presetName });
       }
-      async function createOwnerInvite({ presetName } = {}) {
-        return createInvite({ role: "owner", presetName });
-      }
       function openPublicBaseUrlModal(onSaved) {
         const bg = document.getElementById("modalBg");
         const box = document.getElementById("modalBox");
@@ -2206,105 +1358,10 @@
       async function shareOwnerInvite({ presetName, title, desc } = {}) {
         return shareInvite({ role: "owner", presetName, title, desc });
       }
-      // Si la casa es solo MARTIN, no tiene código único: cualquiera que ponga
-      // MARTIN carga esa misma casa y tu usuario puede no estar en Firebase.
-      // Esta migración copia TODA tu casa (propietarios, empleadas, turnos,
-      // tareas, chats y cierres) a un código único nuevo y lo verifica en Firebase.
-      // Lee una casa de Firebase reintentando: justo tras crear un nodo nuevo,
-      // la primera lectura puede venir vacía (caché/confirmación del servidor)
-      // aunque la escritura haya ido bien. Devuelve {home, reason}.
-      async function fetchHomeWithRetries(code, attempts = 5) {
-        let reason = "sin datos";
-        for (let i = 0; i < attempts; i++) {
-          if (i > 0) await new Promise((r) => setTimeout(r, 700 * i));
-          try {
-            await ensureFirebaseAuthReady();
-            if (!rtdb) { reason = "Firebase no está conectado en este aparato"; break; }
-            const snap = await rtdb.ref("homes/" + normalizeCode(code)).once("value");
-            const val = snap.val();
-            if (!val) { reason = "sin datos en el código nuevo"; continue; }
-            const owners = val.owners && typeof val.owners === "object" ? Object.keys(val.owners).length : 0;
-            if (!owners) { reason = "la copia llegó sin propietarios"; continue; }
-            const norm = normalizeHomeObject(val, normalizeCode(code));
-            persistHomeLocalOnly(norm);
-            return { home: norm, reason: "" };
-          } catch (err) {
-            reason = "error de lectura: " + String((err && err.message) || err || "desconocido");
-            fbLogError("leer copia migrada intento " + (i + 1), err);
-          }
-        }
-        return { home: null, reason };
-      }
-      async function migrateHomeToUniqueCode() {
-        if (isUniqueHomeId(db.homeCode)) { toast("Tu casa ya tiene código único: " + db.homeCode); return null; }
-        const oldState = db;
-        const alias = getDisplayHomeName(db);
-        const newId = generateUniqueFirebaseHomeId(alias);
-        const newState = { ...JSON.parse(JSON.stringify(db)), homeCode: newId, homeAlias: alias, updatedAt: Date.now() };
-        if (!newState.owners || !Object.keys(newState.owners).length) {
-          toast("Tu casa no tiene propietarios que copiar. No se ha migrado nada");
-          return null;
-        }
-        persistHomeLocalOnly(newState);
-        toast("Copiando tu casa a Firebase con código único...");
-        await ensureFirebaseAuthReady();
-        let check = null;
-        let reason = "";
-        // Dos rondas de escritura+lectura: si la primera lectura viene vacía,
-        // se reescribe la copia y se vuelve a leer con reintentos.
-        for (let round = 0; round < 2 && !check; round++) {
-          const ok = await pushFullNormalizedHomeToFirebase(newState);
-          if (!ok) { reason = "Firebase rechazó la escritura"; continue; }
-          const res = await fetchHomeWithRetries(newId, 5);
-          check = res.home;
-          reason = res.reason;
-        }
-        if (!check) {
-          // La casa antigua sigue activa y usable: no se cambia nada.
-          db = oldState;
-          try { console.error("[HomeControl] Migración no verificada", { newId, reason }); } catch (_) {}
-          toast("La copia no se pudo verificar en Firebase (" + reason + "). Tu casa sigue como estaba, sin cambios. Vuelve a intentarlo");
-          return null;
-        }
-        // Los enlaces casa-persona pasan a apuntar al código único nuevo.
-        for (const link of Object.values(newState.links || {})) {
-          if (link && link.linkId) await saveLinkToFirebase({ ...link, houseId: newId }, newState);
-        }
-        const oldCode = db.homeCode;
-        homeAliasMap[alias.toUpperCase()] = newId;
-        saveHomeAliasMap();
-        db = newState;
-        activeHomeCode = newId;
-        sess.homeCode = newId;
-        saveSession();
-        subscribeHome(newId);
-        refreshNow();
-        toast("Casa migrada a código único. La casa antigua " + oldCode + " queda guardada por si acaso");
-        return newId;
-      }
       function openHomeCodeModal() {
-        if (isUniqueHomeId(db.homeCode)) {
-          openShareLinkModal(`Código de ${getDisplayHomeName(db)}`, "Copia este código completo y pégalo en otro aparato, en el campo Código o enlace de hogar, y dale a Cargar:", db.homeCode);
-          return;
-        }
-        const bg = document.getElementById("modalBg");
-        const box = document.getElementById("modalBox");
-        box.innerHTML = `
-          <h3 style="margin:0 0 8px;">Tu código es solo ${escapeHtml(db.homeCode)}</h3>
-          <p class="muted" style="margin:0 0 10px;">Tu casa no tiene código único: es solo ${escapeHtml(db.homeCode)}, la casa de ejemplo, y cualquiera que ponga ese nombre carga la misma casa. Por eso en otro aparato tu usuario puede no aparecer. Migra tu casa a un código único: se copia todo tal cual está a Firebase y te dará un código nuevo que solo es tuyo.</p>
-          <input type="text" value="${escapeHtml(db.homeCode)}" readonly style="font-size:12px; background:#f8fafc;" />
-          <div class="row-wrap" style="justify-content:flex-end; gap:8px; margin-top:12px;">
-            <button type="button" class="btn-soft btn-sm" id="mHomeCodeClose">Cerrar</button>
-            <button type="button" class="btn-green btn-sm" id="mMigrateHomeBtn">Crear código único y migrar mi casa</button>
-          </div>
-        `;
-        bg.classList.remove("hidden");
-        document.getElementById("mHomeCodeClose").onclick = () => bg.classList.add("hidden");
-        document.getElementById("mMigrateHomeBtn").onclick = async () => {
-          bg.classList.add("hidden");
-          const newId = await migrateHomeToUniqueCode();
-          if (newId) openShareLinkModal(`Tu nuevo código único`, "Copia este código y úsalo en tus otros aparatos. Tu usuario y todo lo demás ya están en esta casa nueva:", newId);
-        };
+        openShareLinkModal(`Código de ${getDisplayHomeName(db)}`,
+          "Copia este código completo y pégalo en otro aparato, en el campo Código o enlace de hogar, y dale a Cargar. Para unir a otra persona usa mejor Invitar empleada o Invitar propietario.",
+          db.homeCode);
       }
       function buildInviteUrl(homeId, role, token, extraParams = {}) {
         const base = getInviteBaseUrl() || window.location.href.split("?")[0].split("#")[0];
@@ -2457,73 +1514,8 @@
         };
       }
 
-      function getDefaultState(code = "MARTIN") {
-        const cleanCode = normalizeCode(code);
-        if (cleanCode !== "MARTIN") {
-          return getEmptyHomeState(cleanCode);
-        }
-        const tISO = todayISO();
-        const now = Date.now();
-        return {
-          homeCode: "MARTIN",
-          homeAlias: "CASA MARTIN",
-          masterPass: "1234",
-          updatedAt: now,
-          owners: {
-            fran: { id: "fran", name: "Fran", pass: "1234", createdAt: now },
-            cris: { id: "cris", name: "Cris", pass: "1234", createdAt: now }
-          },
-          invites: {},
-          employees: {
-            emp_wendy: {
-              id: "emp_wendy",
-              name: "Yellega",
-              pass: "Yellega",
-              rate: 12,
-              dailyHours: 4,
-              archived: false
-            },
-            emp_ana: {
-              id: "emp_ana",
-              name: "Ana",
-              pass: "Ana",
-              rate: 10,
-              dailyHours: 4,
-              archived: false
-            }
-          },
-          shifts: {
-            sh_demo_1: {
-              id: "sh_demo_1",
-              employeeId: "emp_wendy",
-              dateISO: tISO,
-              startTs: now - 2 * 3600 * 1000,
-              endTs: now - 30 * 60 * 1000,
-              status: "confirmed",
-              updatedAt: now - 1800000
-            }
-          },
-          tasks: {
-            tk_demo_1: {
-              id: "tk_demo_1",
-              employeeId: "emp_wendy",
-              dateISO: tISO,
-              title: "Revisar cocina y salón",
-              done: false,
-              createdAt: now - 1800000,
-              updatedAt: now - 1800000
-            }
-          },
-          chats: {
-            emp_wendy: {
-              m1: { id: "m1", sender: "sys", name: "Sistema", text: "Chat listo.", ts: now - 3600000 }
-            },
-            emp_ana: {}
-          },
-          links: {},
-          closures: {}
-        };
-      }
+      // Sin casa de ejemplo: una casa sin datos empieza vacía.
+      function getDefaultState(code = "MARTIN") { return getEmptyHomeState(code); }
 
       // Perfiles locales rápidos de propietarios en este dispositivo
       function loadUserProfiles() {
@@ -3051,9 +2043,6 @@
             };
           }
         });
-        if (!Object.keys(cleanOwners).length && cleanCode === "MARTIN") {
-          Object.assign(cleanOwners, base.owners);
-        }
 
         const rawInvites = raw.invites && typeof raw.invites === "object" ? raw.invites : {};
         const cleanInvites = {};
@@ -3315,163 +2304,62 @@
         fbRemoteSet("updatedAt", now, stateObj);
       }
 
-      function fbWriteOwnerAtomic(ownerObj, stateObj = db) {
-        if (!ownerObj || !ownerObj.id) return;
+      // Escritura/borrado genéricos de un nodo de la casa: actualiza el
+      // estado local, guarda en el aparato y sube a Firebase avisando si falla.
+      function fbPutNode(coll, key, obj, stateObj = db, opts = {}) {
+        if (!key || !obj) return Promise.resolve(false);
         const now = Date.now();
-        if (!stateObj.owners) stateObj.owners = {};
-        stateObj.owners[ownerObj.id] = ownerObj;
+        const value = opts.stamp ? { ...obj, updatedAt: now } : obj;
+        const parts = coll.split("/");
+        let node = stateObj;
+        for (const part of parts) {
+          if (!node[part] || Array.isArray(node[part])) node[part] = toIdMap(node[part], part.slice(0, 2));
+          node = node[part];
+        }
+        node[key] = value;
         persistHomeLocalOnly(stateObj);
         const root = fbHomeRef(stateObj.homeCode);
-        if (!root || isApplyingRemote) return;
-        root.child("owners/" + ownerObj.id).set(JSON.parse(JSON.stringify(ownerObj))).catch((err) => fbLogError('firebase', err));
-        fbWriteMeta(now, stateObj);
-      }
-
-      async function fbWriteInviteAtomic(inviteObj, stateObj = db) {
-        if (!inviteObj || !inviteObj.token) return false;
-        const now = Date.now();
-        if (!stateObj.invites) stateObj.invites = {};
-        stateObj.invites[inviteObj.token] = inviteObj;
-        persistHomeLocalOnly(stateObj);
-        const ok = await fbRemoteSet("invites/" + inviteObj.token, inviteObj, stateObj);
-        if (ok) fbWriteMeta(now, stateObj);
-        return ok;
-      }
-
-      function fbWriteShiftAtomic(shiftObj) {
-        if (!shiftObj || !shiftObj.id) return Promise.resolve(false);
-        const now = Date.now();
-        const cleanShift = { ...shiftObj, updatedAt: now };
-        if (!db.shifts || Array.isArray(db.shifts)) db.shifts = toIdMap(db.shifts, "sh");
-        db.shifts[cleanShift.id] = cleanShift;
-        persistHomeLocalOnly(db);
-
-        const root = fbHomeRef();
         if (!root || isApplyingRemote) return Promise.resolve(false);
-        fbWriteMeta(now);
-        return root.child("shifts/" + cleanShift.id).set(JSON.parse(JSON.stringify(cleanShift)))
+        fbWriteMeta(now, stateObj);
+        return root.child(coll + "/" + key).set(JSON.parse(JSON.stringify(value)))
           .then(() => true)
           .catch((err) => {
-            fbLogError('firebase', err);
-            toast("Turno guardado en este aparato, pero Firebase lo rechazó. Revisa internet y pulsa Sincronizar");
+            fbLogError(coll, err);
+            if (opts.toastOnError) toast(opts.toastOnError);
             return false;
           });
       }
-
-      function fbRemoveShiftAtomic(shiftId) {
-        if (!shiftId) return;
-        const now = Date.now();
-        if (db.shifts && !Array.isArray(db.shifts)) delete db.shifts[shiftId];
-        persistHomeLocalOnly(db);
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("shifts/" + shiftId).remove().catch((err) => fbLogError('firebase', err));
-        fbWriteMeta(now);
-      }
-
-      function fbWriteTaskAtomic(taskObj) {
-        if (!taskObj || !taskObj.id) return;
-        const now = Date.now();
-        const cleanTask = { ...taskObj, updatedAt: now };
-        if (!db.tasks || Array.isArray(db.tasks)) db.tasks = toIdMap(db.tasks, "tk");
-        db.tasks[cleanTask.id] = cleanTask;
-        persistHomeLocalOnly(db);
-
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("tasks/" + cleanTask.id).set(JSON.parse(JSON.stringify(cleanTask))).catch((err) => fbLogError('firebase', err));
-        fbWriteMeta(now);
-      }
-
-      function fbRemoveTaskAtomic(taskId) {
-        if (!taskId) return;
-        const now = Date.now();
-        if (db.tasks && !Array.isArray(db.tasks)) delete db.tasks[taskId];
-        persistHomeLocalOnly(db);
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("tasks/" + taskId).remove().catch((err) => fbLogError('firebase', err));
-        fbWriteMeta(now);
-      }
-
-      function fbWriteChatMsgAtomic(empId, msgObj) {
-        if (!empId || !msgObj || !msgObj.id) return;
-        const now = Number(msgObj.ts || Date.now());
-        if (!db.chats) db.chats = {};
-        if (!db.chats[empId] || Array.isArray(db.chats[empId])) {
-          db.chats[empId] = toIdMap(db.chats[empId], "m");
-        }
-        db.chats[empId][msgObj.id] = msgObj;
-        persistHomeLocalOnly(db);
-
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("chats/" + empId + "/" + msgObj.id).set(JSON.parse(JSON.stringify(msgObj))).catch((err) => fbLogError('firebase', err));
-        fbWriteMeta(now);
-      }
-
-      function fbWriteEmployeeAtomic(empObj, stateObj = db) {
-        if (!empObj || !empObj.id) return;
-        const now = Date.now();
-        if (!stateObj.employees) stateObj.employees = {};
-        stateObj.employees[empObj.id] = empObj;
+      function fbDelNode(coll, key, stateObj = db) {
+        if (!key) return;
+        if (stateObj[coll] && !Array.isArray(stateObj[coll])) delete stateObj[coll][key];
         persistHomeLocalOnly(stateObj);
-
         const root = fbHomeRef(stateObj.homeCode);
         if (!root || isApplyingRemote) return;
-        root.child("employees/" + empObj.id).set(JSON.parse(JSON.stringify(empObj))).catch((err) => fbLogError('firebase', err));
-        fbWriteMeta(now, stateObj);
+        root.child(coll + "/" + key).remove().catch((err) => fbLogError(coll, err));
+        fbWriteMeta(Date.now(), stateObj);
       }
-
+      const fbWriteOwnerAtomic = (o, st = db) => { if (o && o.id) fbPutNode("owners", o.id, o, st); };
+      const fbWriteEmployeeAtomic = (e, st = db) => { if (e && e.id) fbPutNode("employees", e.id, e, st); };
+      const fbWriteTaskAtomic = (t) => { if (t && t.id) fbPutNode("tasks", t.id, t, db, { stamp: true }); };
+      const fbWriteShiftAtomic = (sh) => (sh && sh.id)
+        ? fbPutNode("shifts", sh.id, sh, db, { stamp: true, toastOnError: "Turno guardado en este aparato, pero Firebase lo rechazó. Revisa internet y pulsa Sincronizar" })
+        : Promise.resolve(false);
+      const fbWriteChatMsgAtomic = (empId, msg) => { if (empId && msg && msg.id) fbPutNode("chats/" + empId, msg.id, msg); };
+      const fbWriteClosureAtomic = (key, obj) => fbPutNode("closures", key, obj);
+      const fbRemoveShiftAtomic = (id) => fbDelNode("shifts", id);
+      const fbRemoveTaskAtomic = (id) => fbDelNode("tasks", id);
+      const fbRemoveClosureAtomic = (key) => fbDelNode("closures", key);
+      async function fbWriteInviteAtomic(inviteObj, stateObj = db) {
+        if (!inviteObj || !inviteObj.token) return false;
+        const ok = await fbPutNode("invites", inviteObj.token, inviteObj, stateObj);
+        return ok;
+      }
       function fbArchiveEmployeePreservingHistory(empId) {
-        if (!empId || !db.employees || !db.employees[empId]) return;
-        const now = Date.now();
-        const archivedEmp = {
-          ...db.employees[empId],
-          archived: true,
-          active: false,
-          archivedAt: now
-        };
-        db.employees[empId] = archivedEmp;
-        persistHomeLocalOnly(db);
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("employees/" + empId).set(JSON.parse(JSON.stringify(archivedEmp))).catch((err) => fbLogError('firebase', err));
-        fbWriteMeta(now);
+        const emp = empId && db.employees && db.employees[empId];
+        if (emp) fbPutNode("employees", empId, { ...emp, archived: true, active: false, archivedAt: Date.now() });
       }
-
       function fbRemoveEmployeeCompletely(empId) {
-        if (!empId || !db.employees || !db.employees[empId]) return;
-        const now = Date.now();
-        delete db.employees[empId];
-        persistHomeLocalOnly(db);
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("employees/" + empId).remove().catch((err) => fbLogError('firebase', err));
-        fbWriteMeta(now);
-      }
-
-      function fbWriteClosureAtomic(closureKey, closureObj) {
-        if (!closureKey) return;
-        const now = Date.now();
-        if (!db.closures) db.closures = {};
-        db.closures[closureKey] = closureObj;
-        persistHomeLocalOnly(db);
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("closures/" + closureKey).set(JSON.parse(JSON.stringify(closureObj))).catch((err) => fbLogError('firebase', err));
-        fbWriteMeta(now);
-      }
-
-      function fbRemoveClosureAtomic(closureKey) {
-        if (!closureKey) return;
-        const now = Date.now();
-        if (db.closures) delete db.closures[closureKey];
-        persistHomeLocalOnly(db);
-        const root = fbHomeRef();
-        if (!root || isApplyingRemote) return;
-        root.child("closures/" + closureKey).remove().catch((err) => fbLogError('firebase', err));
-        fbWriteMeta(now);
+        if (empId && db.employees && db.employees[empId]) fbDelNode("employees", empId);
       }
 
       function pushFullNormalizedHomeToFirebase(stateObj = db) {
@@ -5943,13 +4831,12 @@
         document.getElementById("loadHomeBtn").onclick = loadHomeAction;
         document.getElementById("homeCodeInput").onchange = loadHomeAction;
 
-
         document.getElementById("mainLoginOwnerBtn").onclick = async () => {
           const idVal = (document.getElementById("mainLoginIdInput").value || "").trim();
           const passVal = document.getElementById("mainLoginPassInput").value || "";
           if (!idVal) { toast("Escribe tu correo o usuario"); return; }
           if (!passVal) { toast("Escribe tu contraseña"); return; }
-          // v3.2: sin código explícito, primero correo/usuario -> Tus casas.
+          // Sin código explícito, primero correo/usuario -> Tus casas.
           const typedCode = (document.getElementById("homeCodeInput").value || "").trim();
           const explicitCode = typedCode && normalizeCode(typedCode) !== "MARTIN" && !pendingInvite;
           if (!explicitCode && !pendingInvite) {
@@ -5977,9 +4864,6 @@
           document.getElementById("empPassInput").value = passVal;
           document.getElementById("enterEmpBtn").click();
         };
-
-
-
 
         document.getElementById("deleteSelectedOwnerProfileBtn").onclick = () => {
           if (selectedOwnerProfileId) openDeleteOwnerProfileModal(selectedOwnerProfileId);
@@ -6711,7 +5595,7 @@
         activeHomeCode = cleanHome;
         const remote = await fetchHomeOnceFromFirebase(cleanHome);
         if (!remote) {
-          toast("La casa " + cleanHome + " no está en Firebase en este aparato. Aún no se ha subido desde el móvil que la tiene, o no hay internet. Súbela primero desde ese móvil con Sincronizar o Migrar a código único");
+          toast("La casa " + cleanHome + " no está en Firebase en este aparato. Aún no se ha subido desde el móvil que la tiene, o no hay internet. Súbela primero desde ese móvil con Sincronizar");
           try { console.error("[HomeControl] enlace: casa no encontrada en Firebase", { homeCode: cleanHome, role: urlRole, token: urlToken }); } catch (_) {}
           return false;
         }
